@@ -46,9 +46,13 @@ public abstract class AbstractReflection {
 
         /**
          * Whether the {@link AbstractReflection} subclass will call {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)} on
-         * inaccessible fields.
+         * inaccessible fields; {@code null} means "not set", in which case {@link #getForceAccessible()} is consulted when reflection is performed.
+         * <p>
+         * The system property is not read here because builders are created for every {@code new HashCodeBuilder()}, {@code new EqualsBuilder()}, and so on,
+         * and most of those instances never use reflection.
+         * </p>
          */
-        private boolean forceAccessible = getForceAccessible();
+        private Boolean forceAccessible;
 
         /**
          * Constructs a new instance for a subclass.
@@ -180,7 +184,7 @@ public abstract class AbstractReflection {
     /**
      * Whether to call {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)} on inaccessible fields.
      */
-    private final boolean forceAccessible;
+    private final Boolean forceAccessible;
 
     /**
      * Constructs a new instance.
@@ -198,7 +202,7 @@ public abstract class AbstractReflection {
      * @return whether fields should be made accessible with {@link AccessibleObject#setAccessible(boolean)}.
      */
     protected boolean isForceAccessible() {
-        return forceAccessible;
+        return forceAccessible != null ? forceAccessible.booleanValue() : getForceAccessible();
     }
 
     /**
