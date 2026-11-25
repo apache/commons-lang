@@ -17,7 +17,21 @@
 
 package org.apache.commons.lang3.builder;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +94,379 @@ class HashCodeBuilderCycleTest {
         final CyclicNode self = new CyclicNode("self");
         self.peer = self;
         assertNotEquals(0, self.hashCode());
+    }
+
+    static class ThrowingNode {
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj;
+        }
+
+        @Override
+        public int hashCode() {
+            throw new IllegalStateException("boom");
+        }
+    }
+
+    private static CyclicNode chain(final int length) {
+        final CyclicNode head = new CyclicNode("0");
+        CyclicNode node = head;
+        for (int i = 1; i < length; i++) {
+            node.peer = new CyclicNode(Integer.toString(i));
+            node = node.peer;
+        }
+        return head;
+    }
+
+    /**
+     * Computes the hash code of an acyclic chain the way {@link CyclicNode#hashCode()} defines it, without HashCodeBuilder's cycle guard.
+     */
+    private static int expectedChainHash(final CyclicNode node) {
+        if (node == null) {
+            return 0;
+        }
+        return (17 * 37 + node.label.hashCode()) * 37 + expectedChainHash(node.peer);
+    }
+
+    @Test
+    void deepAcyclicChainMatchesUnguardedHash() {
+        // Crosses the end of the per-thread path array, so both the array and the identity set are exercised.
+        for (final int length : new int[] { 1, 31, 32, 33, 300 }) {
+            final CyclicNode head = chain(length);
+            assertEquals(expectedChainHash(head), head.hashCode(), () -> "length " + length);
+        }
+    }
+
+    @Test
+    void longCycleDoesNotOverflowStack() {
+        // A cycle longer than the per-thread path array.
+        final CyclicNode head = chain(500);
+        CyclicNode tail = head;
+        while (tail.peer != null) {
+            tail = tail.peer;
+        }
+        tail.peer = head;
+        assertNotEquals(0, head.hashCode());
+        // Deterministic.
+        assertEquals(head.hashCode(), head.hashCode());
+    }
+
+    @Test
+    void exceptionInHashCodeDoesNotRetainReferences() {
+        for (int i = 0; i < 200; i++) {
+            assertThrows(IllegalStateException.class, () -> new HashCodeBuilder().append(new ThrowingNode()));
+        }
+        assertEquals(0, HashCodeBuilder.countAppendReferences());
+    }
+
+    @Test
+    void appendReferencesAreReleased() {
+        chain(300).hashCode();
+        final CyclicNode self = new CyclicNode("self");
+        self.peer = self;
+        self.hashCode();
+        assertEquals(0, HashCodeBuilder.countAppendReferences());
+    }
+
+    /**
+     * Counts {@code hashCode()} calls and appends all peers.
+     */
+    static final class FanOutNode {
+        static int calls;
+        final List<Object> peers = new ArrayList<>();
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj;
+        }
+
+        @Override
+        public int hashCode() {
+            calls++;
+            final HashCodeBuilder builder = new HashCodeBuilder(17, 37);
+            peers.forEach(builder::append);
+            return builder.toHashCode();
+        }
+    }
+
+    /**
+     * A parent with {@code k} children that each point back to the parent must be cut at the first repetition of an object on the append path, not explored
+     * exponentially. The call counts and hash codes are those of 3.22.0.
+     */
+    @Test
+    void fanOutCycleIsCutAtFirstRepetition() {
+        final int[][] expected = { { 2, 7, 978095 }, { 3, 13, 1278805433 }, { 5, 31, -1154256581 } };
+        for (final int[] e : expected) {
+            final int k = e[0];
+            final FanOutNode parent = new FanOutNode();
+            for (int i = 0; i < k; i++) {
+                final FanOutNode child = new FanOutNode();
+                child.peers.add(parent);
+                parent.peers.add(child);
+            }
+            FanOutNode.calls = 0;
+            assertEquals(e[2], parent.hashCode(), () -> "k=" + k);
+            assertEquals(e[1], FanOutNode.calls, () -> "k=" + k);
+        }
+        assertEquals(0, HashCodeBuilder.countAppendReferences());
+    }
+
+    @Test
+    void deepExceptionInHashCodeDoesNotRetainReferences() {
+        // The exception is thrown below the end of the per-thread path array.
+        final FanOutNode head = new FanOutNode();
+        FanOutNode node = head;
+        for (int i = 0; i < 100; i++) {
+            final FanOutNode next = new FanOutNode();
+            node.peers.add(next);
+            node = next;
+        }
+        node.peers.add(new ThrowingNode());
+        assertThrows(IllegalStateException.class, head::hashCode);
+        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        // The path is clean: hashing again behaves the same.
+        assertThrows(IllegalStateException.class, head::hashCode);
+    }
+
+    @Test
+    void selfReferentialArrayDoesNotOverflowStack() {
+        final Object[] array = new Object[1];
+        array[0] = array;
+        // The nested occurrence is cut, contributing only the multiplier.
+        assertEquals(17 * 37, new HashCodeBuilder(17, 37).append((Object) array).toHashCode());
+        assertEquals(0, HashCodeBuilder.countAppendReferences());
+    }
+
+    /**
+     * Builds {@code length} nested single-element arrays where the last one points back at the array at {@code backTo}.
+     */
+    private static Object[] nestedArrayCycle(final int length, final int backTo) {
+        final Object[][] arrays = new Object[length][1];
+        for (int i = 0; i < length - 1; i++) {
+            arrays[i][0] = arrays[i + 1];
+        }
+        arrays[length - 1][0] = arrays[backTo];
+        return arrays[0];
+    }
+
+    @Test
+    void deepNestedArrayCycleDoesNotOverflowStack() {
+        // Cycle back to the start (inside the path array) and to a level past the end of the path array (in the identity set).
+        for (final int backTo : new int[] { 0, 31, 32, 35, 99 }) {
+            final Object[] head = nestedArrayCycle(100, backTo);
+            assertEquals(17 * 37, new HashCodeBuilder(17, 37).append((Object) head).toHashCode(), () -> "backTo=" + backTo);
+            assertEquals(0, HashCodeBuilder.countAppendReferences());
+        }
+    }
+
+    static final class ReflectiveNode {
+
+        final String name = "reflective";
+        Object peer;
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj;
+        }
+
+        @Override
+        public int hashCode() {
+            return HashCodeBuilder.reflectionHashCode(this);
+        }
+    }
+
+    static final class AppendingNode {
+
+        final String name = "appending";
+        Object peer;
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj;
+        }
+
+        @Override
+        public int hashCode() {
+            return new HashCodeBuilder(17, 37).append(name).append(peer).toHashCode();
+        }
+    }
+
+    /** Values produced by 3.22.0. */
+    private static final int REFLECTIVE_HASH = -1981781055;
+    private static final int APPENDING_HASH = -655147950;
+
+    /**
+     * A cycle that alternates between reflectionHashCode() and append(Object) is cut by whichever guard sees the repetition first.
+     */
+    @Test
+    void cycleThroughReflectionHashCodeIsCut() {
+        final ReflectiveNode reflective = new ReflectiveNode();
+        final AppendingNode appending = new AppendingNode();
+        reflective.peer = appending;
+        appending.peer = reflective;
+        final int r = reflective.hashCode();
+        final int a = appending.hashCode();
+        assertEquals(r, reflective.hashCode());
+        assertEquals(a, appending.hashCode());
+        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        assertEquals(REFLECTIVE_HASH, r);
+        assertEquals(APPENDING_HASH, a);
+    }
+
+    /**
+     * Each thread has its own append path: concurrent hashing of the same deep graph must not see another thread's path as a cycle.
+     */
+    @Test
+    void appendPathIsPerThread() throws Exception {
+        final CyclicNode head = chain(100);
+        final int expected = expectedChainHash(head);
+        final int threads = 4;
+        final ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            final List<Future<?>> futures = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                futures.add(executor.submit(() -> {
+                    for (int i = 0; i < 1_000; i++) {
+                        assertEquals(expected, head.hashCode());
+                    }
+                    assertEquals(0, HashCodeBuilder.countAppendReferences());
+                    return null;
+                }));
+            }
+            for (final Future<?> future : futures) {
+                future.get(1, TimeUnit.MINUTES);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /**
+     * Records the references held by cycle detection while its own {@code hashCode()} runs.
+     */
+    static final class ProbeNode {
+        int observed = -1;
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj;
+        }
+
+        @Override
+        public int hashCode() {
+            observed = HashCodeBuilder.countAppendReferences();
+            return 1;
+        }
+    }
+
+    /**
+     * Cycle detection references every object on the current path while {@code append(Object)} runs, and nothing once it returns, including after
+     * exceptions, at depths within and past the per-thread path array.
+     */
+    @Test
+    void appendReferencesAreHeldOnlyDuringAppend() {
+        for (final int depth : new int[] { 1, 31, 32, 33, 34, 100 }) {
+            final FanOutNode head = new FanOutNode();
+            FanOutNode node = head;
+            for (int i = 1; i < depth; i++) {
+                final FanOutNode next = new FanOutNode();
+                node.peers.add(next);
+                node = next;
+            }
+            final ProbeNode probe = new ProbeNode();
+            node.peers.add(probe);
+            new HashCodeBuilder().append(head);
+            assertTrue(probe.observed > depth, () -> "depth " + depth + " observed " + probe.observed);
+            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "depth " + depth);
+            node.peers.add(new ThrowingNode());
+            assertThrows(IllegalStateException.class, () -> new HashCodeBuilder().append(head));
+            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "depth " + depth);
+        }
+    }
+
+    /**
+     * Computes {@code node.hashCode()} for a {@link FanOutNode} graph without HashCodeBuilder: each appended peer already on the path of appended objects
+     * contributes zero. The node itself is not appended, so it is not on the path.
+     */
+    private static int expectedFanOutHash(final FanOutNode node, final Set<Object> path) {
+        int total = 17;
+        for (final Object peer : node.peers) {
+            int peerHash = 0;
+            if (peer != null && path.add(peer)) {
+                peerHash = expectedFanOutHash((FanOutNode) peer, path);
+                path.remove(peer);
+            }
+            total = total * 37 + peerHash;
+        }
+        return total;
+    }
+
+    private static int expectedFanOutHash(final FanOutNode node) {
+        return expectedFanOutHash(node, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    /**
+     * Paths that repeatedly cross the end of the per-thread path array, with cycles back to objects inside and past it, match the first-repetition
+     * semantics.
+     */
+    @Test
+    void pathsCrossingPathArrayEndMatchFirstRepetition() {
+        final Random random = new Random(42);
+        for (int g = 0; g < 300; g++) {
+            final int n = 20 + random.nextInt(60);
+            final FanOutNode[] nodes = new FanOutNode[n];
+            for (int i = 0; i < n; i++) {
+                nodes[i] = new FanOutNode();
+            }
+            int skips = 0;
+            for (int i = 0; i < n; i++) {
+                if (i + 1 < n) {
+                    nodes[i].peers.add(nodes[i + 1]);
+                }
+                if (i + 2 < n && skips < 6 && random.nextInt(8) == 0) {
+                    // Reaches a node by two paths, so later levels see different path prefixes.
+                    nodes[i].peers.add(nodes[i + 2]);
+                    skips++;
+                }
+                if (random.nextInt(3) == 0) {
+                    nodes[i].peers.add(nodes[random.nextInt(i + 1)]);
+                }
+                if (random.nextInt(10) == 0) {
+                    nodes[i].peers.add(null);
+                }
+            }
+            final int graph = g;
+            assertEquals(expectedFanOutHash(nodes[0]), nodes[0].hashCode(), () -> "graph " + graph);
+            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "graph " + graph);
+        }
+    }
+
+    /**
+     * A node at the end of the path array with many children that each go deeper and point back into the path.
+     */
+    @Test
+    void repeatedCrossingOfPathArrayEnd() {
+        for (final int prefix : new int[] { 30, 31, 32, 33 }) {
+            final FanOutNode[] path = new FanOutNode[prefix];
+            for (int i = 0; i < prefix; i++) {
+                path[i] = new FanOutNode();
+                if (i > 0) {
+                    path[i - 1].peers.add(path[i]);
+                }
+            }
+            final FanOutNode last = path[prefix - 1];
+            for (int c = 0; c < 4; c++) {
+                final FanOutNode child = new FanOutNode();
+                final FanOutNode grandchild = new FanOutNode();
+                child.peers.add(grandchild);
+                grandchild.peers.add(path[c * (prefix - 1) / 3]);
+                grandchild.peers.add(child);
+                grandchild.peers.add(last);
+                last.peers.add(child);
+            }
+            assertEquals(expectedFanOutHash(path[0]), path[0].hashCode(), () -> "prefix " + prefix);
+            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "prefix " + prefix);
+        }
     }
 }

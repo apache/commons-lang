@@ -22,6 +22,7 @@ import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Objects;
 import java.util.Set;
 
@@ -171,20 +172,40 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private static final ThreadLocal<Set<IDKey>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
 
     /**
-     * A registry of objects being appended by {@link #append(Object)}, kept separate from {@link #REGISTRY} so that
-     * guarding {@code append} against its own re-entrant cycles does not trip the reflection cycle guard checked by
-     * {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)}.
+     * The number of {@link #append(Object)} nesting levels whose objects are tracked in {@link #APPEND_PATH} rather than in {@link #APPEND_REGISTRY}.
+     * <p>
+     * Cycle detection needs to know which objects are on the current {@link #append(Object)} path. For the first levels, those objects are kept in a small
+     * per-thread array and checked by reference, which avoids the identity hash code and map updates that {@link #APPEND_REGISTRY} costs. Deeper levels use
+     * {@link #APPEND_REGISTRY} so that checks stay constant time for long paths. Either way, an object already on the path is detected at its first
+     * repetition.
+     * </p>
      */
-    private static final ThreadLocal<Set<IDKey>> APPEND_REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final int APPEND_PATH_SIZE = 32;
 
     /**
-     * Registers the given object in the append registry.
-     *
-     * @param value The object to register.
+     * The index in {@link #APPEND_PATH} of the number of leading path entries that are also in {@link #APPEND_REGISTRY}, stored as a cached
+     * {@link Integer}, or {@code null} for none.
      */
-    private static void appendRegister(final Object value) {
-        APPEND_REGISTRY.get().add(new IDKey(value));
-    }
+    private static final int APPEND_PATH_REGISTERED = APPEND_PATH_SIZE;
+
+    /**
+     * The objects on the current {@link #append(Object)} path in this thread, for the first {@link #APPEND_PATH_SIZE} levels, followed by the
+     * {@link #APPEND_PATH_REGISTERED} count. Path entries are contiguous from index 0, so the first {@code null} entry is the current depth, and a full
+     * array means that the path continues in {@link #APPEND_REGISTRY}. Entries are cleared as {@link #append(Object)} returns, so no appended object is
+     * retained. The value is a JDK type so it does not pin this class loader.
+     */
+    private static final ThreadLocal<Object[]> APPEND_PATH = ThreadLocal.withInitial(() -> new Object[APPEND_PATH_SIZE + 1]);
+
+    /**
+     * The objects on the current {@link #append(Object)} path in this thread once it is deeper than {@link #APPEND_PATH_SIZE} levels, keyed by identity.
+     * <p>
+     * The first deeper level copies the {@link #APPEND_PATH} entries into this map, so deeper levels check this map alone. Each level removes its own entry
+     * as it returns, and the map is removed from the thread when the path is empty. This is kept separate from {@link #REGISTRY} so that guarding
+     * {@code append} against its own re-entrant cycles does not trip the reflection cycle guard checked by
+     * {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)}.
+     * </p>
+     */
+    private static final ThreadLocal<IdentityHashMap<Object, Object>> APPEND_REGISTRY = new ThreadLocal<>();
 
     /*
      * NOTE: we cannot store the actual objects in a HashSet, as that would use the very hashCode()
@@ -204,25 +225,29 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      */
 
     /**
-     * Unregisters the given object from the append registry.
-     *
-     * @param value The object to unregister.
-     */
-    private static void appendUnregister(final Object value) {
-        final Set<IDKey> registry = APPEND_REGISTRY.get();
-        registry.remove(new IDKey(value));
-        if (registry.isEmpty()) {
-            APPEND_REGISTRY.remove();
-        }
-    }
-
-    /**
      * Constructs a new Builder.
      *
      * @return A new Builder.
      */
     public static Builder builder() {
         return new Builder();
+    }
+
+    /**
+     * Counts the references held by {@link #append(Object)} cycle detection in this thread, for tests. This is zero whenever no {@link #append(Object)} call
+     * is in progress in this thread.
+     *
+     * @return the number of non-null {@link #APPEND_PATH} entries, plus one for {@link #APPEND_REGISTRY} if present and its size.
+     */
+    static int countAppendReferences() {
+        int count = 0;
+        for (final Object entry : APPEND_PATH.get()) {
+            if (entry != null) {
+                count++;
+            }
+        }
+        final IdentityHashMap<Object, Object> registry = APPEND_REGISTRY.get();
+        return registry == null ? count : count + 1 + registry.size();
     }
 
     /**
@@ -235,16 +260,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Tests whether the append registry contains the given object. Used by {@link #append(Object)} to break its own re-entrant cycles.
-     *
-     * @param value The object to look up in the append registry.
-     * @return {@code true} if the append registry contains the given object.
-     */
-    private static boolean isAppendRegistered(final Object value) {
-        return APPEND_REGISTRY.get().contains(new IDKey(value));
-    }
-
-    /**
      * Tests whether the registry contains the given object. Used by the reflection methods to avoid
      * infinite loops.
      *
@@ -254,7 +269,8 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      */
     static boolean isRegistered(final Object value) {
         final Set<IDKey> registry = getRegistry();
-        return registry != null && registry.contains(new IDKey(value));
+        // Check isEmpty() first to avoid computing an identity hash code when no reflection hash is in progress.
+        return registry != null && !registry.isEmpty() && registry.contains(new IDKey(value));
     }
 
     /**
@@ -848,24 +864,102 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final Object object) {
-        if (object == null || isRegistered(object) || isAppendRegistered(object)) {
+        if (object == null || isRegistered(object)) {
             total = total * constant;
-        } else if (ObjectUtils.isArray(object)) {
-            try {
-                appendRegister(object);
-                appendArray(object);
-            } finally {
-                appendUnregister(object);
+            return this;
+        }
+        final Object[] path = APPEND_PATH.get();
+        if (path[APPEND_PATH_SIZE - 1] != null) {
+            appendDeep(object, path);
+            return this;
+        }
+        int depth = 0;
+        for (Object entry; (entry = path[depth]) != null; depth++) {
+            if (entry == object) {
+                // Already on the current append path: a cycle.
+                total = total * constant;
+                return this;
             }
-        } else {
-            try {
-                appendRegister(object);
-                total = total * constant + object.hashCode();
-            } finally {
-                appendUnregister(object);
+        }
+        path[depth] = object;
+        try {
+            appendNonNull(object);
+        } finally {
+            path[depth] = null;
+            if (path[APPEND_PATH_REGISTERED] != null) {
+                unregisterPathEntry(path, depth, object);
             }
         }
         return this;
+    }
+
+    /**
+     * Appends an object below the first {@link #APPEND_PATH_SIZE} levels of the current {@link #append(Object)} path, using {@link #APPEND_REGISTRY} to detect
+     * cycles.
+     *
+     * @param object the non-null object to append.
+     * @param path   the full {@link #APPEND_PATH} of this thread.
+     */
+    private void appendDeep(final Object object, final Object[] path) {
+        IdentityHashMap<Object, Object> registry = APPEND_REGISTRY.get();
+        if (registry == null) {
+            registry = new IdentityHashMap<>(2 * APPEND_PATH_SIZE);
+            APPEND_REGISTRY.set(registry);
+        }
+        final Object registered = path[APPEND_PATH_REGISTERED];
+        if (registered == null || (Integer) registered < APPEND_PATH_SIZE) {
+            // Copy the path entries that are not registered yet, so that the registry alone covers the whole path.
+            for (int i = registered == null ? 0 : (Integer) registered; i < APPEND_PATH_SIZE; i++) {
+                registry.put(path[i], Boolean.TRUE);
+            }
+            path[APPEND_PATH_REGISTERED] = APPEND_PATH_SIZE;
+        }
+        if (registry.put(object, Boolean.TRUE) != null) {
+            // Already on the current append path: a cycle.
+            total = total * constant;
+            return;
+        }
+        try {
+            appendNonNull(object);
+        } finally {
+            registry.remove(object);
+        }
+    }
+
+    /**
+     * Appends the {@code hashCode} of a non-null {@link Object} or array without cycle checks.
+     *
+     * @param object the non-null Object to add to the {@code hashCode}.
+     */
+    private void appendNonNull(final Object object) {
+        if (ObjectUtils.isArray(object)) {
+            appendArray(object);
+        } else {
+            total = total * constant + object.hashCode();
+        }
+    }
+
+    /**
+     * Removes a returning {@link #append(Object)} level's object from {@link #APPEND_REGISTRY} if a deeper level copied it there.
+     * <p>
+     * Deeper levels have already returned, so at most this level's entry, the last registered path entry, remains to be removed. The registry is removed
+     * from the thread once no path entries remain in it.
+     * </p>
+     *
+     * @param path   the {@link #APPEND_PATH} of this thread.
+     * @param depth  the depth of the returning level.
+     * @param object the object of the returning level.
+     */
+    private static void unregisterPathEntry(final Object[] path, final int depth, final Object object) {
+        if ((Integer) path[APPEND_PATH_REGISTERED] > depth) {
+            if (depth == 0) {
+                path[APPEND_PATH_REGISTERED] = null;
+                APPEND_REGISTRY.remove();
+            } else {
+                APPEND_REGISTRY.get().remove(object);
+                path[APPEND_PATH_REGISTERED] = depth;
+            }
+        }
     }
 
     /**
