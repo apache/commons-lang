@@ -89,7 +89,7 @@
     </dependency>
     <dependency>
       <groupId>org.mockito</groupId>
-      <artifactId>mockito-inline</artifactId>
+      <artifactId>mockito-core</artifactId>
       <scope>test</scope>
     </dependency>
     <!-- For Javadoc links -->
@@ -125,11 +125,9 @@
     <commons.javadoc.version>3.11.2</commons.javadoc.version>
     <!-- TEMP HACK END -->
 
-    <agentArgs/>
     <heapSize>-Xmx1G</heapSize>
     <extraArgs/>
     <systemProperties/>
-    <argLine>${heapSize} ${extraArgs} ${systemProperties} ${agentArgs}</argLine>
     <project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <!-- project.build.outputTimestamp is managed by Maven plugins, see https://maven.apache.org/guides/mini/guide-reproducible-builds.html -->
@@ -164,15 +162,12 @@
     <commons.site.path>lang</commons.site.path>
     <commons.scmPubUrl>https://svn.apache.org/repos/infra/websites/production/commons/content/proper/commons-lang</commons.scmPubUrl>
     <commons.scmPubCheckoutDirectory>site-content</commons.scmPubCheckoutDirectory>
-    <commons.encoding>UTF-8</commons.encoding>
     <checkstyle.configdir>src/site/resources/checkstyle</checkstyle.configdir>
     <japicmp.skip>false</japicmp.skip>
     <uberjar.name>benchmarks</uberjar.name>
     <!-- Commons Release Plugin -->
     <commons.bc.version>3.22.0</commons.bc.version>
     <commons.rc.version>RC1</commons.rc.version>
-    <commons.release.isDistModule>true</commons.release.isDistModule>
-    <commons.distSvnStagingUrl>scm:svn:https://dist.apache.org/repos/dist/dev/commons/lang</commons.distSvnStagingUrl>
     <!-- JaCoCo: Don't make code coverage worse than: -->
     <commons.jacoco.haltOnFailure>true</commons.jacoco.haltOnFailure>
     <commons.jacoco.classRatio>0.98</commons.jacoco.classRatio>
@@ -264,6 +259,10 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <!-- @{argLine} keeps the JaCoCo agent and the options from commons-parent -->
+          <argLine>@{argLine} ${heapSize} ${extraArgs} ${systemProperties}</argLine>
+        </configuration>
         <executions>
           <execution>
             <id>plain</id>
@@ -483,21 +482,43 @@
         </plugins>
       </build>
     </profile>
+    <!--
+      Profiles activated by the version of the JDK running the build, following the commons-parent conventions:
+      - java-N-up: adds configuration only understood by Java N and later.
+      - java-below-N: downgrades plugins and test dependencies that require Java N.
+      Profiles are declared from the highest to the lowest N.
+    -->
     <profile>
-      <id>java8</id>
+      <!-- Java 25 and up -->
+      <id>java-25-up</id>
       <activation>
-        <jdk>1.8</jdk>
+        <jdk>[25,)</jdk>
       </activation>
       <properties>
-        <commons.spotbugs.filter>${commons.conf.dir}/spotbugs-exclude-filter-java8-sb-4.8.6.xml</commons.spotbugs.filter>
+        <!-- JaCoCo: Don't make code coverage worse than: -->
+        <commons.jacoco.classRatio>0.98</commons.jacoco.classRatio>
       </properties>
-      <build>
-        <!-- Don't run javadoc:javadoc on Java 8 due to Java's incompatible expectation of package-list versus element-list on remote links. -->
-        <defaultGoal>clean verify apache-rat:check checkstyle:check japicmp:cmp spotbugs:check pmd:check</defaultGoal>
-      </build>
     </profile>
     <profile>
-      <id>java9+</id>
+      <id>java-below-11</id>
+      <activation>
+        <jdk>(,11)</jdk>
+      </activation>
+      <properties>
+        <!-- commons-parent uses SpotBugs 4.8.6 on Java 8 to 10 -->
+        <commons.spotbugs.filter>${commons.conf.dir}/spotbugs-exclude-filter-java8-sb-4.8.6.xml</commons.spotbugs.filter>
+      </properties>
+      <dependencies>
+        <!-- Mockito 4 needs mockito-inline for static mocks, Mockito 5 uses the inline mock maker by default -->
+        <dependency>
+          <groupId>org.mockito</groupId>
+          <artifactId>mockito-inline</artifactId>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>java-9-up</id>
       <activation>
         <jdk>[9,)</jdk>
       </activation>
@@ -508,60 +529,29 @@
       </properties>
       <build>
         <plugins>
-        <plugin>
-          <artifactId>maven-javadoc-plugin</artifactId>
-          <configuration>
-            <source>${maven.compiler.source}</source>
-            <links>
-              <link>https://commons.apache.org/proper/commons-io/apidocs</link>
-              <link>https://commons.apache.org/proper/commons-text/apidocs</link>
-              <link>${commons.javadoc.javaee.link}</link>
-            </links>
-          </configuration>
-        </plugin>
-        </plugins>
-      </build>
-    </profile>
-    <profile>
-      <id>java15</id>
-      <activation>
-        <!-- This is ONLY activated for Java 15 -->
-        <jdk>15</jdk>
-      </activation>
-      <build>
-        <plugins>
           <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
+            <artifactId>maven-javadoc-plugin</artifactId>
             <configuration>
-              <excludes>
-                <exclude>org/apache/commons/lang3/time/Java15BugFastDateParserTest.java</exclude>
-              </excludes>
+              <source>${maven.compiler.source}</source>
+              <links>
+                <link>https://commons.apache.org/proper/commons-io/apidocs</link>
+                <link>https://commons.apache.org/proper/commons-text/apidocs</link>
+                <link>${commons.javadoc.javaee.link}</link>
+              </links>
             </configuration>
           </plugin>
         </plugins>
       </build>
     </profile>
     <profile>
-      <id>java-21-up</id>
+      <id>java-below-9</id>
       <activation>
-        <jdk>[21,)</jdk>
+        <jdk>(,9)</jdk>
       </activation>
-      <properties>
-        <!-- Preserve the parent's agent-loading option in the custom argLine used by Mockito tests. -->
-        <agentArgs>-XX:+EnableDynamicAgentLoading</agentArgs>
-      </properties>
-    </profile>
-    <profile>
-	  <!-- Java 25 and up -->
-      <id>java-25-up</id>
-      <activation>
-		<jdk>[25,)</jdk>
-	  </activation>
-      <properties>
-        <!-- JaCoCo: Don't make code coverage worse than: -->
-        <commons.jacoco.classRatio>0.98</commons.jacoco.classRatio>
-      </properties>
+      <build>
+        <!-- Don't run javadoc:javadoc on Java 8 due to Java's incompatible expectation of package-list versus element-list on remote links. -->
+        <defaultGoal>clean verify apache-rat:check checkstyle:check japicmp:cmp spotbugs:check pmd:check</defaultGoal>
+      </build>
     </profile>
     <profile>
       <id>benchmark</id>
