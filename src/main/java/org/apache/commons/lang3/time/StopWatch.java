@@ -57,7 +57,7 @@ import org.apache.commons.lang3.tuple.ImmutablePair;
  * </p>
  *
  * <ol>
- * <li>{@link #split()}, {@link #suspend()}, or {@link #stop()} cannot be invoked twice</li>
+ * <li>{@link #suspend()} or {@link #stop()} cannot be invoked twice</li>
  * <li>{@link #unsplit()} may only be called if the watch has been {@link #split()}</li>
  * <li>{@link #resume()} may only be called if the watch has been {@link #suspend()}</li>
  * <li>{@link #start()} cannot be called twice without calling {@link #reset()}</li>
