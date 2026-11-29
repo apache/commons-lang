@@ -42,9 +42,48 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
         }
     }
 
+    /**
+     * Holds a string for reflection-based JSON tests.
+     */
+    private static final class JsonValue {
+
+        /**
+         * The string to include in the JSON output.
+         */
+        private final String value;
+
+        /**
+         * Constructs a fixture containing the given string.
+         *
+         * @param value the string to include in the JSON output.
+         */
+        JsonValue(final String value) {
+            this.value = value;
+        }
+    }
+
     @Test
     void testConstructorWithNullObject() {
         assertEquals("<null>", new ReflectionToStringBuilder(null, ToStringStyle.DEFAULT_STYLE, new StringBuffer()).toString());
+    }
+
+    @Test
+    void testJsonStyleUnicodeString() {
+        assertEquals("{\"value\":\"\\u6D4B\\u8BD5\"}",
+                ReflectionToStringBuilder.toString(new JsonValue("\u6D4B\u8BD5"), ToStringStyle.JSON_STYLE));
+    }
+
+    @Test
+    void testJsonStyleUnicodeStringWithEscapedCharacters() {
+        final JsonValue object = new JsonValue("\u6D4B\u8BD5 \"\\\n\r\t\b\f");
+        final String expected = "{\"value\":\"\\u6D4B\\u8BD5 \\\"\\\\\\n\\r\\t\\b\\f\"}";
+        assertEquals(expected, ReflectionToStringBuilder.toString(object, ToStringStyle.JSON_STYLE));
+    }
+
+    @Test
+    void testJsonStyleUnicodeSupplementaryCharacter() {
+        assertEquals("{\"value\":\"\\uD83D\\uDE00\"}",
+                ReflectionToStringBuilder.toString(new JsonValue("\uD83D\uDE00"), ToStringStyle.JSON_STYLE));
     }
 
     @Test
