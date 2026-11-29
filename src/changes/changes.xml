@@ -125,7 +125,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct ArrayUtils.setAll(T[], Supplier) to describe a supplier that receives no index.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct ArrayUtils.indexesOf(boolean[], boolean, int) to describe an empty BitSet instead of the -1 index sentinel.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Remove incorrect integer-rounding descriptions from both ArrayUtils.indexesOf overloads with a double tolerance.</action>
-    <action                   type="fix" dev="ggregory" due-to="crowmagnumb, Gary Gregory">Render enum values using toString() in recursive toString styles, including constants with class bodies (#1509).</action>
+    <action                   type="fix" dev="ggregory" due-to="crowmagnumb, Gary Gregory">Render enum values using toString() in recursive toString styles, including constants with class bodies (#1509, #1898).</action>
     <!-- ADD -->
     <!-- UPDATE -->
   </release>
