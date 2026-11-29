@@ -281,7 +281,7 @@ public abstract class ToStringStyle implements Serializable {
         @Override
         protected void appendFieldStart(final StringBuffer buffer, final String fieldName) {
             checkFieldName(fieldName);
-            super.appendFieldStart(buffer, FIELD_NAME_QUOTE + StringEscapeUtils.escapeJson(fieldName) + FIELD_NAME_QUOTE);
+            super.appendFieldStart(buffer, FIELD_NAME_QUOTE + escapeJson(fieldName) + FIELD_NAME_QUOTE);
         }
 
         /**
@@ -291,7 +291,7 @@ public abstract class ToStringStyle implements Serializable {
          * @param value  The value to append.
          */
         private void appendValueAsString(final StringBuffer buffer, final String value) {
-            buffer.append('"').append(StringEscapeUtils.escapeJson(value)).append('"');
+            buffer.append('"').append(escapeJson(value)).append('"');
         }
 
         private void checkAppendInput(final String fieldName, final Boolean fullDetail) {
@@ -311,6 +311,10 @@ public abstract class ToStringStyle implements Serializable {
             }
         }
 
+        private String escapeJson(final String input) {
+            return StringEscapeUtils.ESCAPE_JSON.translate(input);
+        }
+
         private boolean isJsonArray(final String valueAsString) {
             return valueAsString.startsWith(getArrayStart()) && valueAsString.endsWith(getArrayEnd());
         }
@@ -322,7 +326,7 @@ public abstract class ToStringStyle implements Serializable {
         /**
          * Ensure Singleton after serialization.
          *
-         * @return The singleton
+         * @return The singleton.
          */
         private Object readResolve() {
             return JSON_STYLE;
@@ -666,6 +670,14 @@ public abstract class ToStringStyle implements Serializable {
      * Values implementing {@link CharSequence}, including {@link String}, {@link StringBuilder}, and {@link StringBuffer}, are quoted and escaped as JSON
      * strings, even when their text resembles a JSON object or array.
      * </p>
+     *
+     * <p>
+     * Non-ASCII characters in field names and string values may be represented using Unicode escapes. For example,
+     * <code>{"a":"&#92;u6D4B&#92;u8BD5"}</code> and <code>{"a":"\u6D4B\u8BD5"}</code> represent the same value. This style produces JSON text;
+     * a JSON parser decodes the escape sequences to recover the original characters. Quotes, backslashes, and control characters are also escaped
+     * as required by JSON.
+     * </p>
+     *
      * <p>
      * <strong>Note:</strong> Since field names are mandatory in JSON, this ToStringStyle will throw an {@link UnsupportedOperationException} if no field name
      * is passed in while appending. Furthermore This ToStringStyle will only generate valid JSON if referenced objects also produce JSON when calling
