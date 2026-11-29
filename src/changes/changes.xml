@@ -127,6 +127,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Remove incorrect integer-rounding descriptions from both ArrayUtils.indexesOf overloads with a double tolerance.</action>
     <action                   type="fix" dev="ggregory" due-to="crowmagnumb, Gary Gregory">Render enum values using toString() in recursive toString styles, including constants with class bodies (#1509, #1898).</action>
     <action issue="LANG-1465" type="fix" dev="ggregory" due-to="xia0c, Gary Gregory">Javadoc: Clarify ZZ time zone parsing and the Z and XX alternatives in DateUtils.</action>
+    <action                   type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Javadoc: StopWatch: split() can be called more than once (#1899).</action>
     <!-- ADD -->
     <!-- UPDATE -->
   </release>
