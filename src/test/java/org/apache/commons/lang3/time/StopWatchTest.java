@@ -477,6 +477,36 @@ class StopWatchTest extends AbstractLangTest {
     }
 
     @Test
+    void testSplitsWithoutLabels() {
+        final StopWatch watch = StopWatch.createStarted();
+        final Instant startInstant = watch.getStartInstant();
+        watch.split();
+        final Duration firstDuration = watch.getSplitDuration();
+        watch.split();
+        final Duration secondDuration = watch.getSplitDuration();
+        watch.split();
+        final Duration thirdDuration = watch.getSplitDuration();
+
+        final List<StopWatch.Split> splits = watch.getSplits();
+        assertEquals(3, splits.size());
+        assertEquals("0", splits.get(0).getLabel());
+        assertEquals("1", splits.get(1).getLabel());
+        assertEquals("2", splits.get(2).getLabel());
+        assertEquals(firstDuration, splits.get(0).getDuration());
+        assertEquals(secondDuration, splits.get(1).getDuration());
+        assertEquals(thirdDuration, splits.get(2).getDuration());
+        assertTrue(firstDuration.compareTo(Duration.ZERO) >= 0);
+        assertTrue(secondDuration.compareTo(firstDuration) >= 0);
+        assertTrue(thirdDuration.compareTo(secondDuration) >= 0);
+        assertEquals(startInstant, watch.getStartInstant());
+        assertTrue(watch.isStarted());
+        assertFalse(watch.isSuspended());
+        watch.stop();
+        assertEquals(thirdDuration, watch.getSplitDuration());
+        assertTrue(watch.getDuration().compareTo(thirdDuration) >= 0);
+    }
+
+    @Test
     void testSplitsWithStringLabels() {
         final StopWatch watch = new StopWatch();
         final String firstLabel = "one";
