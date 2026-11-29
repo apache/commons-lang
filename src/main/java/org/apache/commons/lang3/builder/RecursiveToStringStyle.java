@@ -51,12 +51,18 @@ import org.apache.commons.lang3.mutable.MutableBoolean;
  * <p>
  * This will produce a toString of the format: {@code Person@7f54[name=Stephen,age=29,smoker=false,job=Job@43cd2[title=Manager]]}
  * </p>
+ *
  * <p>
- * Graph safety: within one top-level {@code toString()} call, each object is rendered in detail at most once. A second (identity-equal) occurrence of an object
- * (whether through a true cycle or through a shared (acyclic) reference) is rendered in the abbreviated {@code Object.toString()} format instead of being
- * re-traversed. This keeps traversal cost linear in the size of the object graph; without it, shared references (reference "diamonds") would be re-traversed
- * exponentially. An optional output-length limit can be set via {@link RecursiveToStringStyle.Builder#setMaxOutputLength(int)}; once the produced string
- * reaches the limit, further nested objects are replaced by a {@code "...<truncated>"} marker.
+ * By default, enum values, including constants with class bodies, are appended using their {@link Enum#toString()} representation instead of recursively
+ * inspecting their fields. Subclasses can customize recursive formatting through {@link #accept(Class)}.
+ * </p>
+ *
+ * <p>
+ * Graph safety: within one top-level {@code toString()} call, each recursively formatted object is rendered in detail at most once. A second (identity-equal)
+ * occurrence of such an object (whether through a true cycle or through a shared (acyclic) reference) is rendered in the abbreviated {@code Object.toString()}
+ * format instead of being re-traversed. This keeps traversal cost linear in the size of the object graph; without it, shared references (reference "diamonds")
+ * would be re-traversed exponentially. An optional output-length limit can be set via {@link RecursiveToStringStyle.Builder#setMaxOutputLength(int)}; once the
+ * produced string reaches the limit, further nested objects are replaced by a {@code "...<truncated>"} marker.
  * </p>
  *
  * @since 3.2
@@ -151,6 +157,7 @@ public class RecursiveToStringStyle extends ToStringStyle {
      * <ul>
      * <li><a href="https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html#jls-5.1.7">Boxed primitives</a>, see {@link ClassUtils#isPrimitiveWrapper(Class)}
      * <li>{@link String}</li>
+     * <li>{@link Enum} subclasses, including enum constants with class bodies</li>
      * <li>{@link Number} subclasses</li>
      * <li>{@link AtomicBoolean}</li>
      * <li>{@link MutableBoolean}</li>
@@ -163,6 +170,7 @@ public class RecursiveToStringStyle extends ToStringStyle {
         // @formatter:off
         return !ClassUtils.isPrimitiveWrapper(clazz) &&
                !String.class.equals(clazz) &&
+               !Enum.class.isAssignableFrom(clazz) &&
                !Number.class.isAssignableFrom(clazz) &&
                !AtomicBoolean.class.equals(clazz) &&
                !MutableBoolean.class.equals(clazz);
