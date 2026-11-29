@@ -61,7 +61,8 @@ import org.apache.commons.lang3.LocaleUtils;
  * </p>
  *
  * <p>
- * Date parsing uses {@link java.text.SimpleDateFormat} patterns. The {@code S} pattern letter represents the millisecond field,
+ * Date parsing uses {@link FastDateParser} patterns, which are compatible with {@link java.text.SimpleDateFormat} except for time zone differences.
+ * The {@code S} pattern letter represents the millisecond field,
  * which is parsed as a whole number. For example, the pattern {@code ss.SSS} parses {@code 05.1} as five seconds and one millisecond.
  * Repeating {@code S} does not provide sub-millisecond precision. For fractional-second parsing, use
  * {@link java.time.format.DateTimeFormatter}.
@@ -1391,10 +1392,15 @@ public class DateUtils {
      * </p>
      * The parser will be lenient toward the parsed date.
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
      * @param locale The locale whose date format symbols should be used. If {@code null},
      * the system locale is used (as per {@link #parseDate(String, String...)}).
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable (or there were none).
@@ -1414,8 +1420,13 @@ public class DateUtils {
      * </p>
      * The parser will be lenient toward the parsed date.
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable (or there were none).
@@ -1435,10 +1446,15 @@ public class DateUtils {
      * </p>
      * The parser parses strictly - it does not allow for dates such as "February 942, 1996".
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
      * @param locale The locale whose date format symbols should be used. If {@code null},
      * the system locale is used (as per {@link #parseDateStrictly(String, String...)}).
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable.
@@ -1458,8 +1474,13 @@ public class DateUtils {
      * </p>
      * The parser parses strictly - it does not allow for dates such as "February 942, 1996".
      *
+     * <p>
+     * Patterns follow {@link FastDateParser}, including its time zone rules. The pattern {@code ZZ} accepts {@code Z} or a colon-separated offset
+     * such as {@code -05:00}, but not {@code -0500}. Use {@code Z} or {@code XX} for offsets without a colon, such as {@code -0500}.
+     * </p>
+     *
      * @param str  The date to parse, not null.
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
      * @throws ParseException Thrown if none of the date patterns were suitable.
@@ -1481,7 +1502,7 @@ public class DateUtils {
      * @param dateStr  The date to parse, not null.
      * @param locale The locale to use when interpreting the pattern, can be null in which
      * case the default system locale is used.
-     * @param parsePatterns  The date format patterns to use, see SimpleDateFormat, not null.
+     * @param parsePatterns  The date format patterns to use, as defined by {@link FastDateParser}, not null.
      * @param lenient Specify whether or not date/time parsing is to be lenient.
      * @return The parsed date.
      * @throws NullPointerException Thrown if the date string or pattern array is null.
