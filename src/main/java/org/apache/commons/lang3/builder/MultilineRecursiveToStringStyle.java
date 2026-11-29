@@ -17,7 +17,6 @@
 
 package org.apache.commons.lang3.builder;
 
-import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -160,8 +159,7 @@ public class MultilineRecursiveToStringStyle extends RecursiveToStringStyle {
      */
     @Override
     public void appendDetail(final StringBuffer buffer, final String fieldName, final Object value) {
-        if (value != null && !ClassUtils.isPrimitiveWrapper(value.getClass()) && !String.class.equals(value.getClass())
-                && accept(value.getClass())) {
+        if (value != null && accept(value.getClass())) {
             spaces += INDENT;
             resetIndent();
             buffer.append(ReflectionToStringBuilder.toString(value, this));
