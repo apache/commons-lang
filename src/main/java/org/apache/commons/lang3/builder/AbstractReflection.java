@@ -85,7 +85,7 @@ public abstract class AbstractReflection {
          * </p>
          *
          * <p>
-         * Since 3.22.1, the default is resolved lazily instead of being read when this builder is created. It is read from the system property
+         * Since 3.23.0, the default is resolved lazily instead of being read when this builder is created. It is read from the system property
          * {@code "AbstractReflection.forceAccessible"}, which defaults to true for compatibility. The parsing rules are defined by
          * {@link Boolean#parseBoolean(String)}.
          * </p>
