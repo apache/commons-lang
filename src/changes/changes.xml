@@ -129,6 +129,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-1465" type="fix" dev="ggregory" due-to="xia0c, Gary Gregory">Javadoc: Clarify ZZ time zone parsing and the Z and XX alternatives in DateUtils.</action>
     <action                   type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Javadoc: StopWatch: split() can be called more than once (#1899).</action>
     <!-- ADD -->
+    <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->
   </release>
   <release version="3.22.0" date="2026-11-08" description="This is a feature and maintenance release. Java 8 or later is required.">
