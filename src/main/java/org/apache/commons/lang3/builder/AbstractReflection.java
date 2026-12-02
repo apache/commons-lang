@@ -46,9 +46,9 @@ public abstract class AbstractReflection {
 
         /**
          * Whether the {@link AbstractReflection} subclass will call {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)} on
-         * inaccessible fields.
+         * inaccessible fields, or {@code null} to let each constructed instance resolve its default on first access.
          */
-        private boolean forceAccessible = getForceAccessible();
+        private Boolean forceAccessible;
 
         /**
          * Constructs a new instance for a subclass.
@@ -69,18 +69,27 @@ public abstract class AbstractReflection {
 
         /**
          * Sets whether inaccessible fields are made accessible by calling {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)}.
+         *
          * <p>
          * In general, controls whether the instances built by this builder will force the accessible flag for reflection.
          * </p>
+         *
          * <p>
-         * Defaults to {@code getForceAccessible()}, which defaults to true for compatibility.
+         * If not explicitly set, each constructed instance obtains its default from {@link AbstractReflection#getForceAccessible()} the first time its
+         * {@link AbstractReflection#isForceAccessible()} method is queried. The instance retains this value for its lifetime, including across resets.
          * </p>
+         *
          * <p>
-         * This default is read from the system property {@code "AbstractReflection.forceAccessible"}, which defaults to true for compatibility.
+         * Instances created from the same builder resolve their defaults independently. An explicit value is copied when an instance is constructed;
+         * subsequent changes to this builder do not affect that instance. Nonreflective usage does not need to resolve the default.
          * </p>
+         *
          * <p>
-         * The parsing rules are defined by {@link Boolean#parseBoolean(String)}.
+         * Since 3.22.1, the default is resolved lazily instead of being read when this builder is created. It is read from the system property
+         * {@code "AbstractReflection.forceAccessible"}, which defaults to true for compatibility. The parsing rules are defined by
+         * {@link Boolean#parseBoolean(String)}.
          * </p>
+         *
          * <p>
          * See subclasses for specific behavior.
          * </p>
@@ -103,6 +112,10 @@ public abstract class AbstractReflection {
      * </p>
      * <p>
      * If the property is not set, return true.
+     * </p>
+     *
+     * <p>
+     * Reads the current property value on every call, independently of the values retained by existing instances.
      * </p>
      *
      * @return whether the system property {@code "AbstractReflection.forceAccessible"} is set to true with true as the default.
@@ -178,9 +191,10 @@ public abstract class AbstractReflection {
     }
 
     /**
-     * Whether to call {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)} on inaccessible fields.
+     * Whether to call {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)} on inaccessible fields, or {@code null} if the
+     * default has not yet been resolved.
      */
-    private final boolean forceAccessible;
+    private Boolean forceAccessible;
 
     /**
      * Constructs a new instance.
@@ -195,10 +209,18 @@ public abstract class AbstractReflection {
     /**
      * Tests whether fields should be made accessible with {@link AccessibleObject#setAccessible(boolean)}.
      *
+     * <p>
+     * Uses the explicit value supplied by the builder, or resolves {@link #getForceAccessible()} on first access and retains the result for this instance.
+     * Subsequent changes to the system property do not affect the resolved value.
+     * </p>
+     *
      * @return whether fields should be made accessible with {@link AccessibleObject#setAccessible(boolean)}.
      */
     protected boolean isForceAccessible() {
-        return forceAccessible;
+        if (forceAccessible == null) {
+            forceAccessible = getForceAccessible();
+        }
+        return forceAccessible.booleanValue();
     }
 
     /**
