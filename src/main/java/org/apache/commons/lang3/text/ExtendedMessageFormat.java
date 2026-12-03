@@ -295,9 +295,10 @@ public class ExtendedMessageFormat extends MessageFormat {
             String args = null;
             final int i = desc.indexOf(START_FMT);
             if (i > 0) {
-                name = desc.substring(0, i).trim();
+                name = desc.substring(0, i);
                 args = desc.substring(i + 1).trim();
             }
+            name = name.trim();
             final FormatFactory factory = registry.get(name);
             if (factory != null) {
                 return factory.getFormat(name, args, getLocale());

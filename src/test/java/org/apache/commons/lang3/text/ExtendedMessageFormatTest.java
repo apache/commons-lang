@@ -26,11 +26,13 @@ import java.text.Format;
 import java.text.MessageFormat;
 import java.text.NumberFormat;
 import java.text.ParsePosition;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -38,6 +40,7 @@ import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.cartesian.ArgumentSets;
@@ -491,6 +494,120 @@ class ExtendedMessageFormatTest extends AbstractLangTest {
         assertEquals(emf.format(new Object[] {"FOO", "BAR"}), "Lower: foo Upper: BAR");
         assertEquals(emf.format(new Object[] {"FOO", "bar"}), "Lower: foo Upper: BAR");
         assertEquals(emf.format(new Object[] {"foo", "BAR"}), "Lower: foo Upper: BAR");
+    }
+
+    /**
+     * Checks that built-in fallback preserves the original format description, including whitespace in a number pattern.
+     *
+     * @param pattern pattern containing a built-in format.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"{0,number }", "{0, number\t}", "{0, number , integer }", "{0, number ,0.00 }"})
+    void testExtendedFormatsWithBuiltInFallback(final String pattern) {
+        final Object[] args = {Double.valueOf("1234.5")};
+        final MessageFormat expected = new MessageFormat(pattern, Locale.ROOT);
+        final List<String> requestedNames = new ArrayList<>();
+        final Map<String, FormatFactory> decliningRegistry = Collections.singletonMap("number", (name, arguments, locale) -> {
+            requestedNames.add(name);
+            return null;
+        });
+        for (final Map<String, FormatFactory> formatRegistry : Arrays.asList(null, Collections.<String, FormatFactory>emptyMap(), registry,
+                decliningRegistry)) {
+            final ExtendedMessageFormat actual = new ExtendedMessageFormat(pattern, Locale.ROOT, formatRegistry);
+            assertEquals(expected.format(args), actual.format(args));
+            assertEquals(expected.toPattern(), actual.toPattern());
+        }
+        assertEquals(Collections.singletonList("number"), requestedNames);
+    }
+
+    /**
+     * Checks that factories receive the trimmed name and style, preserve internal whitespace, and receive the requested locale.
+     *
+     * @param pattern pattern containing a custom format.
+     * @param expectedName registered format name.
+     * @param expectedArguments expected style, or null when absent.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "'{0, upper }', upper,",
+        "'{0, upper ,}', upper, ''",
+        "'{0, upper , }', upper, ''",
+        "'{0, upper , style }', upper, style",
+        "'{0, upper , first, second }', upper, 'first, second'",
+        "'{0, upper case }', 'upper case',",
+        "'{0, upper  case }', 'upper  case',",
+        "'{0, upper\tcase }', 'upper\tcase',"
+    })
+    void testExtendedFormatsWithFactoryArguments(final String pattern, final String expectedName, final String expectedArguments) {
+        final Map<String, FormatFactory> customRegistry = Collections.singletonMap(expectedName, (name, arguments, locale) -> {
+            assertEquals(expectedName, name);
+            assertEquals(expectedArguments, arguments);
+            assertEquals(Locale.FRANCE, locale);
+            return UpperCaseFormatFactory.UPPER_INSTANCE;
+        });
+        final ExtendedMessageFormat emf = new ExtendedMessageFormat(pattern, Locale.FRANCE, customRegistry);
+        assertEquals("FOO", emf.format(new Object[] {"foo"}));
+    }
+
+    /**
+     * Checks that registered built-in overrides take precedence even when the name has surrounding whitespace.
+     *
+     * @param pattern pattern containing an overridden built-in format.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"{0,number}", "{0, number }", "{0,number\t}"})
+    void testExtendedFormatsWithOverriddenBuiltIn(final String pattern) {
+        final NumberFormat percentFormat = NumberFormat.getPercentInstance(Locale.ROOT);
+        registry.put("number", (name, arguments, locale) -> percentFormat);
+        final ExtendedMessageFormat emf = new ExtendedMessageFormat(pattern, Locale.ROOT, registry);
+        final Double value = Double.valueOf("1.5");
+        assertEquals(percentFormat.format(value), emf.format(new Object[] {value}));
+        final ExtendedMessageFormat reconstructed = new ExtendedMessageFormat(emf.toPattern(), Locale.ROOT, registry);
+        assertEquals(emf.format(new Object[] {value}), reconstructed.format(new Object[] {value}));
+    }
+
+    /**
+     * Checks that lookup uses the trimmed name rather than a registry key containing trailing whitespace.
+     */
+    @Test
+    void testExtendedFormatsWithPaddedRegistryKey() {
+        registry.put("upper ", registry.get("lower"));
+        assertEquals("FOO", new ExtendedMessageFormat("{0,upper }", registry).format(new Object[] {"Foo"}));
+        registry.remove("upper");
+        assertThrowsExactly(IllegalArgumentException.class, () -> new ExtendedMessageFormat("{0,upper }", registry));
+    }
+
+    /**
+     * Checks that trimming neither changes case nor removes internal spaces or whitespace outside String.trim() semantics.
+     *
+     * @param name unregistered format name.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown ", "UPPER ", "up per ", "upper\u00a0", "upper\u2003"})
+    void testExtendedFormatsWithUnknownNames(final String name) {
+        assertThrowsExactly(IllegalArgumentException.class, () -> new ExtendedMessageFormat("{0," + name + "}", registry));
+    }
+
+    /**
+     * Checks surrounding whitespace, pattern reconstruction, and replacement of an existing pattern.
+     *
+     * @param whitespace whitespace surrounding the custom format names.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "\t", "\n", "\r", "\f", " \t\n\r\f "})
+    void testExtendedFormatsWithWhitespace(final String whitespace) {
+        final String pattern = "Lower: { 0 , " + whitespace + "lower" + whitespace + "} Upper: {1," + whitespace + "upper" + whitespace + "}";
+        final String expectedPattern = "Lower: {0,lower" + whitespace + "} Upper: {1,upper" + whitespace + "}";
+        final Object[] args = {"FOO", "bar"};
+        final ExtendedMessageFormat emf = new ExtendedMessageFormat(pattern, registry);
+        assertEquals("Lower: foo Upper: BAR", emf.format(args));
+        assertEquals(expectedPattern, emf.toPattern());
+        final ExtendedMessageFormat reconstructed = new ExtendedMessageFormat(emf.toPattern(), registry);
+        assertEquals("Lower: foo Upper: BAR", reconstructed.format(args));
+        final ExtendedMessageFormat reapplied = new ExtendedMessageFormat("{0}", registry);
+        reapplied.applyPattern(pattern);
+        assertEquals("Lower: foo Upper: BAR", reapplied.format(args));
+        assertEquals(expectedPattern, reapplied.toPattern());
     }
 
     @CartesianTest
