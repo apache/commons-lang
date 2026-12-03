@@ -412,7 +412,7 @@ public class StringUtils {
     }
 
     /**
-     * Abbreviates a String to at most the specified length by replacing its middle characters with the supplied replacement String.
+     * Abbreviates a String, when possible, to at most the specified length by replacing its middle characters with the supplied replacement String.
      *
      * <p>
      * Abbreviation occurs only when all of the following conditions hold:

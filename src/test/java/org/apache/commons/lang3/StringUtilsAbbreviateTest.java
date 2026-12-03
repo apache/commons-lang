@@ -218,6 +218,9 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
         assertEquals("a." + "b", StringUtils.abbreviateMiddle("a" + grin + grin + "b", ".", 4));
         // the tail cut skips the orphaned low surrogate so the middle is never followed by one
         assertEquals(grin + "..", StringUtils.abbreviateMiddle(grin + "abc" + grin, "..", 5));
+        // The first or both endpoint characters can be omitted.
+        assertEquals(".c", StringUtils.abbreviateMiddle(grin + "abc", ".", 3));
+        assertEquals(".", StringUtils.abbreviateMiddle(grin + "abc" + grin, ".", 3));
         // a cut that lands between two whole code points is unchanged
         assertEquals("ab.d", StringUtils.abbreviateMiddle("ab" + grin + "cd", ".", 4));
         assertEquals("ab.f", StringUtils.abbreviateMiddle("abcdef", ".", 4));
