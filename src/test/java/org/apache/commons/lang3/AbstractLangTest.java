@@ -20,11 +20,18 @@ package org.apache.commons.lang3;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.commons.lang3.builder.ToStringStyle;
+import org.apache.commons.lang3.junit.DefaultLocaleExtension;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * All tests subclass this test.
+ *
+ * <p>
+ * Locale restoration is registered here so it captures defaults before subclass extensions and restores them after those extensions finish.
+ * </p>
  */
+@ExtendWith(DefaultLocaleExtension.class)
 public class AbstractLangTest {
 
     /**
