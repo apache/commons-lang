@@ -1576,6 +1576,9 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("X", StringUtils.overlay(grin, "X", 1, 1));
         assertEquals("aXb", StringUtils.overlay("a" + grin + "b", "X", 1, 3));
         assertEquals("aXb", StringUtils.overlay("a" + grin + "b", "X", 2, 2));
+        // An empty overlay still removes the pair when both indices fall inside it.
+        assertEquals("ab", StringUtils.overlay("a" + grin + "b", "", 2, 2));
+        assertEquals("ab", StringUtils.overlay("a" + grin + "b", null, 2, 2));
 
         final String source = "a" + grin + "b" + grin + "cd" + grin + "ef";
         for (int start = 0; start <= source.length(); start++) {
@@ -3356,6 +3359,7 @@ class StringUtilsTest extends AbstractLangTest {
         // U+1F600 GRINNING FACE is a single supplementary code point stored as a surrogate pair
         final String grin = "😀";
         // a cut that would land between the two halves keeps the result well formed instead of emitting a lone surrogate
+        assertEquals("a", StringUtils.truncate("a" + grin + "b", 2));
         assertEquals("a", StringUtils.truncate("a" + grin + "b", 0, 2));
         assertEquals(grin, StringUtils.truncate("a" + grin + "b", 1, 2));
         assertEquals("ab", StringUtils.truncate("ab" + grin, 0, 3));

@@ -104,6 +104,8 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
         assertAbbreviateWithOffset("...ijklmno", 15, 10);
         assertAbbreviateWithOffset("...ijklmno", 16, 10);
         assertAbbreviateWithOffset("...ijklmno", Integer.MAX_VALUE, 10);
+        // A narrow result need not include the character at the requested offset.
+        assertEquals("a...", StringUtils.abbreviate("abcdef", 4, 4));
         // abbreviating a shorter string allows maxWidth < 7
         assertEquals("...efg", StringUtils.abbreviate("abcdefg", 5, 6));
     }
@@ -169,6 +171,8 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
         assertAbbreviateWithAbbrevMarkerAndOffset("999ijklmno", "999", 15, 10);
         assertAbbreviateWithAbbrevMarkerAndOffset("_ghijklmno", "_", 16, 10);
         assertAbbreviateWithAbbrevMarkerAndOffset("+ghijklmno", "+", Integer.MAX_VALUE, 10);
+        // A narrow result need not include the character at the requested offset.
+        assertEquals("a.", StringUtils.abbreviate("abcdef", ".", 2, 2));
         // abbreviating a shorter string allows maxWidth < abbrevMarker.length * 2 + 1
         assertEquals("..de", StringUtils.abbreviate("abcde", "..", 4, 4));
         assertEquals("....fg", StringUtils.abbreviate("abcdefg", "....", 5, 6));
@@ -262,6 +266,10 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
         // the head cut backs off the pair so the marker is never preceded by a lone high surrogate
         assertEquals("...", StringUtils.abbreviate(grin + "abcdef", 4));
         assertEquals(grin + "...", StringUtils.abbreviate(grin + "abcdef", 5));
+        assertEquals(".", StringUtils.abbreviate(grin + "abc", ".", 2));
+        // A cut starting at an offset inside a surrogate pair skips the entire pair.
+        assertEquals("...e...", StringUtils.abbreviate("abcd" + grin + "efghijkl", 5, 7));
+        assertEquals(".e.", StringUtils.abbreviate("abcd" + grin + "efghijkl", ".", 5, 3));
         // a trailing supplementary code point is kept whole rather than sliced into a lone low surrogate
         assertEquals("..." + grin, StringUtils.abbreviate("abcdef" + grin, 6, 5));
         // an input that is only the pair is kept whole or dropped, never split into a lone surrogate

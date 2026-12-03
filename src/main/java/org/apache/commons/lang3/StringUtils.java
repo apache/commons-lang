@@ -228,11 +228,16 @@ public class StringUtils {
      * Specifically:
      * </p>
      * <ul>
-     * <li>If the number of characters in {@code str} is less than or equal to {@code maxWidth}, return {@code str}.</li>
-     * <li>Else abbreviate it to {@code (substring(str, 0, max - 3) + "...")}.</li>
-     * <li>If {@code maxWidth} is less than {@code 4}, throw an {@link IllegalArgumentException}.</li>
-     * <li>In no case will it return a String of length greater than {@code maxWidth}.</li>
+     * <li>A {@code null} or empty String is returned unchanged.</li>
+     * <li>For a nonempty String, if {@code maxWidth} is less than {@code 4}, throw an {@link IllegalArgumentException}.</li>
+     * <li>If the length of {@code str} is less than or equal to {@code maxWidth}, return {@code str}.</li>
+     * <li>Otherwise, retain at most {@code maxWidth} minus three UTF-16 code units from the start of {@code str}, followed by the ellipses.</li>
      * </ul>
+     *
+     * <p>
+     * Lengths are measured in UTF-16 code units. If the cut would split a surrogate pair, the entire pair is omitted, so the result can be shorter than
+     * {@code maxWidth}.
+     * </p>
      *
      * <pre>
      * StringUtils.abbreviate(null, *)      = null
@@ -241,11 +246,12 @@ public class StringUtils {
      * StringUtils.abbreviate("abcdefg", 7) = "abcdefg"
      * StringUtils.abbreviate("abcdefg", 8) = "abcdefg"
      * StringUtils.abbreviate("abcdefg", 4) = "a..."
+     * StringUtils.abbreviate("😀abcdef", 4) = "..."
      * StringUtils.abbreviate("abcdefg", 3) = Throws {@link IllegalArgumentException}.
      * </pre>
      *
      * @param str      The String to check, may be null.
-     * @param maxWidth maximum length of result String, must be at least 4.
+     * @param maxWidth Maximum result length in UTF-16 code units, must be at least 4.
      * @return abbreviated String, {@code null} if null String input.
      * @throws IllegalArgumentException Thrown if the width is too small.
      * @since 2.0
@@ -258,11 +264,13 @@ public class StringUtils {
      * Abbreviates a String using ellipses. This will convert "Now is the time for all good men" into "...is the time for...".
      *
      * <p>
-     * Works like {@code abbreviate(String, int)}, but allows you to specify a "left edge" offset. Note that this left edge is not necessarily going to be the
-     * leftmost character in the result, or the first character following the ellipses, but it will appear somewhere in the result.
+     * Works like {@link #abbreviate(String, int)}, but allows an offset to influence the portion of the source String that is retained.
+     * The character at the offset is not guaranteed to appear in the result.
      * </p>
+     *
      * <p>
-     * In no case will it return a String of length greater than {@code maxWidth}.
+     * The offset and maximum width are measured in UTF-16 code units. If a cut would split a surrogate pair, the entire pair is omitted.
+     * An abbreviated result never exceeds {@code maxWidth}, but can be shorter.
      * </p>
      *
      * <pre>
@@ -273,6 +281,7 @@ public class StringUtils {
      * StringUtils.abbreviate("abcdefghijklmno", 1, 10)  = "abcdefg..."
      * StringUtils.abbreviate("abcdefghijklmno", 4, 10)  = "abcdefg..."
      * StringUtils.abbreviate("abcdefghijklmno", 5, 10)  = "...fghi..."
+     * StringUtils.abbreviate("abcd😀efghijkl", 5, 7)    = "...e..."
      * StringUtils.abbreviate("abcdefghijklmno", 6, 10)  = "...ghij..."
      * StringUtils.abbreviate("abcdefghijklmno", 8, 10)  = "...ijklmno"
      * StringUtils.abbreviate("abcdefghijklmno", 10, 10) = "...ijklmno"
@@ -282,8 +291,9 @@ public class StringUtils {
      * </pre>
      *
      * @param str      The String to check, may be null.
-     * @param offset   left edge of source String.
-     * @param maxWidth maximum length of result String, must be at least 4.
+     * @param offset   An offset into the source String, in UTF-16 code units.
+     * @param maxWidth Maximum result length in UTF-16 code units, must be at least 4.
+     *                 When ellipses are needed at both ends, must be at least 7.
      * @return abbreviated String, {@code null} if null String input.
      * @throws IllegalArgumentException Thrown if the width is too small.
      * @since 2.0
@@ -300,17 +310,24 @@ public class StringUtils {
      * Specifically:
      * </p>
      * <ul>
-     * <li>If the number of characters in {@code str} is less than or equal to {@code maxWidth}, return {@code str}.</li>
-     * <li>Else abbreviate it to {@code (substring(str, 0, max - abbrevMarker.length) + abbrevMarker)}.</li>
-     * <li>If {@code maxWidth} is less than {@code abbrevMarker.length + 1}, throw an {@link IllegalArgumentException}.</li>
-     * <li>In no case will it return a String of length greater than {@code maxWidth}.</li>
+     * <li>A {@code null} or empty String is returned unchanged.</li>
+     * <li>For a nonempty String, if {@code maxWidth} is less than the marker length plus one, throw an {@link IllegalArgumentException}.</li>
+     * <li>If the length of {@code str} is less than or equal to {@code maxWidth}, return {@code str}.</li>
+     * <li>Otherwise, retain at most {@code maxWidth} minus the marker length UTF-16 code units from the start of {@code str},
+     * followed by the replacement marker.</li>
      * </ul>
+     *
+     * <p>
+     * Lengths are measured in UTF-16 code units. If the cut would split a surrogate pair, the entire pair is omitted, so the result can be shorter than
+     * {@code maxWidth}.
+     * </p>
      *
      * <pre>
      * StringUtils.abbreviate(null, "...", *)      = null
      * StringUtils.abbreviate("abcdefg", null, 4)  = "abcd"
      * StringUtils.abbreviate("", "...", 4)        = ""
      * StringUtils.abbreviate("abcdefg", ".", 5)   = "abcd."
+     * StringUtils.abbreviate("😀abc", ".", 2)     = "."
      * StringUtils.abbreviate("abcdefg", ".", 7)   = "abcdefg"
      * StringUtils.abbreviate("abcdefg", ".", 8)   = "abcdefg"
      * StringUtils.abbreviate("abcdefg", "..", 4)  = "ab.."
@@ -321,7 +338,7 @@ public class StringUtils {
      *
      * @param str          The String to check, may be null.
      * @param abbrevMarker The String used as replacement marker, null is treated as an empty marker.
-     * @param maxWidth     maximum length of result String, must be at least the marker length plus one (one for a null or empty marker).
+     * @param maxWidth     Maximum result length in UTF-16 code units, must be at least the marker length plus one (one for a null or empty marker).
      * @return abbreviated String, {@code null} if null String input.
      * @throws IllegalArgumentException Thrown if the width is too small.
      * @since 3.6
@@ -333,12 +350,15 @@ public class StringUtils {
     /**
      * Abbreviates a String using a given replacement marker. This will convert "Now is the time for all good men" into "...is the time for..." when "..." is
      * the replacement marker.
+     *
      * <p>
-     * Works like {@code abbreviate(String, String, int)}, but allows you to specify a "left edge" offset. Note that this left edge is not necessarily going to
-     * be the leftmost character in the result, or the first character following the replacement marker, but it will appear somewhere in the result.
+     * Works like {@link #abbreviate(String, String, int)}, but allows an offset to influence the portion of the source String that is retained.
+     * The character at the offset is not guaranteed to appear in the result.
      * </p>
+     *
      * <p>
-     * In no case will it return a String of length greater than {@code maxWidth}.
+     * The offset and maximum width are measured in UTF-16 code units. If a cut would split a surrogate pair, the entire pair is omitted.
+     * An abbreviated result never exceeds {@code maxWidth}, but can be shorter.
      * </p>
      *
      * <pre>
@@ -351,6 +371,7 @@ public class StringUtils {
      * StringUtils.abbreviate("abcdefghijklmno", ",", 2, 10)    = "abcdefghi,"
      * StringUtils.abbreviate("abcdefghijklmno", "::", 4, 10)   = "::efghij::"
      * StringUtils.abbreviate("abcdefghijklmno", "...", 6, 10)  = "...ghij..."
+     * StringUtils.abbreviate("abcd😀efghijkl", ".", 5, 3)      = ".e."
      * StringUtils.abbreviate("abcdefghijklmno", "…", 6, 10)    = "…ghijklmno"
      * StringUtils.abbreviate("abcdefghijklmno", "*", 9, 10)    = "*ghijklmno"
      * StringUtils.abbreviate("abcdefghijklmno", "'", 10, 10)   = "'ghijklmno"
@@ -362,8 +383,8 @@ public class StringUtils {
      * @param str          The String to check, may be null.
      * @param abbrevMarker The String used as replacement marker, for example "...", or Unicode HORIZONTAL ELLIPSIS, U+2026 '…';
      *                     null is treated as an empty marker.
-     * @param offset       left edge of source String.
-     * @param maxWidth     maximum length of result String, must be at least the marker length plus one (one for a null or empty marker).
+     * @param offset       An offset into the source String, in UTF-16 code units.
+     * @param maxWidth     Maximum result length in UTF-16 code units, must be at least the marker length plus one (one for a null or empty marker).
      *                     When markers are needed at both ends, must be at least twice the marker length plus one.
      * @return abbreviated String, {@code null} if null String input.
      * @throws IllegalArgumentException Thrown if the width is too small.
@@ -684,9 +705,8 @@ public class StringUtils {
      *
      * @param str    The String to center, may be null.
      * @param size   The int size of new String, negative treated as zero.
-     * @param padStr The String to pad the new String with, must not be null or empty.
+     * @param padStr The String to pad the new String with, null or empty treated as a single space.
      * @return centered String, {@code null} if null String input.
-     * @throws IllegalArgumentException Thrown if padStr is {@code null} or empty.
      */
     public static String center(String str, final int size, String padStr) {
         if (str == null || size <= 0) {
@@ -5173,11 +5193,16 @@ public class StringUtils {
     }
 
     /**
-     * Gets the leftmost {@code len} characters of a String.
+     * Gets up to {@code len} UTF-16 code units from the start of a String.
      *
      * <p>
-     * If {@code len} characters are not available, or the String is {@code null}, the String will be returned without an exception. An empty String is returned
-     * if len is negative.
+     * If {@code len} UTF-16 code units are not available, or the String is {@code null}, the String is returned unchanged. An empty String is returned
+     * if {@code len} is negative.
+     * </p>
+     *
+     * <p>
+     * If the requested boundary splits a surrogate pair, the entire pair is omitted. The result can therefore be shorter than {@code len},
+     * even when the input String contains enough UTF-16 code units.
      * </p>
      *
      * <pre>
@@ -5187,10 +5212,11 @@ public class StringUtils {
      * StringUtils.left("abc", 0)   = ""
      * StringUtils.left("abc", 2)   = "ab"
      * StringUtils.left("abc", 4)   = "abc"
+     * StringUtils.left("😀", 1)    = ""
      * </pre>
      *
      * @param str The String to get the leftmost characters from, may be null.
-     * @param len The length of the required String.
+     * @param len The maximum number of UTF-16 code units to return.
      * @return The leftmost characters, {@code null} if null String input.
      */
     public static String left(final String str, final int len) {
@@ -5458,11 +5484,16 @@ public class StringUtils {
     }
 
     /**
-     * Gets {@code len} characters from the middle of a String.
+     * Gets up to {@code len} UTF-16 code units from the middle of a String.
      *
      * <p>
-     * If {@code len} characters are not available, the remainder of the String will be returned without an exception. If the String is {@code null},
-     * {@code null} will be returned. An empty String is returned if len is negative or exceeds the length of {@code str}.
+     * A {@code null} String returns {@code null}. A negative {@code pos} is treated as zero. An empty String is returned if {@code len} is negative
+     * or {@code pos} is at or beyond the end of {@code str}. If the requested range extends past the end, it is limited to the remaining String.
+     * </p>
+     *
+     * <p>
+     * The position and length are measured in UTF-16 code units. If either boundary of the requested range splits a surrogate pair, the entire pair
+     * is omitted. The requested range is determined before adjusting either boundary, so the result can be shorter than {@code len}.
      * </p>
      *
      * <pre>
@@ -5474,11 +5505,12 @@ public class StringUtils {
      * StringUtils.mid("abc", 2, 4)   = "c"
      * StringUtils.mid("abc", 4, 2)   = ""
      * StringUtils.mid("abc", -2, 2)  = "ab"
+     * StringUtils.mid("a😀b", 2, 2)  = "b"
      * </pre>
      *
      * @param str The String to get the characters from, may be null.
-     * @param pos The position to start from, negative treated as zero.
-     * @param len The length of the required String.
+     * @param pos The position to start from, in UTF-16 code units, negative treated as zero.
+     * @param len The maximum number of UTF-16 code units to return.
      * @return The middle characters, {@code null} if null String input.
      */
     public static String mid(final String str, int pos, final int len) {
@@ -5693,6 +5725,12 @@ public class StringUtils {
      * length. The start index is always the smaller of the two indices.
      * </p>
      *
+     * <p>
+     * Indices are measured in UTF-16 code units. After the indices are limited to the String length and ordered, a start index inside a surrogate pair
+     * is moved to the start of the pair, and an end index inside a surrogate pair is moved past the pair. Consequently, equal start and end indices
+     * inside a surrogate pair replace the entire pair.
+     * </p>
+     *
      * <pre>
      * StringUtils.overlay(null, *, *, *)            = null
      * StringUtils.overlay("", "abc", 0, 0)          = "abc"
@@ -5705,12 +5743,14 @@ public class StringUtils {
      * StringUtils.overlay("abcdef", "zzzz", 2, 8)   = "abzzzz"
      * StringUtils.overlay("abcdef", "zzzz", -2, -3) = "zzzzabcdef"
      * StringUtils.overlay("abcdef", "zzzz", 8, 10)  = "abcdefzzzz"
+     * StringUtils.overlay("a😀b", "X", 2, 2)       = "aXb"
+     * StringUtils.overlay("a😀b", "", 2, 2)        = "ab"
      * </pre>
      *
      * @param str     The String to do overlaying in, may be null.
-     * @param overlay The String to overlay, may be null.
-     * @param start   The position to start overlaying at.
-     * @param end     The position to stop overlaying before.
+     * @param overlay The String to overlay, null treated as empty.
+     * @param start   The position to start overlaying at, in UTF-16 code units.
+     * @param end     The position to stop overlaying before, in UTF-16 code units.
      * @return overlaid String, {@code null} if null String input.
      * @since 2.0
      */
@@ -7011,11 +7051,16 @@ public class StringUtils {
     }
 
     /**
-     * Gets the rightmost {@code len} characters of a String.
+     * Gets up to {@code len} UTF-16 code units from the end of a String.
      *
      * <p>
-     * If {@code len} characters are not available, or the String is {@code null}, the String will be returned without an exception. An empty String is
-     * returned if len is negative.
+     * If {@code len} UTF-16 code units are not available, or the String is {@code null}, the String is returned unchanged. An empty String is returned
+     * if {@code len} is negative.
+     * </p>
+     *
+     * <p>
+     * If the requested boundary splits a surrogate pair, the entire pair is omitted. The result can therefore be shorter than {@code len},
+     * even when the input String contains enough UTF-16 code units.
      * </p>
      *
      * <pre>
@@ -7025,10 +7070,11 @@ public class StringUtils {
      * StringUtils.right("abc", 0)   = ""
      * StringUtils.right("abc", 2)   = "bc"
      * StringUtils.right("abc", 4)   = "abc"
+     * StringUtils.right("😀", 1)    = ""
      * </pre>
      *
      * @param str The String to get the rightmost characters from, may be null.
-     * @param len The length of the required String.
+     * @param len The maximum number of UTF-16 code units to return.
      * @return The rightmost characters, {@code null} if null String input.
      */
     public static String right(final String str, final int len) {
@@ -9062,17 +9108,23 @@ public class StringUtils {
      * Specifically:
      * </p>
      * <ul>
-     * <li>If {@code str} is less than {@code maxWidth} characters long, return it.</li>
-     * <li>Else truncate it to {@code substring(str, 0, maxWidth)}.</li>
-     * <li>If {@code maxWidth} is less than {@code 0}, throw an {@link IllegalArgumentException}.</li>
-     * <li>In no case will it return a String of length greater than {@code maxWidth}.</li>
+     * <li>If {@code maxWidth} is negative, throw an {@link IllegalArgumentException}.</li>
+     * <li>A {@code null} String returns {@code null}.</li>
+     * <li>If the length of {@code str} is less than or equal to {@code maxWidth}, return it.</li>
+     * <li>Otherwise, retain at most {@code maxWidth} UTF-16 code units from the start of {@code str}.</li>
      * </ul>
+     *
+     * <p>
+     * Lengths are measured in UTF-16 code units. If the cut would split a surrogate pair, the entire pair is omitted, so the result can be shorter than
+     * {@code maxWidth}.
+     * </p>
      *
      * <pre>
      * StringUtils.truncate(null, 0)       = null
      * StringUtils.truncate(null, 2)       = null
      * StringUtils.truncate("", 4)         = ""
      * StringUtils.truncate("abcdefg", 4)  = "abcd"
+     * StringUtils.truncate("a😀b", 2)     = "a"
      * StringUtils.truncate("abcdefg", 6)  = "abcdef"
      * StringUtils.truncate("abcdefg", 7)  = "abcdefg"
      * StringUtils.truncate("abcdefg", 8)  = "abcdefg"
@@ -9080,7 +9132,7 @@ public class StringUtils {
      * </pre>
      *
      * @param str      The String to truncate, may be null.
-     * @param maxWidth maximum length of result String, must be non-negative.
+     * @param maxWidth The maximum result length in UTF-16 code units, must be non-negative.
      * @return truncated String, {@code null} if null String input.
      * @throws IllegalArgumentException Thrown if {@code maxWidth} is less than {@code 0}.
      * @since 3.5
@@ -9100,12 +9152,16 @@ public class StringUtils {
      * Specifically:
      * </p>
      * <ul>
-     * <li>If {@code str} is less than {@code maxWidth} characters long, return it.</li>
-     * <li>Else truncate it to {@code substring(str, offset, maxWidth)}.</li>
-     * <li>If {@code maxWidth} is less than {@code 0}, throw an {@link IllegalArgumentException}.</li>
-     * <li>If {@code offset} is less than {@code 0}, throw an {@link IllegalArgumentException}.</li>
-     * <li>In no case will it return a String of length greater than {@code maxWidth}.</li>
+     * <li>If {@code offset} or {@code maxWidth} is negative, throw an {@link IllegalArgumentException}.</li>
+     * <li>A {@code null} String returns {@code null}.</li>
+     * <li>If {@code offset} is at or beyond the end of {@code str}, return an empty String.</li>
+     * <li>Otherwise, take the range starting at {@code offset} and spanning at most {@code maxWidth} UTF-16 code units, stopping at the end of the String.</li>
      * </ul>
+     *
+     * <p>
+     * The offset and maximum width are measured in UTF-16 code units. If either boundary of the requested range splits a surrogate pair, the entire
+     * pair is omitted. The requested range is determined before adjusting either boundary, so the result can be shorter than {@code maxWidth}.
+     * </p>
      *
      * <pre>
      * StringUtils.truncate(null, 0, 0) = null
@@ -9113,6 +9169,9 @@ public class StringUtils {
      * StringUtils.truncate("", 0, 10) = ""
      * StringUtils.truncate("", 2, 10) = ""
      * StringUtils.truncate("abcdefghij", 0, 3) = "abc"
+     * StringUtils.truncate("abcdef", 2, 3) = "cde"
+     * StringUtils.truncate("abc", 1, 10) = "bc"
+     * StringUtils.truncate("😀ab", 1, 2) = "a"
      * StringUtils.truncate("abcdefghij", 5, 6) = "fghij"
      * StringUtils.truncate("raspberry peach", 10, 15) = "peach"
      * StringUtils.truncate("abcdefghijklmno", 0, 10) = "abcdefghij"
@@ -9141,8 +9200,8 @@ public class StringUtils {
      * </pre>
      *
      * @param str      The String to truncate, may be null.
-     * @param offset   left edge of source String.
-     * @param maxWidth maximum length of result String, must be non-negative.
+     * @param offset   The position to start from, in UTF-16 code units, must be non-negative.
+     * @param maxWidth The maximum result length in UTF-16 code units, must be non-negative.
      * @return truncated String, {@code null} if null String input.
      * @throws IllegalArgumentException Thrown if {@code offset} or {@code maxWidth} is less than {@code 0}.
      * @since 3.5

@@ -518,7 +518,7 @@ public class WordUtils {
      * (assuming that '\n' is the systems line separator)
      *
      * @param str  The String to be word wrapped, may be null.
-     * @param wrapLength  The column to wrap the words at, less than 1 is treated as 1.
+     * @param wrapLength  The target line length in UTF-16 code units, less than 1 is treated as 1.
      * @return A line with newlines inserted, {@code null} if null input.
      */
     public static String wrap(final String str, final int wrapLength) {
@@ -531,6 +531,11 @@ public class WordUtils {
      * <p>
      * Leading spaces on a new line are stripped.
      * Trailing spaces are not stripped.
+     * </p>
+     *
+     * <p>
+     * When {@code wrapLongWords} is true, a cut within a long word that would split a surrogate pair is moved past the pair. That line may contain
+     * one more UTF-16 code unit than {@code wrapLength}. When {@code wrapLongWords} is false, long words may exceed the requested line length.
      * </p>
      *
      * <table border="1">
@@ -589,12 +594,12 @@ public class WordUtils {
      *   <td>20</td>
      *   <td>"\n"</td>
      *   <td>true</td>
-     *   <td>"Click here to jump\nto the commons\nwebsite -\nhttps://commons.apach\ne.org"</td>
+     *   <td>"Click here to jump\nto the commons\nwebsite -\nhttps://commons.apac\nhe.org"</td>
      *  </tr>
      * </table>
      *
      * @param str  The String to be word wrapped, may be null.
-     * @param wrapLength  The column to wrap the words at, less than 1 is treated as 1.
+     * @param wrapLength  The target line length in UTF-16 code units, less than 1 is treated as 1.
      * @param newLineStr  The string to insert for a new line,
      *  {@code null} uses the system property line separator.
      * @param wrapLongWords  true if long words (such as URLs) should be wrapped.
@@ -610,6 +615,11 @@ public class WordUtils {
      * <p>
      * Leading spaces on a new line are stripped.
      * Trailing spaces are not stripped.
+     * </p>
+     *
+     * <p>
+     * When {@code wrapLongWords} is true, a cut within a long word that would split a surrogate pair is moved past the pair. That line may contain
+     * one more UTF-16 code unit than {@code wrapLength}. When {@code wrapLongWords} is false, long words may exceed the requested line length.
      * </p>
      *
      * <table border="1">
@@ -676,7 +686,7 @@ public class WordUtils {
      *   <td>"\n"</td>
      *   <td>true</td>
      *   <td>" "</td>
-     *   <td>"Click here to jump\nto the commons\nwebsite -\nhttps://commons.apach\ne.org"</td>
+     *   <td>"Click here to jump\nto the commons\nwebsite -\nhttps://commons.apac\nhe.org"</td>
      *  </tr>
      *  <tr>
      *   <td>"flammable/inflammable"</td>
@@ -689,7 +699,7 @@ public class WordUtils {
      * </table>
      *
      * @param str  The String to be word wrapped, may be null.
-     * @param wrapLength  The column to wrap the words at, less than 1 is treated as 1.
+     * @param wrapLength  The target line length in UTF-16 code units, less than 1 is treated as 1.
      * @param newLineStr  The string to insert for a new line,
      *  {@code null} uses the system property line separator.
      * @param wrapLongWords  true if long words (such as URLs) should be wrapped.
