@@ -357,6 +357,14 @@ class FastDateParserTest extends AbstractLangTest {
     }
 
     @Test
+    @DefaultLocale(language = "fr", country = "FR")
+    void testConstructorNullLocale() throws ParseException {
+        final FastDateParser parser = new FastDateParser("dd MMMM yyyy", TimeZones.GMT, null);
+        assertEquals(Locale.FRANCE, parser.getLocale());
+        assertEquals(new Date(0), parser.parse("01 janvier 1970"));
+    }
+
+    @Test
     void testDayNumberOfWeek() throws ParseException {
         final DateParser parser = getInstance("u");
         final Calendar calendar = Calendar.getInstance();

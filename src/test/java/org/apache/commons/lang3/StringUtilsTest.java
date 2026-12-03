@@ -1486,6 +1486,15 @@ class StringUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    @DefaultLocale("tr")
+    void testLowerCaseNullLocale() {
+        assertNull(StringUtils.lowerCase(null, null));
+        assertEquals("", StringUtils.lowerCase("", null));
+        assertEquals("\u0131", StringUtils.lowerCase("I", null));
+        assertEquals("i", StringUtils.lowerCase("I", Locale.ENGLISH));
+    }
+
+    @Test
     void testNormalizeSpace() {
         // Character.isWhitespace excludes non-breaking space; normalizeSpace converts it explicitly.
         assertFalse(Character.isWhitespace('\u00A0'));
@@ -3439,6 +3448,15 @@ class StringUtilsTest extends AbstractLangTest {
                 "upperCase(String, Locale) failed");
         assertEquals("", StringUtils.upperCase("", Locale.ENGLISH),
                 "upperCase(empty-string, Locale) failed");
+    }
+
+    @Test
+    @DefaultLocale("tr")
+    void testUpperCaseNullLocale() {
+        assertNull(StringUtils.upperCase(null, null));
+        assertEquals("", StringUtils.upperCase("", null));
+        assertEquals("\u0130", StringUtils.upperCase("i", null));
+        assertEquals("I", StringUtils.upperCase("i", Locale.ENGLISH));
     }
 
     @Test

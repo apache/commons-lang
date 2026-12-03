@@ -116,7 +116,7 @@ public class ExtendedMessageFormat extends MessageFormat {
      * Create a new ExtendedMessageFormat.
      *
      * @param pattern  The pattern to use, not null
-     * @param locale  The locale to use, not null
+     * @param locale  The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      * @throws IllegalArgumentException Thrown in case of a bad pattern.
      */
     public ExtendedMessageFormat(final String pattern, final Locale locale) {
@@ -127,7 +127,7 @@ public class ExtendedMessageFormat extends MessageFormat {
      * Create a new ExtendedMessageFormat.
      *
      * @param pattern  The pattern to use, not null.
-     * @param locale  The locale to use.
+     * @param locale  The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      * @param registry  The registry of format factories, may be null.
      * @throws IllegalArgumentException Thrown in case of a bad pattern.
      */

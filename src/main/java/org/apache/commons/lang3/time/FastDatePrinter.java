@@ -1166,8 +1166,8 @@ public class FastDatePrinter implements DatePrinter, Serializable {
      *
      * @param pattern  {@link java.text.SimpleDateFormat} compatible pattern.
      * @param timeZone  non-null time zone to use.
-     * @param locale  non-null locale to use.
-     * @throws NullPointerException Thrown if pattern, timeZone, or locale is null.
+     * @param locale  The locale to use, or {@code null} to use {@link Locale#getDefault()}.
+     * @throws NullPointerException Thrown if pattern or timeZone is {@code null}.
      */
     protected FastDatePrinter(final String pattern, final TimeZone timeZone, final Locale locale) {
         this.pattern = pattern;

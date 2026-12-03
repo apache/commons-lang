@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.text.DateFormat;
 import java.text.FieldPosition;
 import java.text.Format;
 import java.text.ParseException;
@@ -279,6 +280,20 @@ class FastDateFormatTest extends AbstractLangTest {
     }
 
     @Test
+    @DefaultLocale(language = "fr", country = "FR")
+    void testConstructorNullLocale() throws ParseException {
+        final String pattern = "dd MMMM yyyy";
+        final Date date = new Date(0);
+        for (final FastDateFormat format : new FastDateFormat[] {
+                new FastDateFormat(pattern, TimeZones.GMT, null),
+                new FastDateFormat(pattern, TimeZones.GMT, null, date) }) {
+            assertEquals(Locale.FRANCE, format.getLocale());
+            assertEquals("01 janvier 1970", format.format(date));
+            assertEquals(date, format.parse("01 janvier 1970"));
+        }
+    }
+
+    @Test
     @ReadsDefaultLocale
     @ReadsDefaultTimeZone
     void testDateDefaults() {
@@ -437,6 +452,18 @@ class FastDateFormatTest extends AbstractLangTest {
 
         // System.out.println(">>FastDateFormatTest: FastDatePrinter:"+fdfTime.get(0)+" SimpleDateFormat:"+sdfTime.get(0));
         // System.out.println(">>FastDateFormatTest: FastDateParser:"+fdfTime.get(1)+" SimpleDateFormat:"+sdfTime.get(1));
+    }
+
+    @Test
+    @DefaultLocale(language = "fr", country = "FR")
+    void testPatternForStyleNullLocale() {
+        final Integer style = Integer.valueOf(DateFormat.SHORT);
+        assertEquals(((SimpleDateFormat) DateFormat.getDateInstance(DateFormat.SHORT, Locale.FRANCE)).toPattern(),
+                AbstractFormatCache.getPatternForStyle(style, null, null));
+        assertEquals(((SimpleDateFormat) DateFormat.getTimeInstance(DateFormat.SHORT, Locale.FRANCE)).toPattern(),
+                AbstractFormatCache.getPatternForStyle(null, style, null));
+        assertEquals(((SimpleDateFormat) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.FRANCE)).toPattern(),
+                AbstractFormatCache.getPatternForStyle(style, style, null));
     }
 
     @Test

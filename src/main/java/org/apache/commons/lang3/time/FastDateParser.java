@@ -1011,7 +1011,7 @@ public class FastDateParser implements DateParser, Serializable {
      *
      * @param pattern  non-null {@link java.text.SimpleDateFormat} compatible pattern
      * @param timeZone non-null time zone to use
-     * @param locale   non-null locale
+     * @param locale   The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      */
     protected FastDateParser(final String pattern, final TimeZone timeZone, final Locale locale) {
         this(pattern, timeZone, locale, null);
@@ -1022,7 +1022,7 @@ public class FastDateParser implements DateParser, Serializable {
      *
      * @param pattern      non-null {@link java.text.SimpleDateFormat} compatible pattern
      * @param timeZone     non-null time zone to use
-     * @param locale       locale, null maps to the default Locale.
+     * @param locale       The locale to use, or {@code null} to use {@link Locale#getDefault()}.
      * @param centuryStart The start of the century for 2 digit year parsing
      * @since 3.5
      */
