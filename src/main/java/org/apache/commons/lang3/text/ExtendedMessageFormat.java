@@ -297,6 +297,8 @@ public class ExtendedMessageFormat extends MessageFormat {
             if (i > 0) {
                 name = desc.substring(0, i).trim();
                 args = desc.substring(i + 1).trim();
+            } else {
+                name = name.trim();
             }
             final FormatFactory factory = registry.get(name);
             if (factory != null) {

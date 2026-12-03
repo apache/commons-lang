@@ -16,6 +16,7 @@
  */
 package org.apache.commons.lang3.text;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
@@ -481,11 +482,23 @@ class ExtendedMessageFormatTest extends AbstractLangTest {
     /**
      * Test extended formats.
      */
-    @Test
-    void testExtendedFormats() {
-        final String pattern = "Lower: {0,lower} Upper: {1,upper}";
-        final ExtendedMessageFormat emf = new ExtendedMessageFormat(pattern, registry);
-        assertEquals(pattern, emf.toPattern(), "TOPATTERN");
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Lower: {0,lower} Upper: {1,upper}",
+        "Lower: {0, lower } Upper: {1, upper }",
+        "Lower: {0,lower } Upper: {1,upper }",
+        "Lower: {0,lower\t} Upper: {1,upper\t}",
+        "Lower: {0,lower\n} Upper: {1,upper\n}",
+        "Lower: {0,lower\r} Upper: {1,upper\r}",
+        "Lower: {0,lower, ignored } Upper: {1,upper, ignored }",
+        "Lower: {0,lower case } Upper: {1,upper}"
+    })
+    void testExtendedFormats(final String pattern) {
+        registry.put("lower case", registry.get("lower"));
+        final ExtendedMessageFormat emf = assertDoesNotThrow(() -> new ExtendedMessageFormat(pattern, registry));
+        final String expectedPattern = "Lower: {0, lower } Upper: {1, upper }".equals(pattern)
+                ? "Lower: {0,lower } Upper: {1,upper }" : pattern;
+        assertEquals(expectedPattern, emf.toPattern(), "TOPATTERN");
         assertEquals(emf.format(new Object[] {"foo", "bar"}), "Lower: foo Upper: BAR");
         assertEquals(emf.format(new Object[] {"Foo", "Bar"}), "Lower: foo Upper: BAR");
         assertEquals(emf.format(new Object[] {"FOO", "BAR"}), "Lower: foo Upper: BAR");
