@@ -38,10 +38,12 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ReadsDefaultLocale;
 
 /**
  * Tests {@link Validate}.
  */
+@ReadsDefaultLocale
 class ValidateTest extends AbstractLangTest {
 
     @Nested
@@ -863,7 +865,7 @@ class ValidateTest extends AbstractLangTest {
                 @Test
                 void shouldThrowIllegalArgumentExceptionWithDefaultMessageForArrayWithNullElement() {
                     final IllegalArgumentException ex = assertIllegalArgumentException(() -> Validate.noNullElements(new String[] {"a", null}));
-                    assertEquals("The validated array contains null element at index: 1", ex.getMessage());
+                    assertEquals(String.format("The validated array contains null element at index: %d", 1), ex.getMessage());
                 }
 
                 @Test
@@ -923,7 +925,7 @@ class ValidateTest extends AbstractLangTest {
                 void shouldThrowIllegalArgumentExceptionWithDefaultMessageForCollectionWithNullElement() {
                     final IllegalArgumentException ex = assertIllegalArgumentException(
                         () -> Validate.noNullElements(Collections.singleton(null)));
-                    assertEquals("The validated collection contains null element at index: 0", ex.getMessage());
+                    assertEquals(String.format("The validated collection contains null element at index: %d", 0), ex.getMessage());
                 }
 
                 @Test
@@ -1449,13 +1451,13 @@ class ValidateTest extends AbstractLangTest {
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForIndexOutOfBounds() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex(new String[] {"a"}, 1));
-                    assertEquals("The validated array index is invalid: 1", ex.getMessage());
+                    assertEquals(String.format("The validated array index is invalid: %d", 1), ex.getMessage());
                 }
 
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForNegativeIndex() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex(new String[] {"a"}, -1));
-                    assertEquals("The validated array index is invalid: -1", ex.getMessage());
+                    assertEquals(String.format("The validated array index is invalid: %d", -1), ex.getMessage());
                 }
 
                 @Test
@@ -1519,13 +1521,13 @@ class ValidateTest extends AbstractLangTest {
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForIndexOutOfBounds() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex("a", 1));
-                    assertEquals("The validated character sequence index is invalid: 1", ex.getMessage());
+                    assertEquals(String.format("The validated character sequence index is invalid: %d", 1), ex.getMessage());
                 }
 
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForNegativeIndex() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(() -> Validate.validIndex("a", -1));
-                    assertEquals("The validated character sequence index is invalid: -1", ex.getMessage());
+                    assertEquals(String.format("The validated character sequence index is invalid: %d", -1), ex.getMessage());
                 }
 
                 @Test
@@ -1591,14 +1593,14 @@ class ValidateTest extends AbstractLangTest {
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForIndexOutOfBounds() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(
                         () -> Validate.validIndex(Collections.singleton("a"), 1));
-                    assertEquals("The validated collection index is invalid: 1", ex.getMessage());
+                    assertEquals(String.format("The validated collection index is invalid: %d", 1), ex.getMessage());
                 }
 
                 @Test
                 void shouldThrowIndexOutOfBoundsExceptionWithDefaultMessageForNegativeIndex() {
                     final IndexOutOfBoundsException ex = assertIndexOutOfBoundsException(
                         () -> Validate.validIndex(Collections.singleton("a"), -1));
-                    assertEquals("The validated collection index is invalid: -1", ex.getMessage());
+                    assertEquals(String.format("The validated collection index is invalid: %d", -1), ex.getMessage());
                 }
 
                 @Test
