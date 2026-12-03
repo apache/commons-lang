@@ -5388,7 +5388,7 @@ public class StringUtils {
      * </pre>
      *
      * @param str    The String to lower case, may be null.
-     * @param locale The locale that defines the case transformation rules, must not be null.
+     * @param locale The locale that defines the case transformation rules, or {@code null} to use {@link Locale#getDefault()}.
      * @return The lower cased String, {@code null} if null String input.
      * @since 2.5
      */
@@ -9312,7 +9312,7 @@ public class StringUtils {
      * </pre>
      *
      * @param str    The String to upper case, may be null.
-     * @param locale The locale that defines the case transformation rules, must not be null.
+     * @param locale The locale that defines the case transformation rules, or {@code null} to use {@link Locale#getDefault()}.
      * @return The upper-cased String, {@code null} if null String input.
      * @since 2.5
      */
