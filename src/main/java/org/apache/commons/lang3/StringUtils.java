@@ -412,20 +412,22 @@ public class StringUtils {
     }
 
     /**
-     * Abbreviates a String to the length passed, replacing the middle characters with the supplied replacement String.
+     * Abbreviates a String to at most the specified length by replacing its middle characters with the supplied replacement String.
      *
      * <p>
-     * This abbreviation only occurs if the following criteria is met:
+     * Abbreviation occurs only when all of the following conditions hold:
      * </p>
      * <ul>
      * <li>Neither the String for abbreviation nor the replacement String are null or empty</li>
      * <li>The length to truncate to is less than the length of the supplied String</li>
-     * <li>The length to truncate to is greater than 0</li>
-     * <li>The abbreviated String will have enough room for the length supplied replacement String and the first and last characters of the supplied String for
-     * abbreviation</li>
+     * <li>The requested length exceeds the replacement String's length by at least two UTF-16 code units</li>
      * </ul>
      * <p>
      * Otherwise, the returned String will be the same as the supplied String for abbreviation.
+     * </p>
+     * <p>
+     * If a cut would split a surrogate pair, the entire pair is omitted. The result can therefore be shorter than the requested length,
+     * even when the pair represents the first or last character.
      * </p>
      *
      * <pre>
@@ -434,11 +436,12 @@ public class StringUtils {
      * StringUtils.abbreviateMiddle("abc", ".", 0)    = "abc"
      * StringUtils.abbreviateMiddle("abc", ".", 3)    = "abc"
      * StringUtils.abbreviateMiddle("abcdef", ".", 4) = "ab.f"
+     * StringUtils.abbreviateMiddle("😀abc😀", "..", 5) = "😀.."
      * </pre>
      *
      * @param str    The String to abbreviate, may be null.
      * @param middle The String to replace the middle characters with, may be null.
-     * @param length The length to abbreviate {@code str} to.
+     * @param length The requested length in UTF-16 code units.
      * @return The abbreviated String if the above criteria is met, or the original String supplied for abbreviation.
      * @since 2.5
      */
