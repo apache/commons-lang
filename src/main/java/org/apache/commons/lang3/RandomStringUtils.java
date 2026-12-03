@@ -258,7 +258,7 @@ public class RandomStringUtils {
             return StringUtils.EMPTY;
         }
         if (count < 0) {
-            throw new IllegalArgumentException(String.format("Requested random string length %,d is less than 0.", end));
+            throw new IllegalArgumentException(String.format("Requested random string length %,d is less than 0.", count));
         }
         if (chars != null && chars.length == 0) {
             throw new IllegalArgumentException("The chars array must not be empty");

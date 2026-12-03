@@ -40,6 +40,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.ReadsDefaultLocale;
 
 /**
  * Tests {@link RandomStringUtils}.
@@ -403,6 +404,32 @@ class RandomStringUtilsTest extends AbstractLangTest {
                 () -> RandomStringUtils.random(10, 'z' + 1, 0x7f, true, true, null, new Random(42)));
         assertTrue(e.getMessage() != null && !e.getMessage().contains("number of bits"),
                 () -> "Expected a range-validation message but got: " + e.getMessage());
+    }
+
+    /**
+     * Tests the exception message for a negative count with the default range.
+     *
+     * @param rsu the RandomStringUtils instance.
+     */
+    @ParameterizedTest
+    @MethodSource("randomProvider")
+    @ReadsDefaultLocale
+    void testNegativeCountMessageWithDefaultRange(final RandomStringUtils rsu) {
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> rsu.next(-5));
+        assertEquals(String.format("Requested random string length %,d is less than 0.", -5), ex.getMessage());
+    }
+
+    /**
+     * Tests the exception message for a negative count with an explicit range.
+     *
+     * @param rsu the RandomStringUtils instance.
+     */
+    @ParameterizedTest
+    @MethodSource("randomProvider")
+    @ReadsDefaultLocale
+    void testNegativeCountMessageWithExplicitRange(final RandomStringUtils rsu) {
+        final IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> rsu.next(-5, 'a', 'z' + 1, false, false));
+        assertEquals(String.format("Requested random string length %,d is less than 0.", -5), ex.getMessage());
     }
 
     /**
