@@ -69,8 +69,15 @@ public class ClassUtils {
      * Caches {@link #getShortClassName(Class)} results.
      *
      * <p>
-     * The values are Strings, so no class or class loader is kept alive. This is a separate class so that {@link ClassUtils} still loads on
-     * platforms without {@link ClassValue}.
+     * A {@link ClassValue} stores each value with its {@link Class}, not in a map owned by this class. There is at most one entry per class passed to
+     * {@link #getShortClassName(Class)}, so the cache is bounded by the classes the application loads and queries, and an entry is discarded together
+     * with its class when that class is unloaded. The values are Strings, so no class or class loader is kept alive.
+     * </p>
+     *
+     * <p>
+     * This is a separate class so that {@link ClassUtils} still loads on platforms without {@link ClassValue}, such as Android before API level 34. Only
+     * this class and its anonymous {@link ClassValue} subclass refer to {@link ClassValue}, and the JVM initializes them only when
+     * {@link ClassUtils#CLASS_VALUE_AVAILABLE} is {@code true}.
      * </p>
      */
     private static final class ShortClassNameCache {
@@ -204,6 +211,11 @@ public class ClassUtils {
 
     /**
      * Whether {@link ClassValue} is available.
+     *
+     * <p>
+     * {@link ClassValue} has been part of Java SE since Java 7, but Android added it only in API level 34. Where it is missing,
+     * {@link #getShortClassName(Class)} computes the name on every call instead of using {@link ShortClassNameCache}.
+     * </p>
      */
     private static final boolean CLASS_VALUE_AVAILABLE = isClassValueAvailable();
 
@@ -1668,7 +1680,7 @@ public class ClassUtils {
     }
 
     /**
-     * Tests whether {@link ClassValue} is available.
+     * Tests whether {@link ClassValue} is available; it is missing on Android before API level 34.
      *
      * @return whether {@link ClassValue} is available.
      */
@@ -1676,7 +1688,8 @@ public class ClassUtils {
         try {
             Class.forName("java.lang.ClassValue", false, ClassUtils.class.getClassLoader());
             return true;
-        } catch (final ClassNotFoundException | LinkageError e) {
+        } catch (final ClassNotFoundException | LinkageError | SecurityException e) {
+            // ClassValue is missing, cannot be linked, or we are not allowed to look (security manager): compute the name on every call instead.
             return false;
         }
     }
