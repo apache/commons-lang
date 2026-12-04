@@ -66,6 +66,37 @@ public class ClassUtils {
     }
 
     /**
+     * Caches {@link #getShortClassName(Class)} results.
+     *
+     * <p>
+     * The values are Strings, so no class or class loader is kept alive. This is a separate class so that {@link ClassUtils} still loads on
+     * platforms without {@link ClassValue}.
+     * </p>
+     */
+    private static final class ShortClassNameCache {
+
+        /**
+         * Maps a class to its short class name.
+         */
+        private static final ClassValue<String> CACHE = new ClassValue<String>() {
+            @Override
+            protected String computeValue(final Class<?> type) {
+                return computeShortClassName(type);
+            }
+        };
+
+        /**
+         * Gets the cached short class name of a class, computing it on first use.
+         *
+         * @param cls The class to get the short name for, not null.
+         * @return The short class name.
+         */
+        private static String get(final Class<?> cls) {
+            return CACHE.get(cls);
+        }
+    }
+
+    /**
      * The JLS-specified maximum class name length {@value}.
      *
      * @see Class#forName(String, boolean, ClassLoader)
@@ -170,6 +201,11 @@ public class ClassUtils {
      * Maps an abbreviation used in array class names to corresponding primitive class name.
      */
     private static final Map<String, String> REVERSE_ABBREVIATION_MAP;
+
+    /**
+     * Whether {@link ClassValue} is available.
+     */
+    private static final boolean CLASS_VALUE_AVAILABLE = isClassValueAvailable();
 
     /** Feed abbreviation maps. */
     static {
@@ -1145,6 +1181,16 @@ public class ClassUtils {
         if (cls == null) {
             return StringUtils.EMPTY;
         }
+        return CLASS_VALUE_AVAILABLE ? ShortClassNameCache.get(cls) : computeShortClassName(cls);
+    }
+
+    /**
+     * Computes the class name minus the package name from a {@link Class}, see {@link #getShortClassName(Class)}.
+     *
+     * @param cls The class to get the short name for, not null.
+     * @return The class name without the package name.
+     */
+    private static String computeShortClassName(final Class<?> cls) {
         int dim = 0;
         Class<?> c = cls;
         while (c.isArray()) {
@@ -1619,6 +1665,20 @@ public class ClassUtils {
             }
         }
         return true;
+    }
+
+    /**
+     * Tests whether {@link ClassValue} is available.
+     *
+     * @return whether {@link ClassValue} is available.
+     */
+    private static boolean isClassValueAvailable() {
+        try {
+            Class.forName("java.lang.ClassValue", false, ClassUtils.class.getClassLoader());
+            return true;
+        } catch (final ClassNotFoundException | LinkageError e) {
+            return false;
+        }
     }
 
     /**
