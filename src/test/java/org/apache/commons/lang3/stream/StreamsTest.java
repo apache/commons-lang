@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -170,6 +171,15 @@ class StreamsTest extends AbstractLangTest {
     }
 
     @Test
+    void testFailableForEachReflectionRecipe() throws NoSuchMethodException {
+        final StringBuilder target = new StringBuilder();
+        final Object[] args = { "value" };
+        final Stream<Method> stream = Stream.of(StringBuilder.class.getMethod("append", String.class));
+        Streams.failableStream(stream).forEach(method -> method.invoke(target, args));
+        assertEquals("value", target.toString());
+    }
+
+    @Test
     void testFailableReduce() {
         assertEquals(3, Streams.failableStream(1, 2).reduce(0, (a, b) -> a + b));
     }
@@ -188,6 +198,18 @@ class StreamsTest extends AbstractLangTest {
         //
         final List<Object> objects = Arrays.asList("A", "B");
         assertEquals(2, Streams.instancesOf(String.class, objects).collect(Collectors.toList()).size());
+    }
+
+    @Test
+    void testInstancesOfRecipe() {
+        final List<Object> collection = Arrays.asList("A", 1, null, new StringBuilder("B"), "C");
+        final List<String> expected = Arrays.asList("A", "C");
+        assertEquals(expected, Streams.instancesOf(String.class, collection).collect(Collectors.toList()));
+        assertEquals(expected, Streams.of(collection).filter(String.class::isInstance).map(String.class::cast).collect(Collectors.toList()));
+
+        final List<Object> nullCollection = null;
+        assertEquals(0, Streams.instancesOf(String.class, nullCollection).count());
+        assertEquals(0, Streams.of(nullCollection).filter(String.class::isInstance).map(String.class::cast).count());
     }
 
     @Test

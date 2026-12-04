@@ -227,9 +227,10 @@ class BooleanUtilsTest extends AbstractLangTest {
 
     @Test
     void test_toBooleanObject_int() {
-        assertEquals(Boolean.TRUE, BooleanUtils.toBooleanObject(1));
-        assertEquals(Boolean.TRUE, BooleanUtils.toBooleanObject(-1));
-        assertEquals(Boolean.FALSE, BooleanUtils.toBooleanObject(0));
+        assertSame(Boolean.TRUE, BooleanUtils.toBooleanObject(1));
+        assertSame(Boolean.TRUE, BooleanUtils.toBooleanObject(2));
+        assertSame(Boolean.TRUE, BooleanUtils.toBooleanObject(-1));
+        assertSame(Boolean.FALSE, BooleanUtils.toBooleanObject(0));
     }
 
     @Test

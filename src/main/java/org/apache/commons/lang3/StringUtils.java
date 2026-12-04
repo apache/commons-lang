@@ -5174,7 +5174,9 @@ public class StringUtils {
      * </pre>
      *
      * <p>
-     * Note that 'tail(CharSequence str, int n)' may be implemented as:
+     * Note that {@code tail(String str, int n)} may be implemented as follows for a non-null {@link String} that does not end with a newline
+     * character ({@code '\n'}), where {@code n > 0}. The result contains up to the last {@code n} lines, using {@code '\n'} as the line separator.
+     * If fewer than {@code n} separators are present, the entire string is returned:
      * </p>
      *
      * <pre>
@@ -6123,7 +6125,7 @@ public class StringUtils {
      *
      * This call is a {@code null} safe equivalent to:
      * <ul>
-     * <li>{@code source.replaceAll(&quot;(?s)&quot; + regex, StringUtils.EMPTY)}</li>
+     * <li>{@code source.replaceAll("(?s)" + regex, StringUtils.EMPTY)}</li>
      * <li>{@code Pattern.compile(regex, Pattern.DOTALL).matcher(source).replaceAll(StringUtils.EMPTY)}</li>
      * </ul>
      *
@@ -6966,7 +6968,7 @@ public class StringUtils {
      *
      * This call is a {@code null} safe equivalent to:
      * <ul>
-     * <li>{@code source.replaceAll(&quot;(?s)&quot; + regex, replacement)}</li>
+     * <li>{@code source.replaceAll("(?s)" + regex, replacement)}</li>
      * <li>{@code Pattern.compile(regex, Pattern.DOTALL).matcher(source).replaceAll(replacement)}</li>
      * </ul>
      *

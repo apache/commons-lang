@@ -138,6 +138,13 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Return null from MethodUtils.getAccessibleMethod(Class, Method) when the implementing class is null.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct MethodUtils.getAnnotation to require a non-null method.</action>
     <action                   type="fix" dev="ggregory" due-to="dhairya05, Gary Gregory">Javadoc: Correct the head() example in StringUtils.ordinalIndexOf and clarify its input assumptions (#1914).</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Clarify String and newline assumptions in the StringUtils.lastOrdinalIndexOf tail() recipe.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct the failable stream examples in both Streams classes.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct the collection filtering recipe in Streams.instancesOf.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct constructor and factory method names in the LockingVisitors logger examples.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct regex recipe quoting in StringUtils and RegExUtils and use CharSequence-compatible examples.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct BooleanUtils.toBooleanObject(int) example method names and return description.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Replace the nonexistent CharSetUtils.evaluateSet usage example with squeeze.</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->

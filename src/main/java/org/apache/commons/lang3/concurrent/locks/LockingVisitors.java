@@ -64,7 +64,7 @@ import org.apache.commons.lang3.function.Suppliers;
  *     private final ReentrantLockVisitor<PrintStream> lock;
  *     private final PrintStream ps;
  *
- *     public SimpleLogger(OutputStream out) {
+ *     public SimpleLogger1(OutputStream out) {
  *         ps = new PrintStream(out);
  *         lock = LockingVisitors.reentrantLockVisitor(ps);
  *     }
@@ -90,9 +90,9 @@ import org.apache.commons.lang3.function.Suppliers;
  *     private final ReadWriteLockVisitor<PrintStream> lock;
  *     private final PrintStream ps;
  *
- *     public SimpleLogger(OutputStream out) {
+ *     public SimpleLogger2(OutputStream out) {
  *         ps = new PrintStream(out);
- *         lock = LockingVisitors.readWriteLockVisitor(ps);
+ *         lock = LockingVisitors.reentrantReadWriteLockVisitor(ps);
  *     }
  *
  *     public void log(String message) {
@@ -116,7 +116,7 @@ import org.apache.commons.lang3.function.Suppliers;
  *     private final StampedLockVisitor<PrintStream> lock;
  *     private final PrintStream ps;
  *
- *     public SimpleLogger(OutputStream out) {
+ *     public SimpleLogger3(OutputStream out) {
  *         ps = new PrintStream(out);
  *         lock = LockingVisitors.stampedLockVisitor(ps);
  *     }

@@ -53,10 +53,10 @@ import org.apache.commons.lang3.Functions.FailablePredicate;
  *    stream.forEach(consumer);
  * }</pre>
  * <p>
- * Using a {@link FailableStream}, this can be rewritten as follows:
+ * Using a {@link org.apache.commons.lang3.stream.Streams.FailableStream}, this can be rewritten as follows:
  * </p>
  * <pre>{@code
- *     Streams.failable(stream).forEach(m -> m.invoke(o, args));
+ *     org.apache.commons.lang3.stream.Streams.failableStream(stream).forEach(m -> m.invoke(o, args));
  * }</pre>
  * <p>
  * Obviously, the second version is much more concise and the spirit of

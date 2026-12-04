@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.CharBuffer;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -45,6 +46,21 @@ class RegExUtilsTest extends AbstractLangTest {
     @Test
     void testDotAllMatcherDeprecated() {
         assertTrue(RegExUtils.dotAllMatcher("<A>.*</A>", "<A>\nxy\n</A>").matches());
+    }
+
+    @Test
+    void testPatternRecipes() {
+        final String source = "A<__>\n<__>B";
+        final String regex = "<.*>";
+        final String replacement = "z";
+        assertEquals("AB", source.replaceAll("(?s)" + regex, StringUtils.EMPTY));
+        assertEquals("AzB", source.replaceAll("(?s)" + regex, replacement));
+        for (final CharSequence text : new CharSequence[] { source, new StringBuilder(source), CharBuffer.wrap(source) }) {
+            assertEquals("AB", Pattern.compile(regex, Pattern.DOTALL).matcher(text).replaceAll(StringUtils.EMPTY));
+            assertEquals("AB", RegExUtils.removePattern(text, regex));
+            assertEquals("AzB", Pattern.compile(regex, Pattern.DOTALL).matcher(text).replaceAll(replacement));
+            assertEquals("AzB", RegExUtils.replacePattern(text, regex, replacement));
+        }
     }
 
     @Test

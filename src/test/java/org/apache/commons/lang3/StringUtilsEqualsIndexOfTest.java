@@ -810,6 +810,22 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
     }
 
     @Test
+    void testLastOrdinalIndexOfTailRecipe() {
+        final String str = "l1\nl2\nl3\nl4\nl5";
+        assertEquals("l5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 1) + 1));
+        assertEquals("l4\nl5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 2) + 1));
+        assertEquals("l3\nl4\nl5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 3) + 1));
+        assertEquals("l2\nl3\nl4\nl5", str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 4) + 1));
+        assertEquals(str, str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 5) + 1));
+        assertEquals(str, str.substring(StringUtils.lastOrdinalIndexOf(str, "\n", 6) + 1));
+
+        final String singleLine = "l1";
+        assertEquals(singleLine, singleLine.substring(StringUtils.lastOrdinalIndexOf(singleLine, "\n", 1) + 1));
+        final String empty = "";
+        assertEquals(empty, empty.substring(StringUtils.lastOrdinalIndexOf(empty, "\n", 1) + 1));
+    }
+
+    @Test
     void testOrdinalIndexOf() {
         assertEquals(-1, StringUtils.ordinalIndexOf(null, null, Integer.MIN_VALUE));
         assertEquals(-1, StringUtils.ordinalIndexOf("", null, Integer.MIN_VALUE));

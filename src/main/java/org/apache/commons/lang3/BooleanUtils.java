@@ -583,14 +583,13 @@ public class BooleanUtils {
      * is {@code false}, everything else is {@code true}.
      *
      * <pre>
-     *   BooleanUtils.toBoolean(0) = Boolean.FALSE
-     *   BooleanUtils.toBoolean(1) = Boolean.TRUE
-     *   BooleanUtils.toBoolean(2) = Boolean.TRUE
+     *   BooleanUtils.toBooleanObject(0) = Boolean.FALSE
+     *   BooleanUtils.toBooleanObject(1) = Boolean.TRUE
+     *   BooleanUtils.toBooleanObject(2) = Boolean.TRUE
      * </pre>
      *
-     * @param value  The int to convert
-     * @return Boolean.TRUE if non-zero, Boolean.FALSE if zero,
-     *  {@code null} if {@code null}
+     * @param value The int to convert.
+     * @return {@link Boolean#TRUE} if non-zero, {@link Boolean#FALSE} if zero.
      */
     public static Boolean toBooleanObject(final int value) {
         return value == 0 ? Boolean.FALSE : Boolean.TRUE;

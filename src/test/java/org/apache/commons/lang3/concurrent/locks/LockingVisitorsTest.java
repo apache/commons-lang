@@ -24,6 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -37,6 +41,8 @@ import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.concurrent.locks.StampedLock;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.concurrent.locks.LockingVisitors.LockVisitor;
@@ -46,6 +52,7 @@ import org.apache.commons.lang3.concurrent.locks.LockingVisitors.StampedLockVisi
 import org.apache.commons.lang3.function.FailableConsumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -54,6 +61,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 class LockingVisitorsTest extends AbstractLangTest {
 
     private static final int NUMBER_OF_THREADS = 10;
+
+    static Stream<Function<PrintStream, LockVisitor<PrintStream, ?>>> loggerFactories() {
+        return Stream.of(LockingVisitors::reentrantLockVisitor, LockingVisitors::reentrantReadWriteLockVisitor, LockingVisitors::stampedLockVisitor);
+    }
 
     private static boolean tryLock(final Lock lock) {
         if (!lock.tryLock()) {
@@ -263,6 +274,22 @@ class LockingVisitorsTest extends AbstractLangTest {
     @Test
     void testDeprecatedConstructor() {
         assertNotNull(new LockingVisitors().toString());
+    }
+
+    @ParameterizedTest
+    @MethodSource("loggerFactories")
+    void testLoggerRecipe(final Function<PrintStream, LockVisitor<PrintStream, ?>> factory) throws IOException {
+        final ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (PrintStream stream = new PrintStream(output, false, StandardCharsets.UTF_8.name())) {
+            final LockVisitor<PrintStream, ?> lock = factory.apply(stream);
+            lock.acceptWriteLocked(ps -> ps.println("message"));
+            final byte[] buffer = "buffer".getBytes(StandardCharsets.UTF_8);
+            lock.acceptWriteLocked(ps -> {
+                ps.write(buffer);
+                ps.println();
+            });
+        }
+        assertEquals("message" + System.lineSeparator() + "buffer" + System.lineSeparator(), output.toString(StandardCharsets.UTF_8.name()));
     }
 
     @Test

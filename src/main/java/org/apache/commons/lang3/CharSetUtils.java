@@ -242,7 +242,7 @@ public class CharSetUtils {
 
     /**
      * CharSetUtils instances should NOT be constructed in standard programming.
-     * Instead, the class should be used as {@code CharSetUtils.evaluateSet(null);}.
+     * Instead, use its static methods, such as {@code CharSetUtils.squeeze("hello", "l")}, which returns {@code "helo"}.
      *
      * <p>
      * This constructor is public to permit tools that require a JavaBean instance

@@ -330,11 +330,10 @@ public class RegExUtils {
     }
 
     /**
-     * Removes each substring of the source String that matches the given regular expression using the DOTALL option.
+     * Removes each substring of the source CharSequence that matches the given regular expression using the DOTALL option.
      *
      * This call is a {@code null} safe equivalent to:
      * <ul>
-     * <li>{@code text.replaceAll(&quot;(?s)&quot; + regex, StringUtils.EMPTY)}</li>
      * <li>{@code Pattern.compile(regex, Pattern.DOTALL).matcher(text).replaceAll(StringUtils.EMPTY)}</li>
      * </ul>
      *
@@ -350,7 +349,7 @@ public class RegExUtils {
      * }</pre>
      *
      * @param text
-     *            the source string.
+     *            the source character sequence.
      * @param regex
      *            the regular expression to which this string is to be matched.
      * @return The resulting {@link String}.
@@ -368,7 +367,7 @@ public class RegExUtils {
      *
      * This call is a {@code null} safe equivalent to:
      * <ul>
-     * <li>{@code text.replaceAll(&quot;(?s)&quot; + regex, StringUtils.EMPTY)}</li>
+     * <li>{@code text.replaceAll("(?s)" + regex, StringUtils.EMPTY)}</li>
      * <li>{@code Pattern.compile(regex, Pattern.DOTALL).matcher(text).replaceAll(StringUtils.EMPTY)}</li>
      * </ul>
      *
@@ -684,12 +683,11 @@ public class RegExUtils {
     }
 
     /**
-     * Replaces each substring of the source String that matches the given regular expression with the given
+     * Replaces each substring of the source CharSequence that matches the given regular expression with the given
      * replacement using the {@link Pattern#DOTALL} option. DOTALL is also known as single-line mode in Perl.
      *
      * This call is a {@code null} safe equivalent to:
      * <ul>
-     * <li>{@code text.replaceAll(&quot;(?s)&quot; + regex, replacement)}</li>
      * <li>{@code Pattern.compile(regex, Pattern.DOTALL).matcher(text).replaceAll(replacement)}</li>
      * </ul>
      *
@@ -712,7 +710,7 @@ public class RegExUtils {
      * }</pre>
      *
      * @param text
-     *            the source string.
+     *            the source character sequence.
      * @param regex
      *            the regular expression to which this string is to be matched.
      * @param replacement
@@ -736,7 +734,7 @@ public class RegExUtils {
      *
      * This call is a {@code null} safe equivalent to:
      * <ul>
-     * <li>{@code text.replaceAll(&quot;(?s)&quot; + regex, replacement)}</li>
+     * <li>{@code text.replaceAll("(?s)" + regex, replacement)}</li>
      * <li>{@code Pattern.compile(regex, Pattern.DOTALL).matcher(text).replaceAll(replacement)}</li>
      * </ul>
      *
