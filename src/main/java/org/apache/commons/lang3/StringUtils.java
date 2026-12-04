@@ -5661,7 +5661,7 @@ public class StringUtils {
      * </p>
      *
      * <pre>
-     * str.substring(0, lastOrdinalIndexOf(str, "\n", n))
+     * str.substring(0, ordinalIndexOf(str, "\n", n))
      * </pre>
      *
      * @param str       The CharSequence to check, may be null.
