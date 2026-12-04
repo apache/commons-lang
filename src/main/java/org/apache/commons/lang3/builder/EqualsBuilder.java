@@ -20,13 +20,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * Assists in implementing {@link Object#equals(Object)} methods.
@@ -129,9 +126,10 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
     }
 
     /**
-     * A registry of objects to detect cyclical object references, avoid infinite loops, and stack overflows.
+     * Detects cycles among the object pairs on the current {@link #append(Object[], Object[])} and reflection path in this thread, so that a pair already
+     * on the path, in either order, is cut at its first repetition.
      */
-    private static final ThreadLocal<Set<Pair<IDKey, IDKey>>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
 
     /**
      * Constructs a new Builder.
@@ -142,47 +140,24 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
         return new Builder();
     }
 
-    /*
-     * NOTE: we cannot store the actual objects in a HashSet, as that would use the very hashCode()
-     * we are in the process of calculating.
-     *
-     * So we generate a one-to-one mapping from the original object to a new object.
-     *
-     * Now HashSet uses equals() to determine if two elements with the same hash code really
-     * are equal, so we also need to ensure that the replacement objects are only equal
-     * if the original objects are identical.
-     *
-     * The original implementation (2.4 and before) used the System.identityHashCode()
-     * method; however, this is not guaranteed to generate unique IDs (for example, LANG-459).
-     *
-     * We now use the IDKey helper class (adapted from org.apache.axis.utils.IDKey)
-     * to disambiguate the duplicate ids.
-     */
-
     /**
-     * Gets the registry of object pairs being traversed by the reflection
-     * methods in the current thread.
+     * Gets the cycle guard of this class, for tests.
      *
-     * @return Set the registry of objects being traversed
+     * @return the cycle guard of this class.
      */
-    static Set<Pair<IDKey, IDKey>> getRegistry() {
-        return REGISTRY.get();
+    static CycleGuard.ForPairs getCycleGuard() {
+        return CYCLE_GUARD;
     }
 
     /**
-     * Tests whether the registry contains the given object pair.
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * Objects might be swapped therefore a check is needed if the object pair
-     * is registered in the given or swapped order.
-     * </p>
+     * Tests whether the given object pair, in either order, is on the current {@link #append(Object[], Object[])} or reflection path in this thread.
      *
-     * @param lhs {@code this} object to lookup in registry
-     * @param rhs The other object to lookup on registry
-     * @return boolean {@code true} if the registry contains the given object.
+     * @param lhs {@code this} object to look up.
+     * @param rhs the other object to look up.
+     * @return whether the pair, in either order, is on the current path.
      */
     static boolean isRegistered(final Object lhs, final Object rhs) {
-        return isRegistered(lhs, rhs, getRegistry());
+        return CYCLE_GUARD.contains(lhs, rhs);
     }
 
     /**
@@ -387,31 +362,6 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      */
     public static boolean reflectionEquals(final Object lhs, final Object rhs, final String... excludeFields) {
         return reflectionEquals(lhs, rhs, false, null, excludeFields);
-    }
-
-    /**
-     * Registers the given object pair.
-     * Used by the reflection methods to avoid infinite loops.
-     *
-     * @param lhs {@code this} object to register
-     * @param rhs The other object to register
-     */
-    private static void register(final Object lhs, final Object rhs) {
-        register(lhs, rhs, getRegistry());
-    }
-
-    /**
-     * Unregisters the given object pair.
-     *
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * </p>
-     *
-     * @param lhs {@code this} object to unregister
-     * @param rhs The other object to unregister
-     */
-    private static void unregister(final Object lhs, final Object rhs) {
-        unregister(lhs, rhs, getRegistry(), REGISTRY);
     }
 
     /**
@@ -804,25 +754,26 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final Object[] lhs, final Object[] rhs) {
-        if (!isEquals || isRegistered(lhs, rhs)) {
+        if (!isEquals || lhs == rhs) {
+            return this;
+        }
+        if (lhs == null || rhs == null || lhs.length != rhs.length) {
+            setEquals(false);
+            return this;
+        }
+        final Object[] path = CYCLE_GUARD.path();
+        final int level = CYCLE_GUARD.enter(path, lhs, rhs);
+        if (level == CycleGuard.CYCLE) {
             return this;
         }
         try {
-            register(lhs, rhs);
-            if (lhs == rhs) {
-                return this;
-            }
-            if (lhs == null || rhs == null || lhs.length != rhs.length) {
-                setEquals(false);
-                return this;
-            }
             for (int i = 0; i < lhs.length && isEquals; ++i) {
                 append(lhs[i], rhs[i]);
             }
-            return this;
         } finally {
-            unregister(lhs, rhs);
+            CYCLE_GUARD.exit(path, level, lhs, rhs);
         }
+        return this;
     }
 
     /**
@@ -1050,11 +1001,12 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @param clazz  The class to append details of.
      */
     private void reflectionAppend(final Object lhs, final Object rhs, final Class<?> clazz) {
-        if (isRegistered(lhs, rhs)) {
+        final Object[] path = CYCLE_GUARD.path();
+        final int level = CYCLE_GUARD.enter(path, lhs, rhs);
+        if (level == CycleGuard.CYCLE) {
             return;
         }
         try {
-            register(lhs, rhs);
             final Field[] fields = clazz.getDeclaredFields();
             for (int i = 0; i < fields.length && isEquals; i++) {
                 final Field field = fields[i];
@@ -1069,7 +1021,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
                 }
             }
         } finally {
-            unregister(lhs, rhs);
+            CYCLE_GUARD.exit(path, level, lhs, rhs);
         }
     }
 

@@ -157,7 +157,7 @@ class HashCodeBuilderCycleTest {
         for (int i = 0; i < 200; i++) {
             assertThrows(IllegalStateException.class, () -> new HashCodeBuilder().append(new ThrowingNode()));
         }
-        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
     }
 
     @Test
@@ -166,7 +166,7 @@ class HashCodeBuilderCycleTest {
         final CyclicNode self = new CyclicNode("self");
         self.peer = self;
         self.hashCode();
-        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
     }
 
     /**
@@ -209,7 +209,7 @@ class HashCodeBuilderCycleTest {
             assertEquals(e[2], parent.hashCode(), () -> "k=" + k);
             assertEquals(e[1], FanOutNode.calls, () -> "k=" + k);
         }
-        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
     }
 
     @Test
@@ -224,7 +224,7 @@ class HashCodeBuilderCycleTest {
         }
         node.peers.add(new ThrowingNode());
         assertThrows(IllegalStateException.class, head::hashCode);
-        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
         // The path is clean: hashing again behaves the same.
         assertThrows(IllegalStateException.class, head::hashCode);
     }
@@ -235,7 +235,7 @@ class HashCodeBuilderCycleTest {
         array[0] = array;
         // The nested occurrence is cut, contributing only the multiplier.
         assertEquals(17 * 37, new HashCodeBuilder(17, 37).append((Object) array).toHashCode());
-        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
     }
 
     /**
@@ -256,7 +256,7 @@ class HashCodeBuilderCycleTest {
         for (final int backTo : new int[] { 0, 31, 32, 35, 99 }) {
             final Object[] head = nestedArrayCycle(100, backTo);
             assertEquals(17 * 37, new HashCodeBuilder(17, 37).append((Object) head).toHashCode(), () -> "backTo=" + backTo);
-            assertEquals(0, HashCodeBuilder.countAppendReferences());
+            assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
         }
     }
 
@@ -309,7 +309,7 @@ class HashCodeBuilderCycleTest {
         final int a = appending.hashCode();
         assertEquals(r, reflective.hashCode());
         assertEquals(a, appending.hashCode());
-        assertEquals(0, HashCodeBuilder.countAppendReferences());
+        assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
         assertEquals(REFLECTIVE_HASH, r);
         assertEquals(APPENDING_HASH, a);
     }
@@ -330,7 +330,7 @@ class HashCodeBuilderCycleTest {
                     for (int i = 0; i < 1_000; i++) {
                         assertEquals(expected, head.hashCode());
                     }
-                    assertEquals(0, HashCodeBuilder.countAppendReferences());
+                    assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
                     return null;
                 }));
             }
@@ -355,7 +355,7 @@ class HashCodeBuilderCycleTest {
 
         @Override
         public int hashCode() {
-            observed = HashCodeBuilder.countAppendReferences();
+            observed = HashCodeBuilder.getAppendGuard().countReferences();
             return 1;
         }
     }
@@ -378,10 +378,10 @@ class HashCodeBuilderCycleTest {
             node.peers.add(probe);
             new HashCodeBuilder().append(head);
             assertTrue(probe.observed > depth, () -> "depth " + depth + " observed " + probe.observed);
-            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "depth " + depth);
+            assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences(), () -> "depth " + depth);
             node.peers.add(new ThrowingNode());
             assertThrows(IllegalStateException.class, () -> new HashCodeBuilder().append(head));
-            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "depth " + depth);
+            assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences(), () -> "depth " + depth);
         }
     }
 
@@ -438,7 +438,7 @@ class HashCodeBuilderCycleTest {
             }
             final int graph = g;
             assertEquals(expectedFanOutHash(nodes[0]), nodes[0].hashCode(), () -> "graph " + graph);
-            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "graph " + graph);
+            assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences(), () -> "graph " + graph);
         }
     }
 
@@ -466,7 +466,7 @@ class HashCodeBuilderCycleTest {
                 last.peers.add(child);
             }
             assertEquals(expectedFanOutHash(path[0]), path[0].hashCode(), () -> "prefix " + prefix);
-            assertEquals(0, HashCodeBuilder.countAppendReferences(), () -> "prefix " + prefix);
+            assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences(), () -> "prefix " + prefix);
         }
     }
 }

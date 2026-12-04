@@ -21,10 +21,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Objects;
-import java.util.Set;
 
 import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
@@ -167,62 +164,27 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private static final int DEFAULT_MULTIPLIER_VALUE = 37;
 
     /**
-     * A registry of objects to detect cyclical object references, avoid infinite loops, and stack overflows.
+     * Detects cycles among the objects on the current reflection path in this thread, so that
+     * {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)} visits each object at most once per path, and
+     * {@link #append(Object)} does not recurse into an object being reflected on.
      */
-    private static final ThreadLocal<Set<IDKey>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final CycleGuard.ForObjects REFLECTION_GUARD = CycleGuard.ofObjects();
 
     /**
-     * The number of {@link #append(Object)} nesting levels whose objects are tracked in {@link #APPEND_PATH} rather than in {@link #APPEND_REGISTRY}.
-     * <p>
-     * Cycle detection needs to know which objects are on the current {@link #append(Object)} path. For the first levels, those objects are kept in a small
-     * per-thread array and checked by reference, which avoids the identity hash code and map updates that {@link #APPEND_REGISTRY} costs. Deeper levels use
-     * {@link #APPEND_REGISTRY} so that checks stay constant time for long paths. Either way, an object already on the path is detected at its first
-     * repetition.
-     * </p>
+     * Detects cycles among the objects on the current {@link #append(Object)} path in this thread, so that an object already on the path is cut at its first
+     * repetition. This is kept separate from {@link #REFLECTION_GUARD} so that guarding {@code append} against its own re-entrant cycles does not trip the
+     * reflection cycle guard checked by {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)}.
      */
-    private static final int APPEND_PATH_SIZE = 32;
+    private static final CycleGuard.ForObjects APPEND_GUARD = CycleGuard.ofObjects();
 
     /**
-     * The index in {@link #APPEND_PATH} of the number of leading path entries that are also in {@link #APPEND_REGISTRY}, stored as a cached
-     * {@link Integer}, or {@code null} for none.
-     */
-    private static final int APPEND_PATH_REGISTERED = APPEND_PATH_SIZE;
-
-    /**
-     * The objects on the current {@link #append(Object)} path in this thread, for the first {@link #APPEND_PATH_SIZE} levels, followed by the
-     * {@link #APPEND_PATH_REGISTERED} count. Path entries are contiguous from index 0, so the first {@code null} entry is the current depth, and a full
-     * array means that the path continues in {@link #APPEND_REGISTRY}. Entries are cleared as {@link #append(Object)} returns, so no appended object is
-     * retained. The value is a JDK type so it does not pin this class loader.
-     */
-    private static final ThreadLocal<Object[]> APPEND_PATH = ThreadLocal.withInitial(() -> new Object[APPEND_PATH_SIZE + 1]);
-
-    /**
-     * The objects on the current {@link #append(Object)} path in this thread once it is deeper than {@link #APPEND_PATH_SIZE} levels, keyed by identity.
-     * <p>
-     * The first deeper level copies the {@link #APPEND_PATH} entries into this map, so deeper levels check this map alone. Each level removes its own entry
-     * as it returns, and the map is removed from the thread when the path is empty. This is kept separate from {@link #REGISTRY} so that guarding
-     * {@code append} against its own re-entrant cycles does not trip the reflection cycle guard checked by
-     * {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)}.
-     * </p>
-     */
-    private static final ThreadLocal<IdentityHashMap<Object, Object>> APPEND_REGISTRY = new ThreadLocal<>();
-
-    /*
-     * NOTE: we cannot store the actual objects in a HashSet, as that would use the very hashCode()
-     * we are in the process of calculating.
+     * Gets the cycle guard of {@link #append(Object)}, for tests.
      *
-     * So we generate a one-to-one mapping from the original object to a new object.
-     *
-     * Now HashSet uses equals() to determine if two elements with the same hash code really
-     * are equal, so we also need to ensure that the replacement objects are only equal
-     * if the original objects are identical.
-     *
-     * The original implementation (2.4 and before) used the System.identityHashCode()
-     * method; however, this is not guaranteed to generate unique IDs (for example, LANG-459).
-     *
-     * We now use the IDKey helper class (adapted from org.apache.axis.utils.IDKey)
-     * to disambiguate the duplicate ids.
+     * @return the cycle guard of {@link #append(Object)}.
      */
+    static CycleGuard.ForObjects getAppendGuard() {
+        return APPEND_GUARD;
+    }
 
     /**
      * Constructs a new Builder.
@@ -234,32 +196,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Counts the references held by {@link #append(Object)} cycle detection in this thread, for tests. This is zero whenever no {@link #append(Object)} call
-     * is in progress in this thread.
-     *
-     * @return the number of non-null {@link #APPEND_PATH} entries, plus one for {@link #APPEND_REGISTRY} if present and its size.
-     */
-    static int countAppendReferences() {
-        int count = 0;
-        for (final Object entry : APPEND_PATH.get()) {
-            if (entry != null) {
-                count++;
-            }
-        }
-        final IdentityHashMap<Object, Object> registry = APPEND_REGISTRY.get();
-        return registry == null ? count : count + 1 + registry.size();
-    }
-
-    /**
-     * Gets the registry of objects being traversed by the reflection methods in the current thread.
-     *
-     * @return Set the registry of objects being traversed
-     */
-    static Set<IDKey> getRegistry() {
-        return REGISTRY.get();
-    }
-
-    /**
      * Tests whether the registry contains the given object. Used by the reflection methods to avoid
      * infinite loops.
      *
@@ -268,9 +204,16 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return boolean {@code true} if the registry contains the given object.
      */
     static boolean isRegistered(final Object value) {
-        final Set<IDKey> registry = getRegistry();
-        // Check isEmpty() first to avoid computing an identity hash code when no reflection hash is in progress.
-        return registry != null && !registry.isEmpty() && registry.contains(new IDKey(value));
+        return REFLECTION_GUARD.contains(value);
+    }
+
+    /**
+     * Gets the cycle guard of the reflection methods, for tests.
+     *
+     * @return the cycle guard of the reflection methods.
+     */
+    static CycleGuard.ForObjects getReflectionGuard() {
+        return REFLECTION_GUARD;
     }
 
     /**
@@ -290,11 +233,12 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      */
     private static void reflectionAppend(final Object object, final Class<?> clazz, final HashCodeBuilder builder, final boolean useTransients,
             final String[] excludeFields, final boolean forceAccessible) {
-        if (isRegistered(object)) {
+        final Object[] path = REFLECTION_GUARD.path();
+        final int level = REFLECTION_GUARD.enter(path, object);
+        if (level == CycleGuard.CYCLE) {
             return;
         }
         try {
-            register(object);
             // The elements in the returned array are not sorted and are not in any particular order.
             final Field[] fields = ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
             for (final Field field : fields) {
@@ -309,7 +253,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
                 }
             }
         } finally {
-            unregister(object);
+            REFLECTION_GUARD.exit(path, level, object);
         }
     }
 
@@ -557,35 +501,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     public static int reflectionHashCode(final Object object, final String... excludeFields) {
         return reflectionHashCode(DEFAULT_INITIAL_VALUE, DEFAULT_MULTIPLIER_VALUE, object, false,
                 null, excludeFields);
-    }
-
-    /**
-     * Registers the given object. Used by the reflection methods to avoid infinite loops.
-     *
-     * @param value
-     *            The object to register.
-     */
-    private static void register(final Object value) {
-        getRegistry().add(new IDKey(value));
-    }
-
-    /**
-     * Unregisters the given object.
-     *
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * </p>
-     *
-     * @param value
-     *            The object to unregister.
-     * @since 2.3
-     */
-    private static void unregister(final Object value) {
-        final Set<IDKey> registry = getRegistry();
-        registry.remove(new IDKey(value));
-        if (registry.isEmpty()) {
-            REGISTRY.remove();
-        }
     }
 
     /**
@@ -868,62 +783,19 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
             total = total * constant;
             return this;
         }
-        final Object[] path = APPEND_PATH.get();
-        if (path[APPEND_PATH_SIZE - 1] != null) {
-            appendDeep(object, path);
-            return this;
-        }
-        int depth = 0;
-        for (Object entry; (entry = path[depth]) != null; depth++) {
-            if (entry == object) {
-                // Already on the current append path: a cycle.
-                total = total * constant;
-                return this;
-            }
-        }
-        path[depth] = object;
-        try {
-            appendNonNull(object);
-        } finally {
-            path[depth] = null;
-            if (path[APPEND_PATH_REGISTERED] != null) {
-                unregisterPathEntry(path, depth, object);
-            }
-        }
-        return this;
-    }
-
-    /**
-     * Appends an object below the first {@link #APPEND_PATH_SIZE} levels of the current {@link #append(Object)} path, using {@link #APPEND_REGISTRY} to detect
-     * cycles.
-     *
-     * @param object the non-null object to append.
-     * @param path   the full {@link #APPEND_PATH} of this thread.
-     */
-    private void appendDeep(final Object object, final Object[] path) {
-        IdentityHashMap<Object, Object> registry = APPEND_REGISTRY.get();
-        if (registry == null) {
-            registry = new IdentityHashMap<>(2 * APPEND_PATH_SIZE);
-            APPEND_REGISTRY.set(registry);
-        }
-        final Object registered = path[APPEND_PATH_REGISTERED];
-        if (registered == null || (Integer) registered < APPEND_PATH_SIZE) {
-            // Copy the path entries that are not registered yet, so that the registry alone covers the whole path.
-            for (int i = registered == null ? 0 : (Integer) registered; i < APPEND_PATH_SIZE; i++) {
-                registry.put(path[i], Boolean.TRUE);
-            }
-            path[APPEND_PATH_REGISTERED] = APPEND_PATH_SIZE;
-        }
-        if (registry.put(object, Boolean.TRUE) != null) {
+        final Object[] path = APPEND_GUARD.path();
+        final int level = APPEND_GUARD.enter(path, object);
+        if (level == CycleGuard.CYCLE) {
             // Already on the current append path: a cycle.
             total = total * constant;
-            return;
+            return this;
         }
         try {
             appendNonNull(object);
         } finally {
-            registry.remove(object);
+            APPEND_GUARD.exit(path, level, object);
         }
+        return this;
     }
 
     /**
@@ -936,29 +808,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
             appendArray(object);
         } else {
             total = total * constant + object.hashCode();
-        }
-    }
-
-    /**
-     * Removes a returning {@link #append(Object)} level's object from {@link #APPEND_REGISTRY} if a deeper level copied it there.
-     * <p>
-     * Deeper levels have already returned, so at most this level's entry, the last registered path entry, remains to be removed. The registry is removed
-     * from the thread once no path entries remain in it.
-     * </p>
-     *
-     * @param path   the {@link #APPEND_PATH} of this thread.
-     * @param depth  the depth of the returning level.
-     * @param object the object of the returning level.
-     */
-    private static void unregisterPathEntry(final Object[] path, final int depth, final Object object) {
-        if ((Integer) path[APPEND_PATH_REGISTERED] > depth) {
-            if (depth == 0) {
-                path[APPEND_PATH_REGISTERED] = null;
-                APPEND_REGISTRY.remove();
-            } else {
-                APPEND_REGISTRY.get().remove(object);
-                path[APPEND_PATH_REGISTERED] = depth;
-            }
         }
     }
 
