@@ -821,6 +821,18 @@ class MethodUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testGetAccessibleMethodNullClass() throws NoSuchMethodException {
+        assertNull(MethodUtils.getAccessibleMethod(null, String.class.getMethod("length")));
+    }
+
+    @Test
+    void testGetAccessibleMethodNullMethod() {
+        assertNull(MethodUtils.getAccessibleMethod((Method) null));
+        assertNull(MethodUtils.getAccessibleMethod(null, (Method) null));
+        assertNull(MethodUtils.getAccessibleMethod(String.class, (Method) null));
+    }
+
+    @Test
     void testGetAccessibleMethodPrivateInterface() throws Exception {
         final Method expected = TestBeanWithInterfaces.class.getMethod("foo");
         assertNotNull(expected);

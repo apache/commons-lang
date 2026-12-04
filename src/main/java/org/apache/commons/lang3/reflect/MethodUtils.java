@@ -134,11 +134,11 @@ public class MethodUtils {
      *
      * @param cls The implementing class, may be null.
      * @param method The method that we wish to call, may be null.
-     * @return The accessible method or null.
+     * @return The accessible method, or null if either argument is null or no accessible method is found.
      * @since 3.19.0
      */
     public static Method getAccessibleMethod(final Class<?> cls, final Method method) {
-        if (!MemberUtils.isPublic(method)) {
+        if (cls == null || !MemberUtils.isPublic(method)) {
             return null;
         }
         // If the declaring class is public, we are done
@@ -284,7 +284,7 @@ public class MethodUtils {
      * </p>
      *
      * @param <A>           the annotation type.
-     * @param method        The {@link Method} to query, may be null.
+     * @param method        The {@link Method} to query, not null.
      * @param annotationCls The {@link Annotation} to check if is present on the method.
      * @param searchSupers  determines if a lookup in the entire inheritance hierarchy of the given class is performed if the annotation was not directly
      *                      present.

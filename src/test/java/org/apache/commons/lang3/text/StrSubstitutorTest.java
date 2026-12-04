@@ -36,6 +36,9 @@ import org.apache.commons.lang3.mutable.MutableObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test class for StrSubstitutor.
@@ -752,6 +755,21 @@ class StrSubstitutorTest extends AbstractLangTest {
         final Map<String, String> map = new HashMap<>();
         map.put("name", "commons");
         assertEquals("Hi commons!", StrSubstitutor.replace("Hi ${name}!", map));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "Hi ${name}!"})
+    void testStaticReplaceNullProperties(final String source) {
+        assertEquals(source, StrSubstitutor.replace(source, (Properties) null));
+    }
+
+    @Test
+    void testStaticReplaceNullSource() {
+        final Properties properties = new Properties();
+        assertNull(StrSubstitutor.replace(null, properties));
+        properties.setProperty("name", "commons");
+        assertNull(StrSubstitutor.replace(null, properties));
     }
 
     /**

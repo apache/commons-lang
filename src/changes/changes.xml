@@ -134,6 +134,9 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-1843" type="fix" dev="ggregory" due-to="Sergi Parpal, hutiefang76, Gary Gregory">Fix incorrect negative count message in RandomStringUtils.random.</action>
     <action issue="LANG-1842" type="fix" dev="ggregory" due-to="Sergi Parpal, hutiefang76, Gary Gregory">Trim custom format names consistently in ExtendedMessageFormat.</action>
     <action issue="LANG-1841" type="fix" dev="ggregory" due-to="Sergi Parpal, wenwenwu999-maker, Gary Gregory">Return false for null in StrBuilder.equalsIgnoreCase (#1912).</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Return null from StrSubstitutor.replace(Object, Properties) when both arguments are null.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Return null from MethodUtils.getAccessibleMethod(Class, Method) when the implementing class is null.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct MethodUtils.getAnnotation to require a non-null method.</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->
