@@ -888,4 +888,16 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(4, StringUtils.ordinalIndexOf("abababab", "abab", 3));
         assertEquals(-1, StringUtils.ordinalIndexOf("abababab", "abab", 4));
     }
+
+    @Test
+    void testOrdinalIndexOfHeadRecipe() {
+        final String str = "l1\nl2\nl3\nl4\nl5";
+        assertEquals("l1", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 1)));
+        assertEquals("l1\nl2", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 2)));
+        assertEquals("l1\nl2\nl3", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 3)));
+        assertEquals("l1\nl2\nl3\nl4", str.substring(0, StringUtils.ordinalIndexOf(str, "\n", 4)));
+
+        final String terminatedStr = str + "\n";
+        assertEquals(str, terminatedStr.substring(0, StringUtils.ordinalIndexOf(terminatedStr, "\n", 5)));
+    }
 }

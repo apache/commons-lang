@@ -5657,11 +5657,13 @@ public class StringUtils {
      * </pre>
      *
      * <p>
-     * Note that 'head(CharSequence str, int n)' may be implemented as:
+     * Note that {@code head(String str, int n)} may be implemented as follows for a non-null {@link String} containing at least {@code n} newline
+     * characters ({@code '\n'}), where {@code n > 0}. The result contains the first {@code n} lines, using {@code '\n'} as the line separator and
+     * excluding the final separator:
      * </p>
      *
      * <pre>
-     * str.substring(0, lastOrdinalIndexOf(str, "\n", n))
+     * str.substring(0, ordinalIndexOf(str, "\n", n))
      * </pre>
      *
      * @param str       The CharSequence to check, may be null.
