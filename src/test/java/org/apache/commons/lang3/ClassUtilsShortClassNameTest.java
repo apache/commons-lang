@@ -18,8 +18,14 @@
 package org.apache.commons.lang3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Array;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
@@ -35,10 +41,35 @@ public class ClassUtilsShortClassNameTest extends AbstractLangTest {
     class $Inner {
     }
 
+    class Array$Order {
+    }
+
     class Inner {
 
         class Ne$ted {
         }
+    }
+
+    @Test
+    void testArrayClassBeforeComponentClass() {
+        // Query the array classes before their component class: each class is cached on its own.
+        assertEquals(getClass().getSimpleName() + ".Array$Order[][]", ClassUtils.getShortClassName(Array$Order[][].class));
+        assertEquals(getClass().getSimpleName() + ".Array$Order[]", ClassUtils.getShortClassName(Array$Order[].class));
+        assertEquals(getClass().getSimpleName() + ".Array$Order", ClassUtils.getShortClassName(Array$Order.class));
+    }
+
+    @Test
+    void testClassUtilsDoesNotReferenceClassValue() throws IOException {
+        // ClassUtils must load where ClassValue is missing: only the nested ShortClassNameCache may refer to it.
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream in = ClassUtils.class.getResourceAsStream("ClassUtils.class")) {
+            final byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                bytes.write(buffer, 0, n);
+            }
+        }
+        assertFalse(new String(bytes.toByteArray(), StandardCharsets.ISO_8859_1).contains("java/lang/ClassValue"));
     }
 
     @Test
@@ -152,6 +183,45 @@ public class ClassUtilsShortClassNameTest extends AbstractLangTest {
     @Test
     void testNe$tedClassName() {
         assertEquals(getClass().getSimpleName() + ".Inner.Ne$ted", ClassUtils.getShortClassName(Inner.Ne$ted.class));
+    }
+
+    @Test
+    void testRepeatedCalls() {
+        class Local$Name {
+        }
+        final Object anonymous = new Object() {
+            // empty
+        };
+        // Anonymous classes are numbered by their position in the file, unlike local classes, which are numbered per name; derive the anonymous name.
+        final String anonymousName = anonymous.getClass().getName();
+        final String anonymousShortName = anonymousName.substring(anonymousName.lastIndexOf('.') + 1).replace('$', '.');
+        final Class<?>[] classes = { Inner.Ne$ted.class, Inner.Ne$ted[].class, $Inner.class, $trange.class, Pa$$word[][].class, Local$Name.class,
+                Local$Name[].class, anonymous.getClass(), int.class, int[][].class, String.class, String[].class };
+        final String[] expected = { getClass().getSimpleName() + ".Inner.Ne$ted", getClass().getSimpleName() + ".Inner.Ne$ted[]",
+                getClass().getSimpleName() + ".$Inner", "$trange", "Pa$$word[][]", getClass().getSimpleName() + ".1Local.Name",
+                getClass().getSimpleName() + ".1Local.Name[]", anonymousShortName, "int", "int[][]", "String", "String[]" };
+        for (int round = 0; round < 3; round++) {
+            for (int i = 0; i < classes.length; i++) {
+                assertEquals(expected[i], ClassUtils.getShortClassName(classes[i]), classes[i]::getName);
+            }
+        }
+    }
+
+    @Test
+    void testUncachedNameMatchesCachedName() throws ReflectiveOperationException {
+        // Where ClassValue is missing, getShortClassName(Class) calls computeShortClassName(Class) directly.
+        final Method compute = ClassUtils.class.getDeclaredMethod("computeShortClassName", Class.class);
+        compute.setAccessible(true);
+        class Local$Name {
+        }
+        final Object anonymous = new Object() {
+            // empty
+        };
+        final Class<?>[] classes = { Inner.Ne$ted.class, Inner.Ne$ted[].class, $Inner.class, $trange.class, Pa$$word[][].class, Local$Name.class,
+                Local$Name[].class, anonymous.getClass(), int.class, int[][].class, String.class, String[].class };
+        for (final Class<?> cls : classes) {
+            assertEquals(ClassUtils.getShortClassName(cls), compute.invoke(null, cls), cls::getName);
+        }
     }
 }
 
