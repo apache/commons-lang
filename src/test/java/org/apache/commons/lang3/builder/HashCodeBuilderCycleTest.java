@@ -19,6 +19,7 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,20 +35,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Tests cycles in {@link HashCodeBuilder}.
- * <p>
- * {@link HashCodeBuilder#append(Object)} calls object.hashCode() directly without the ThreadLocal cycle-guard registry that reflectionHashCode() uses.
- * </p>
+ * Tests cycles in {@link HashCodeBuilder} and cleanup of its separate append and reflection guards.
  *
  * <p>
- * When two objects reference each other and each implements hashCode() via {@code new HashCodeBuilder().append(peer)}, calling hashCode() recurses infinitely:
- * a.hashCode() → append(b) → b.hashCode() → append(a) → ...
- * </p>
- *
- * <p>
- * Pre-patch: StackOverflowError is thrown. Post-patch: cycle detected; completes without error.
+ * Direct, reflective, and mixed traversals must cut cycles at the first repetition while preserving hashes for acyclic paths and releasing tracked objects.
  * </p>
  */
 class HashCodeBuilderCycleTest {
@@ -340,6 +335,74 @@ class HashCodeBuilderCycleTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    /**
+     * A child failure must unwind only the failed branch, leaving ancestors registered while hashing retries and continues through a sibling.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { 30, 31, 32, 33 })
+    void appendCanRecoverInsideActiveAncestor(final int prefixLength) {
+        for (final int childLength : new int[] { 0, 3, 40 }) {
+            final int[] calls = { 0 };
+            final IllegalStateException failure = new IllegalStateException("test failure");
+            final Object leaf = new Object() {
+                @Override
+                public boolean equals(final Object other) {
+                    return this == other;
+                }
+
+                @Override
+                public int hashCode() {
+                    if (++calls[0] == 1) {
+                        throw failure;
+                    }
+                    return 47;
+                }
+            };
+            final Object child = wrapInAppendNodes(leaf, childLength);
+            final Object[] root = new Object[1];
+            final Object recovering = new Object() {
+                @Override
+                public boolean equals(final Object other) {
+                    return this == other;
+                }
+
+                @Override
+                public int hashCode() {
+                    final HashCodeBuilder builder = new HashCodeBuilder();
+                    assertSame(failure, assertThrows(IllegalStateException.class, () -> builder.append(child)));
+                    assertTrue(HashCodeBuilder.getAppendGuard().contains(this));
+                    assertTrue(HashCodeBuilder.getAppendGuard().contains(root[0]));
+                    return builder.append(child).append(root[0]).append("sibling").toHashCode();
+                }
+            };
+            root[0] = wrapInAppendNodes(recovering, prefixLength);
+            final int childHash = 47 + childLength * 17 * 37;
+            final int recoveringHash = (17 * 37 + childHash) * 37 * 37 + "sibling".hashCode();
+            final int expected = recoveringHash + (prefixLength + 1) * 17 * 37;
+            assertEquals(expected, new HashCodeBuilder().append(root[0]).toHashCode());
+            assertEquals(2, calls[0]);
+            assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
+            assertEquals(0, HashCodeBuilder.getReflectionGuard().countReferences());
+        }
+    }
+
+    /**
+     * Wraps an object in append-only nodes, each contributing {@code 17 * 37} to the hash.
+     *
+     * @param leaf the final object.
+     * @param count the number of wrappers.
+     * @return the head of the chain.
+     */
+    private static Object wrapInAppendNodes(final Object leaf, final int count) {
+        Object node = leaf;
+        for (int i = 0; i < count; i++) {
+            final FanOutNode parent = new FanOutNode();
+            parent.peers.add(node);
+            node = parent;
+        }
+        return node;
     }
 
     /**

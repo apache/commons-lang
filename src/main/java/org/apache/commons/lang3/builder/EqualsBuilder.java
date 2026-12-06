@@ -150,17 +150,6 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
     }
 
     /**
-     * Tests whether the given object pair, in either order, is on the current {@link #append(Object[], Object[])} or reflection path in this thread.
-     *
-     * @param lhs {@code this} object to look up.
-     * @param rhs the other object to look up.
-     * @return whether the pair, in either order, is on the current path.
-     */
-    static boolean isRegistered(final Object lhs, final Object rhs) {
-        return CYCLE_GUARD.contains(lhs, rhs);
-    }
-
-    /**
      * Uses reflection to determine if the two {@link Object}s
      * are equal.
      *
