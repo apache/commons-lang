@@ -634,12 +634,12 @@ public class ClassUtils {
     private static Class<?> getClass(final ClassLoader classLoader, final String className, final boolean initialize, final boolean normalizeWhitespace)
             throws ClassNotFoundException {
         // This method was re-written to avoid recursion and stack overflows found by fuzz testing.
-        String next = className;
+        String next = normalizeWhitespace ? StringUtils.deleteWhitespace(className) : className;
         int lastDotIndex = -1;
         do {
             try {
                 final Class<?> clazz = getPrimitiveClass(next);
-                return clazz != null ? clazz : Class.forName(normalizeWhitespace ? toCleanName(next) : toEncodedName(next), initialize, classLoader);
+                return clazz != null ? clazz : Class.forName(toEncodedName(next), initialize, classLoader);
             } catch (final ClassNotFoundException ex) {
                 lastDotIndex = next.lastIndexOf(PACKAGE_SEPARATOR_CHAR);
                 if (lastDotIndex != -1) {
@@ -649,6 +649,7 @@ public class ClassUtils {
         } while (lastDotIndex != -1);
         throw new ClassNotFoundException(className);
     }
+
 
     /**
      * Gets the (initialized) class represented by {@code className} using the current thread's context class loader.
@@ -1722,28 +1723,6 @@ public class ClassUtils {
         }
         return ArrayUtils.setAll(new Class[array.length], i -> array[i] == null ? null : array[i].getClass());
     }
-
-    /**
-     * Converts and cleans up a class name to a JLS style class name.
-     * <p>
-     * The provided class name is normalized by removing all whitespace. This is especially helpful when handling XML element values in which whitespace has not
-     * been collapsed.
-     * </p>
-     *
-     * @param className The class name.
-     * @return The converted name.
-     * @throws NullPointerException     Thrown if the className is null.
-     * @throws IllegalArgumentException Thrown if the class name represents an array with more dimensions than the JVM supports, 255.
-     * @throws IllegalArgumentException Thrown if the class name length is greater than 65,535.
-     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.4.1">JVM: Array dimension limits in JVM Specification
-     *      CONSTANT_Class_info</a>
-     * @see <a href="https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.7">JLS: Fully Qualified Names and Canonical Names</a>
-     * @see <a href="https://docs.oracle.com/javase/specs/jls/se25/html/jls-13.html#jls-13.1">JLS: The Form of a Binary</a>
-     */
-    private static String toCleanName(final String className) {
-        return toEncodedName(StringUtils.deleteWhitespace(className));
-    }
-
     /**
      * Converts a class name to a JLS style class name without normalizing whitespace.
      *

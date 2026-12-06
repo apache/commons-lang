@@ -1371,6 +1371,13 @@ class ClassUtilsTest extends AbstractLangTest {
         assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClass(maxOpens + "[L" + maxClassName + ";"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { " int", "int ", "i\tnt" })
+    void testGetClassNormalizesPrimitiveNames(final String className) throws ClassNotFoundException {
+        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(className));
+        assertEquals(int.class, ClassUtils.getClass(className));
+    }
+
     @Test
     void testGetClassRawPrimitives() throws ClassNotFoundException {
         assertEquals(int.class, ClassUtils.getClass("int"));
