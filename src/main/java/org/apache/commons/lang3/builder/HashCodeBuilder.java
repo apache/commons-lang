@@ -549,7 +549,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * Appends a {@code hashCode} for a {@code boolean}.
      *
      * <p>
-     * This adds {@code 1} when true, and {@code 0} when false to the {@code hashCode}.
+     * This adds {@code 0} when true, and {@code 1} when false to the {@code hashCode}.
      * </p>
      * <p>
      * This is in contrast to the standard {@link Boolean#hashCode()} handling, which computes
