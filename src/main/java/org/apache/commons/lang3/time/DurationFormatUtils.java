@@ -406,7 +406,8 @@ public class DurationFormatUtils {
      * The format used is the ISO 8601 period format.
      * </p>
      * <p>
-     * This method formats durations using the days and lower fields of the ISO format pattern, such as P7D6TH5M4.321S.
+     * This method formats durations using the days and lower fields of the ISO format pattern, with zero years and months, such as
+     * P0Y0M7DT6H5M4.321S.
      * </p>
      *
      * @param durationMillis The duration to format.
