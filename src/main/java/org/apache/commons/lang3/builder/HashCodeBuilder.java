@@ -21,9 +21,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
@@ -166,54 +164,26 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private static final int DEFAULT_MULTIPLIER_VALUE = 37;
 
     /**
-     * A registry of objects to detect cyclical object references, avoid infinite loops, and stack overflows.
+     * Detects cycles among the objects on the current reflection path in this thread, so that
+     * {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)} visits each object at most once per path, and
+     * {@link #append(Object)} does not recurse into an object being reflected on.
      */
-    private static final ThreadLocal<Set<IDKey>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final CycleGuard.ForObjects REFLECTION_GUARD = CycleGuard.ofObjects();
 
     /**
-     * A registry of objects being appended by {@link #append(Object)}, kept separate from {@link #REGISTRY} so that
-     * guarding {@code append} against its own re-entrant cycles does not trip the reflection cycle guard checked by
-     * {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)}.
+     * Detects cycles among the objects on the current {@link #append(Object)} path in this thread, so that an object already on the path is cut at its first
+     * repetition. This is kept separate from {@link #REFLECTION_GUARD} so that guarding {@code append} against its own re-entrant cycles does not trip the
+     * reflection cycle guard checked by {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[], boolean)}.
      */
-    private static final ThreadLocal<Set<IDKey>> APPEND_REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final CycleGuard.ForObjects APPEND_GUARD = CycleGuard.ofObjects();
 
     /**
-     * Registers the given object in the append registry.
+     * Gets the cycle guard of {@link #append(Object)}, for tests.
      *
-     * @param value The object to register.
+     * @return the cycle guard of {@link #append(Object)}.
      */
-    private static void appendRegister(final Object value) {
-        APPEND_REGISTRY.get().add(new IDKey(value));
-    }
-
-    /*
-     * NOTE: we cannot store the actual objects in a HashSet, as that would use the very hashCode()
-     * we are in the process of calculating.
-     *
-     * So we generate a one-to-one mapping from the original object to a new object.
-     *
-     * Now HashSet uses equals() to determine if two elements with the same hash code really
-     * are equal, so we also need to ensure that the replacement objects are only equal
-     * if the original objects are identical.
-     *
-     * The original implementation (2.4 and before) used the System.identityHashCode()
-     * method; however, this is not guaranteed to generate unique IDs (for example, LANG-459).
-     *
-     * We now use the IDKey helper class (adapted from org.apache.axis.utils.IDKey)
-     * to disambiguate the duplicate ids.
-     */
-
-    /**
-     * Unregisters the given object from the append registry.
-     *
-     * @param value The object to unregister.
-     */
-    private static void appendUnregister(final Object value) {
-        final Set<IDKey> registry = APPEND_REGISTRY.get();
-        registry.remove(new IDKey(value));
-        if (registry.isEmpty()) {
-            APPEND_REGISTRY.remove();
-        }
+    static CycleGuard.ForObjects getAppendGuard() {
+        return APPEND_GUARD;
     }
 
     /**
@@ -226,25 +196,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Gets the registry of objects being traversed by the reflection methods in the current thread.
-     *
-     * @return Set the registry of objects being traversed
-     */
-    static Set<IDKey> getRegistry() {
-        return REGISTRY.get();
-    }
-
-    /**
-     * Tests whether the append registry contains the given object. Used by {@link #append(Object)} to break its own re-entrant cycles.
-     *
-     * @param value The object to look up in the append registry.
-     * @return {@code true} if the append registry contains the given object.
-     */
-    private static boolean isAppendRegistered(final Object value) {
-        return APPEND_REGISTRY.get().contains(new IDKey(value));
-    }
-
-    /**
      * Tests whether the registry contains the given object. Used by the reflection methods to avoid
      * infinite loops.
      *
@@ -253,8 +204,16 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return boolean {@code true} if the registry contains the given object.
      */
     static boolean isRegistered(final Object value) {
-        final Set<IDKey> registry = getRegistry();
-        return registry != null && registry.contains(new IDKey(value));
+        return REFLECTION_GUARD.contains(value);
+    }
+
+    /**
+     * Gets the cycle guard of the reflection methods, for tests.
+     *
+     * @return the cycle guard of the reflection methods.
+     */
+    static CycleGuard.ForObjects getReflectionGuard() {
+        return REFLECTION_GUARD;
     }
 
     /**
@@ -274,11 +233,12 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      */
     private static void reflectionAppend(final Object object, final Class<?> clazz, final HashCodeBuilder builder, final boolean useTransients,
             final String[] excludeFields, final boolean forceAccessible) {
-        if (isRegistered(object)) {
+        final Object[] path = REFLECTION_GUARD.path();
+        final int level = REFLECTION_GUARD.enter(path, object);
+        if (level == CycleGuard.CYCLE) {
             return;
         }
         try {
-            register(object);
             // The elements in the returned array are not sorted and are not in any particular order.
             final Field[] fields = ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
             for (final Field field : fields) {
@@ -293,7 +253,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
                 }
             }
         } finally {
-            unregister(object);
+            REFLECTION_GUARD.exit(path, level, object);
         }
     }
 
@@ -541,35 +501,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     public static int reflectionHashCode(final Object object, final String... excludeFields) {
         return reflectionHashCode(DEFAULT_INITIAL_VALUE, DEFAULT_MULTIPLIER_VALUE, object, false,
                 null, excludeFields);
-    }
-
-    /**
-     * Registers the given object. Used by the reflection methods to avoid infinite loops.
-     *
-     * @param value
-     *            The object to register.
-     */
-    private static void register(final Object value) {
-        getRegistry().add(new IDKey(value));
-    }
-
-    /**
-     * Unregisters the given object.
-     *
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * </p>
-     *
-     * @param value
-     *            The object to unregister.
-     * @since 2.3
-     */
-    private static void unregister(final Object value) {
-        final Set<IDKey> registry = getRegistry();
-        registry.remove(new IDKey(value));
-        if (registry.isEmpty()) {
-            REGISTRY.remove();
-        }
     }
 
     /**
@@ -848,24 +779,36 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final Object object) {
-        if (object == null || isRegistered(object) || isAppendRegistered(object)) {
+        if (object == null || isRegistered(object)) {
             total = total * constant;
-        } else if (ObjectUtils.isArray(object)) {
-            try {
-                appendRegister(object);
-                appendArray(object);
-            } finally {
-                appendUnregister(object);
-            }
-        } else {
-            try {
-                appendRegister(object);
-                total = total * constant + object.hashCode();
-            } finally {
-                appendUnregister(object);
-            }
+            return this;
+        }
+        final Object[] path = APPEND_GUARD.path();
+        final int level = APPEND_GUARD.enter(path, object);
+        if (level == CycleGuard.CYCLE) {
+            // Already on the current append path: a cycle.
+            total = total * constant;
+            return this;
+        }
+        try {
+            appendNonNull(object);
+        } finally {
+            APPEND_GUARD.exit(path, level, object);
         }
         return this;
+    }
+
+    /**
+     * Appends the {@code hashCode} of a non-null {@link Object} or array without cycle checks.
+     *
+     * @param object the non-null Object to add to the {@code hashCode}.
+     */
+    private void appendNonNull(final Object object) {
+        if (ObjectUtils.isArray(object)) {
+            appendArray(object);
+        } else {
+            total = total * constant + object.hashCode();
+        }
     }
 
     /**
