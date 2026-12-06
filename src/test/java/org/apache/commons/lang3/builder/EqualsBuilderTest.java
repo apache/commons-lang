@@ -763,19 +763,19 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testIsRegistered() {
+    void testCycleGuardMatchesSwappedPairs() {
         final Object firstObject = new Object();
         final Object secondObject = new Object();
         final CycleGuard.ForPairs guard = EqualsBuilder.getCycleGuard();
         final Object[] path = guard.path();
         final int level = guard.enter(path, firstObject, secondObject);
         try {
-            assertTrue(EqualsBuilder.isRegistered(firstObject, secondObject));
-            assertTrue(EqualsBuilder.isRegistered(secondObject, firstObject)); // LANG-1349
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, firstObject, secondObject));
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, secondObject, firstObject)); // LANG-1349
         } finally {
             guard.exit(path, level, firstObject, secondObject);
         }
-        assertFalse(EqualsBuilder.isRegistered(firstObject, secondObject));
+        assertEquals(0, guard.countReferences());
     }
 
     @Test

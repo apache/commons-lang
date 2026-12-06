@@ -19,6 +19,7 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +50,81 @@ class BuilderCycleGuardTest extends AbstractLangTest {
         @Override
         public int hashCode() {
             throw new IllegalStateException();
+        }
+    }
+
+    /**
+     * Records traversal depth without becoming a field included in the diff.
+     */
+    private static final class DiffObservation {
+        int maxReferences;
+        DiffFailure failure;
+
+        void record() {
+            maxReferences = Math.max(maxReferences, ReflectionDiffBuilder.getCycleGuard().countReferences());
+        }
+    }
+
+    /**
+     * A failure that escapes the runtime-exception handler in reflective field comparison.
+     */
+    private static final class DiffFailure extends Error {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Re-enters reflection diff from field equality, with its initial equality shortcut disabled.
+     */
+    private static final class DiffNode implements Diffable<DiffNode> {
+        private final int label;
+        private Object next;
+        private final transient DiffObservation observation;
+
+        DiffNode(final int label, final DiffObservation observation) {
+            this.label = label;
+            this.observation = observation;
+        }
+
+        @Override
+        public DiffResult<DiffNode> diff(final DiffNode other) {
+            return ReflectionDiffBuilder.<DiffNode>builder().setDiffBuilder(DiffBuilder.<DiffNode>builder()
+                    .setLeft(this).setRight(other).setTestObjectsEquals(false).build()).build().build();
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            observation.record();
+            return other instanceof DiffNode && diff((DiffNode) other).getNumberOfDiffs() == 0;
+        }
+
+        @Override
+        public int hashCode() {
+            return label;
+        }
+    }
+
+    /**
+     * Throws from a field comparison while the recursive diff guard remains active.
+     */
+    private static final class DiffBomb {
+        private final DiffObservation observation;
+
+        DiffBomb(final DiffObservation observation) {
+            this.observation = observation;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            observation.record();
+            if (observation.failure != null) {
+                throw observation.failure;
+            }
+            return other instanceof DiffBomb;
+        }
+
+        @Override
+        public int hashCode() {
+            return 0;
         }
     }
 
@@ -127,6 +203,53 @@ class BuilderCycleGuardTest extends AbstractLangTest {
         return head;
     }
 
+    /**
+     * Creates a diff chain whose last field is either a back reference or an error-injecting object.
+     */
+    private static DiffNode diffChain(final int size, final int lastLabel, final boolean ring, final DiffObservation observation) {
+        final DiffNode head = new DiffNode(size == 1 ? lastLabel : 0, observation);
+        DiffNode node = head;
+        for (int i = 1; i < size; i++) {
+            final DiffNode next = new DiffNode(i == size - 1 ? lastLabel : i, observation);
+            node.next = next;
+            node = next;
+        }
+        node.next = ring ? head : new DiffBomb(observation);
+        return head;
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    void recursiveDiffRing(final int size) {
+        final DiffObservation observation = new DiffObservation();
+        final DiffNode left = diffChain(size, size - 1, true, observation);
+        final DiffNode right = diffChain(size, size - 1, true, observation);
+        assertEquals(0, left.diff(right).getNumberOfDiffs());
+        if (size > CycleGuard.LEVELS) {
+            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The diff guard must reach its map");
+        }
+        assertNoReferences();
+        assertEquals(1, left.diff(diffChain(size, size + 1, true, observation)).getNumberOfDiffs());
+        assertNoReferences();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 31, 32, 33, 34, 100 })
+    void recursiveDiffErrorReleasesReferences(final int size) {
+        final DiffObservation observation = new DiffObservation();
+        final DiffNode left = diffChain(size, size - 1, false, observation);
+        final DiffNode right = diffChain(size, size - 1, false, observation);
+        observation.failure = new DiffFailure();
+        assertSame(observation.failure, assertThrows(DiffFailure.class, () -> left.diff(right)));
+        if (size > CycleGuard.LEVELS) {
+            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The error must escape while the map is in use");
+        }
+        assertNoReferences();
+        observation.failure = null;
+        assertEquals(0, left.diff(right).getNumberOfDiffs());
+        assertNoReferences();
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
     void compareToRing(final int size) {
@@ -186,8 +309,10 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
     void hashCodeRing(final int size) {
         final Node ring = ring(size, size - 1);
-        assertEquals(ring.hashCode(), ring.hashCode());
-        assertEquals(ring.hashCode(), ring(size, size - 1).hashCode());
+        // Each node contributes (17 * 37 + label) * 37, and the repeated head contributes zero.
+        final int expected = size * 17 * 37 * 37 + 37 * size * (size - 1) / 2;
+        assertEquals(expected, ring.hashCode());
+        assertEquals(expected, ring(size, size - 1).hashCode());
         assertNoReferences();
         assertThrows(IllegalStateException.class, () -> chainToBomb(size).hashCode());
         assertNoReferences();

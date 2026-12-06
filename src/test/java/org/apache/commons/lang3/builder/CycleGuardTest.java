@@ -18,6 +18,7 @@
 package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -129,6 +130,57 @@ class CycleGuardTest extends AbstractLangTest {
             }
         }
         exitAll(guard, stack);
+        assertEquals(0, guard.countReferences());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 31, 32, 33, 100 })
+    void objectMembershipMatchesActivePath(final int depth) {
+        final CycleGuard.ForObjects guard = CycleGuard.ofObjects();
+        final List<Entry> stack = new ArrayList<>();
+        final Object[] objects = newObjects(depth);
+        try {
+            for (final Object object : objects) {
+                enterObject(guard, stack, object);
+            }
+            for (final Object object : objects) {
+                assertTrue(guard.contains(object));
+            }
+            assertFalse(guard.contains(new Object()));
+        } finally {
+            exitAll(guard, stack);
+        }
+        for (final Object object : objects) {
+            assertFalse(guard.contains(object));
+        }
+        assertEquals(0, guard.countReferences());
+    }
+
+    @Test
+    void objectMembershipIncludesEntriesOutsideCopiedPrefix() {
+        final CycleGuard.ForObjects guard = CycleGuard.ofObjects();
+        final List<Entry> stack = new ArrayList<>();
+        final Object[] objects = newObjects(CycleGuard.LEVELS + 2);
+        try {
+            for (final Object object : objects) {
+                enterObject(guard, stack, object);
+            }
+            while (stack.size() >= CycleGuard.LEVELS) {
+                exit(guard, stack.remove(stack.size() - 1));
+            }
+            final Object replacement = new Object();
+            enterObject(guard, stack, replacement);
+            // The array is full again, but the retained map has not copied this replacement yet.
+            assertTrue(guard.contains(replacement));
+            assertFalse(guard.contains(objects[CycleGuard.LEVELS - 1]));
+            enterObject(guard, stack, new Object());
+            for (final Entry entry : stack) {
+                assertTrue(guard.contains(entry.lhs));
+            }
+            assertFalse(guard.contains(objects[CycleGuard.LEVELS - 1]));
+        } finally {
+            exitAll(guard, stack);
+        }
         assertEquals(0, guard.countReferences());
     }
 

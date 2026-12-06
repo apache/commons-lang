@@ -23,22 +23,31 @@ import java.util.Map;
 
 /**
  * Detects cycles in a recursive builder operation by tracking, per thread, the objects or pairs of objects on the current path.
+ *
  * <p>
  * A builder calls {@code enter} before it recurses into an object or pair, and {@code exit} in a {@code finally} block afterwards. {@code enter} returns
  * {@link #CYCLE} if the object or pair is already on the path, so the cycle is cut at its first repetition. Objects are compared by identity, and a pair also
  * matches its swapped pair.
  * </p>
+ *
  * <p>
- * The first {@value #LEVELS} levels of the path are kept in a per-thread array and checked by reference, which avoids identity hash codes, allocation, and map
- * updates for the common shallow case. The first deeper level copies those levels into an identity-keyed map in the same array, so deeper levels check only
- * the map, in constant time. When the path returns above that level, the copied levels are removed one at a time, and the map is dropped when the path is
- * empty, so no object is retained once the outermost {@code exit} returns. Between calls, the only per-thread state is an array of {@code null}s, a JDK type,
- * so it does not pin this class loader.
+ * Each successful {@code enter} must be matched by exactly one {@code exit}, in reverse entry order, using the same guard, path array, and thread. Do not
+ * call {@code exit} for an entry that returned {@link #CYCLE}.
  * </p>
+ *
+ * <p>
+ * The first {@value #LEVELS} levels are kept in a per-thread array, allocated on first access. Reference comparisons avoid identity hash codes, map updates,
+ * and further guard allocation for shallow paths. The first deeper entry creates a map and copies the array entries into it; subsequent deep entries check
+ * only the map. Map creation and resizing allocate storage, and pair keys are created when accessing the pair map. When the path unwinds, copied entries
+ * are removed one at a time, and the map is dropped at the outermost exit.
+ * An initialized path then retains only an array of {@code null}s, a JDK type, so it does not pin this class loader or retain the traversed objects.
+ * </p>
+ *
  * <p>
  * Use {@link ForObjects}, from {@link #ofObjects()}, to track single objects, and {@link ForPairs}, from {@link #ofPairs()}, to track pairs. Objects must not
  * be {@code null}.
  * </p>
+ *
  * <pre>{@code
  * final Object[] path = GUARD.path();
  * final int level = GUARD.enter(path, object);
@@ -60,6 +69,9 @@ abstract class CycleGuard {
      */
     static final class ForObjects extends CycleGuard {
 
+        /**
+         * Constructs a guard for single objects.
+         */
         private ForObjects() {
             super(1);
         }
@@ -72,6 +84,13 @@ abstract class CycleGuard {
          */
         boolean contains(final Object object) {
             final Object[] path = path();
+            if (path[0] == null) {
+                return false;
+            }
+            final Object copied = path[copiedIndex];
+            if (copied != null && (Integer) copied == LEVELS) {
+                return map(path).containsKey(object);
+            }
             for (int level = 0; level < LEVELS; level++) {
                 final Object entry = path[level];
                 if (entry == null) {
@@ -81,9 +100,8 @@ abstract class CycleGuard {
                     return true;
                 }
             }
-            // The array is full, so deeper levels may be in the map.
-            final Map<Object, Object> map = map(path);
-            return map != null && map.containsKey(object);
+            // A partially copied map contains only entries already checked in the array.
+            return false;
         }
 
         /**
@@ -142,32 +160,11 @@ abstract class CycleGuard {
      */
     static final class ForPairs extends CycleGuard {
 
+        /**
+         * Constructs a guard for unordered identity pairs.
+         */
         private ForPairs() {
             super(2);
-        }
-
-        /**
-         * Tests whether a pair of objects, in either order, is on the current path of this thread.
-         *
-         * @param lhs the left-hand object.
-         * @param rhs the right-hand object.
-         * @return whether the pair, in either order, is on the current path.
-         */
-        boolean contains(final Object lhs, final Object rhs) {
-            final Object[] path = path();
-            for (int index = 0; index < copiedIndex; index += 2) {
-                final Object left = path[index];
-                if (left == null) {
-                    return false;
-                }
-                final Object right = path[index + 1];
-                if (left == lhs && right == rhs || left == rhs && right == lhs) {
-                    return true;
-                }
-            }
-            // The array is full, so deeper levels may be in the map.
-            final Map<Object, Object> map = map(path);
-            return map != null && map.containsKey(new PairKey(lhs, rhs));
         }
 
         /**
@@ -235,6 +232,12 @@ abstract class CycleGuard {
         private final Object right;
         private final int hash;
 
+        /**
+         * Constructs a key for an unordered identity pair.
+         *
+         * @param left the left object.
+         * @param right the right object.
+         */
         PairKey(final Object left, final Object right) {
             this.left = left;
             this.right = right;
@@ -296,7 +299,7 @@ abstract class CycleGuard {
     final int copiedIndex;
 
     /**
-     * The index in the path array of the map of levels deeper than {@link #LEVELS}, or {@code null} if the path is not that deep.
+     * The index of the optional map, which is absent before the first deep entry and after the outermost exit.
      */
     private final int mapIndex;
 
@@ -305,6 +308,11 @@ abstract class CycleGuard {
      */
     private final ThreadLocal<Object[]> path;
 
+    /**
+     * Constructs a guard with the given number of array slots per level.
+     *
+     * @param width one for objects or two for pairs.
+     */
     private CycleGuard(final int width) {
         this.copiedIndex = width * LEVELS;
         this.mapIndex = copiedIndex + 1;
@@ -352,8 +360,8 @@ abstract class CycleGuard {
     }
 
     /**
-     * Removes an exiting array level from the map if a deeper level copied it there. Deeper levels have already exited, so at most this level remains to be
-     * removed. The map is dropped once no levels remain in it.
+     * Removes an exiting array level from the map if a deeper level copied it there. Shallow entries added after unwinding need not be in the map yet;
+     * {@link #enterDeep(Object[], Object)} copies the missing prefix before the next deep entry. The map is dropped at the outermost exit.
      *
      * @param path  the path array of this thread.
      * @param level the exiting level.
@@ -380,6 +388,12 @@ abstract class CycleGuard {
      */
     abstract Object key(Object[] path, int level);
 
+    /**
+     * Gets the map associated with a path array.
+     *
+     * @param path the path array of this thread.
+     * @return the map, or {@code null} if none is retained.
+     */
     @SuppressWarnings("unchecked")
     final Map<Object, Object> map(final Object[] path) {
         return (Map<Object, Object>) path[mapIndex];
@@ -393,7 +407,7 @@ abstract class CycleGuard {
     abstract Map<Object, Object> newMap();
 
     /**
-     * Gets the path array of this thread, to pass to {@code enter} and {@code exit}.
+     * Gets the path array of this thread, allocating it if necessary, to pass to {@code enter} and {@code exit}.
      *
      * @return the path array of this thread.
      */
