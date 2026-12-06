@@ -83,6 +83,29 @@ class MethodUtilsTest extends AbstractLangTest {
         public void testMethod6() { }
     }
 
+    static class BaseMatchingMethods {
+        public void assignable(final Object value) {
+        }
+
+        public void exact(final String value) {
+        }
+    }
+
+    static class ParentMatchingMethods extends BaseMatchingMethods {
+        @Annotated
+        @Override
+        public void assignable(final Object value) {
+        }
+
+        @Annotated
+        @Override
+        public void exact(final String value) {
+        }
+    }
+
+    static class ChildMatchingMethods extends ParentMatchingMethods {
+    }
+
     public static class ChildObject extends ParentObject implements PackagePrivateEmptyInterface {
     }
 
@@ -1088,6 +1111,16 @@ class MethodUtilsTest extends AbstractLangTest {
         testMethod6 = MethodUtils.getMatchingMethod(ConcreteGetMatchingMethod22.class, "testMethod6");
         assertNotNull(testMethod6);
         assertEquals(ConcreteGetMatchingMethod22.class, testMethod6.getDeclaringClass());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "exact", "assignable" })
+    void testGetMatchingMethodFindsNearestOverride(final String methodName) throws NoSuchMethodException {
+        final Class<?> formalType = "exact".equals(methodName) ? String.class : Object.class;
+        final Method expected = ParentMatchingMethods.class.getDeclaredMethod(methodName, formalType);
+        final Method actual = MethodUtils.getMatchingMethod(ChildMatchingMethods.class, methodName, String.class);
+        assertEquals(expected, actual);
+        assertTrue(actual.isAnnotationPresent(Annotated.class));
     }
 
     @Test

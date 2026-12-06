@@ -444,9 +444,9 @@ public class MethodUtils {
         final List<Method> methods = Stream.of(cls.getDeclaredMethods())
                 .filter(method -> method.getName().equals(methodName))
                 .collect(Collectors.toList());
-        final List<Class<?>> allSuperclassesAndInterfaces = getAllSuperclassesAndInterfaces(cls);
-        Collections.reverse(allSuperclassesAndInterfaces);
-        allSuperclassesAndInterfaces.stream()
+        final List<Class<?>> allInterfaces = ClassUtils.getAllInterfaces(cls);
+        Collections.reverse(allInterfaces);
+        Stream.concat(ClassUtils.getAllSuperclasses(cls).stream(), allInterfaces.stream())
                 .map(Class::getDeclaredMethods)
                 .flatMap(Stream::of)
                 .filter(method -> method.getName().equals(methodName))
