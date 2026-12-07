@@ -5423,7 +5423,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5432,7 +5433,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5448,7 +5449,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5461,7 +5463,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5477,7 +5479,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5490,7 +5493,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5506,7 +5509,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5519,7 +5523,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5535,7 +5539,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5548,7 +5553,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5564,7 +5569,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5577,7 +5583,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5593,7 +5599,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5606,7 +5613,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5675,7 +5682,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5688,7 +5696,7 @@ public class ArrayUtils {
      * </pre>
      *
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
@@ -5704,7 +5712,8 @@ public class ArrayUtils {
      * array is always the same as that of the input array.
      * </p>
      * <p>
-     * If the input array is {@code null}, then return {@code null}.
+     * If the input array is {@code null}, then return {@code null}. Otherwise, if {@code indices} is {@code null} or empty, no elements are removed
+     * and a copy of the input array is returned.
      * </p>
      *
      * <pre>
@@ -5714,7 +5723,7 @@ public class ArrayUtils {
      *
      * @param <T>     the component type of the array.
      * @param array   The array to remove elements from, may be {@code null}.
-     * @param indices The positions of the elements to be removed.
+     * @param indices The positions of the elements to be removed, may be {@code null} or empty.
      * @return A new array containing the existing elements except those at the specified positions or {@code null} if the input array is {@code null}.
      * @throws IndexOutOfBoundsException Thrown if any index is out of range (index &lt; 0 || index &gt;= array.length).
      * @since 3.0.1
