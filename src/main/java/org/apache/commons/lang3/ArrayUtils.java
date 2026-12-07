@@ -5629,7 +5629,7 @@ public class ArrayUtils {
         }
         final int length = getLength(array);
         int diff = 0; // number of distinct indexes, that is, the number of entries that will be removed
-        final int[] clonedIndices = ArraySorter.sort(clone(indices));
+        final int[] clonedIndices = nullToEmpty(ArraySorter.sort(clone(indices)));
         // identify length of result array
         if (isNotEmpty(clonedIndices)) {
             int i = clonedIndices.length;
@@ -5648,7 +5648,7 @@ public class ArrayUtils {
         }
         // create result array
         final Object result = Array.newInstance(array.getClass().getComponentType(), length - diff);
-        if (diff < length && clonedIndices != null) {
+        if (diff < length) {
             int end = length; // index just after last copy
             int dest = length - diff; // number of entries so far not copied
             for (int i = clonedIndices.length - 1; i >= 0; i--) {
