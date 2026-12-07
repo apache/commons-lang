@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -31,7 +30,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.commons.lang3.reflect.MethodUtils;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -765,22 +763,19 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testIsRegistered() throws Exception {
+    void testCycleGuardMatchesSwappedPairs() {
         final Object firstObject = new Object();
         final Object secondObject = new Object();
-
+        final CycleGuard.ForPairs guard = EqualsBuilder.getCycleGuard();
+        final Object[] path = guard.path();
+        final int level = guard.enter(path, firstObject, secondObject);
         try {
-            final Method registerMethod = MethodUtils.getMatchingMethod(EqualsBuilder.class, "register", Object.class, Object.class);
-            registerMethod.setAccessible(true);
-            registerMethod.invoke(null, firstObject, secondObject);
-
-            assertTrue(EqualsBuilder.isRegistered(firstObject, secondObject));
-            assertTrue(EqualsBuilder.isRegistered(secondObject, firstObject)); // LANG-1349
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, firstObject, secondObject));
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, secondObject, firstObject)); // LANG-1349
         } finally {
-            final Method unregisterMethod = MethodUtils.getMatchingMethod(EqualsBuilder.class, "unregister", Object.class, Object.class);
-            unregisterMethod.setAccessible(true);
-            unregisterMethod.invoke(null, firstObject, secondObject);
+            guard.exit(path, level, firstObject, secondObject);
         }
+        assertEquals(0, guard.countReferences());
     }
 
     @Test
