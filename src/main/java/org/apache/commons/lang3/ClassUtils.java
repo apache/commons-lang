@@ -66,6 +66,44 @@ public class ClassUtils {
     }
 
     /**
+     * Caches {@link #getShortClassName(Class)} results.
+     *
+     * <p>
+     * A {@link ClassValue} stores each value with its {@link Class}, not in a map owned by this class. There is at most one entry per class passed to
+     * {@link #getShortClassName(Class)}, so the cache is bounded by the classes the application loads and queries, and an entry is discarded together
+     * with its class when that class is unloaded. The values are Strings, so no class or class loader is kept alive.
+     * </p>
+     *
+     * <p>
+     * This is a separate class so that {@link ClassUtils} still loads on platforms without {@link ClassValue}, such as Android before API level 34. Only
+     * this class and its anonymous {@link ClassValue} subclass refer to {@link ClassValue}, and the JVM initializes them only when
+     * {@link ClassUtils#CLASS_VALUE_AVAILABLE} is {@code true}.
+     * </p>
+     */
+    private static final class ShortClassNameCache {
+
+        /**
+         * Maps a class to its short class name.
+         */
+        private static final ClassValue<String> CACHE = new ClassValue<String>() {
+            @Override
+            protected String computeValue(final Class<?> type) {
+                return computeShortClassName(type);
+            }
+        };
+
+        /**
+         * Gets the cached short class name of a class, computing it on first use.
+         *
+         * @param cls The class to get the short name for, not null.
+         * @return The short class name.
+         */
+        private static String get(final Class<?> cls) {
+            return CACHE.get(cls);
+        }
+    }
+
+    /**
      * The JLS-specified maximum class name length {@value}.
      *
      * @see Class#forName(String, boolean, ClassLoader)
@@ -170,6 +208,16 @@ public class ClassUtils {
      * Maps an abbreviation used in array class names to corresponding primitive class name.
      */
     private static final Map<String, String> REVERSE_ABBREVIATION_MAP;
+
+    /**
+     * Whether {@link ClassValue} is available.
+     *
+     * <p>
+     * {@link ClassValue} has been part of Java SE since Java 7, but Android added it only in API level 34. Where it is missing,
+     * {@link #getShortClassName(Class)} computes the name on every call instead of using {@link ShortClassNameCache}.
+     * </p>
+     */
+    private static final boolean CLASS_VALUE_AVAILABLE = isClassValueAvailable();
 
     /** Feed abbreviation maps. */
     static {
@@ -1145,6 +1193,21 @@ public class ClassUtils {
         if (cls == null) {
             return StringUtils.EMPTY;
         }
+        return CLASS_VALUE_AVAILABLE ? ShortClassNameCache.get(cls) : computeShortClassName(cls);
+    }
+
+    /**
+     * Computes the class name minus the package name from a {@link Class}, see {@link #getShortClassName(Class)}.
+     *
+     * @param cls The class to get the short name for, not null.
+     * @return The class name without the package name.
+     */
+    private static String computeShortClassName(final Class<?> cls) {
+        final String className = cls.getName();
+        // Use the name directly when there are no dollar signs to disambiguate.
+        if (className.indexOf(INNER_CLASS_SEPARATOR_CHAR) < 0) {
+            return getShortClassName(className);
+        }
         int dim = 0;
         Class<?> c = cls;
         while (c.isArray()) {
@@ -1619,6 +1682,21 @@ public class ClassUtils {
             }
         }
         return true;
+    }
+
+    /**
+     * Tests whether {@link ClassValue} is available; it is missing on Android before API level 34.
+     *
+     * @return whether {@link ClassValue} is available.
+     */
+    private static boolean isClassValueAvailable() {
+        try {
+            Class.forName("java.lang.ClassValue", false, ClassUtils.class.getClassLoader());
+            return true;
+        } catch (final ClassNotFoundException | LinkageError | SecurityException e) {
+            // ClassValue is missing, cannot be linked, or we are not allowed to look (security manager): compute the name on every call instead.
+            return false;
+        }
     }
 
     /**

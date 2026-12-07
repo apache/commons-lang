@@ -132,6 +132,8 @@ public class AbstractReflectionBenchmark {
     private long leftLong = 43L;
     private long rightLong = 43L;
     private String text = "value";
+    private String secondText = "second value";
+    private String thirdText = "third value";
     private Object object = new Object();
 
     /**
@@ -162,6 +164,16 @@ public class AbstractReflectionBenchmark {
     @Benchmark
     public int hashCodeBuilderDefault() {
         return new HashCodeBuilder().append(text).append(leftInt).append(leftLong).toHashCode();
+    }
+
+    /**
+     * Measures ordinary hash code building with three non-null object fields and primitive fields.
+     *
+     * @return the hash code.
+     */
+    @Benchmark
+    public int hashCodeBuilderObjectFields() {
+        return new HashCodeBuilder().append(text).append(secondText).append(thirdText).append(leftInt).append(leftLong).toHashCode();
     }
 
     /**

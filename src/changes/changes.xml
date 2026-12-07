@@ -145,11 +145,15 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct regex recipe quoting in StringUtils and RegExUtils and use CharSequence-compatible examples.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct BooleanUtils.toBooleanObject(int) example method names and return description.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Replace the nonexistent CharSetUtils.evaluateSet usage example with squeeze.</action>
-    <action issue="LANG-1847" type="fix" due-to="Sergi Parpal">Reject instance fields in FieldUtils.writeDeclaredStaticField with IllegalArgumentException.</action>
+    <action                   type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Javadoc: HashCodeBuilder.append(boolean) adds 0 for true, 1 for false #1915⁠.</action>
+    <action issue="LANG-1855" type="fix" dev="ggregory" due-to="Deepak Ranganathan, Gary Gregory">Cache ClassUtils.getShortClassName(Class) results per class (#1913).</action>
+    <action issue="LANG-1845" type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Keep array elements when ArrayUtils.removeAll receives null indices.</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Dependabot, Gary Gregory">Bump org.easymock:easymock from 5.6.0 to 5.7.0 #6485.</action>
+    <action                   type="update" dev="ggregory" due-to="Josh Curry, Gary Gregory">Optimize cycle detection in hash, equality, comparison, and diff builders with shared per-thread identity guards (#1903).</action>
+    <action                   type="update" dev="ggregory" due-to="Gary Gregory">Use fully populated cycle-guard maps for membership checks, remove unused pair lookups, and strengthen deep-cycle cleanup tests and builder benchmarks.</action>
   </release>
   <release version="3.22.0" date="2026-11-08" description="This is a feature and maintenance release. Java 8 or later is required.">
     <!-- FIX -->
