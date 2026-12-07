@@ -145,7 +145,8 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct regex recipe quoting in StringUtils and RegExUtils and use CharSequence-compatible examples.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Correct BooleanUtils.toBooleanObject(int) example method names and return description.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Javadoc: Replace the nonexistent CharSetUtils.evaluateSet usage example with squeeze.</action>
-    <action                   type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Javadoc: HashCodeBuilder.append(boolean) adds 0 for true, 1 for false- #1915⁠.</action>
+    <action                   type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Javadoc: HashCodeBuilder.append(boolean) adds 0 for true, 1 for false #1915⁠.</action>
+    <action issue="LANG-1855" type="fix" dev="ggregory" due-to="Deepak Ranganathan, Gary Gregory">Cache ClassUtils.getShortClassName(Class) results per class (#1913).</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->
