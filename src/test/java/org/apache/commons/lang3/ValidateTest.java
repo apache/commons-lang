@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -926,6 +927,13 @@ class ValidateTest extends AbstractLangTest {
                     final IllegalArgumentException ex = assertIllegalArgumentException(
                         () -> Validate.noNullElements(Collections.singleton(null)));
                     assertEquals(String.format("The validated collection contains null element at index: %d", 0), ex.getMessage());
+                }
+
+                @Test
+                void shouldReportIndexOfNullElementAfterNonNullElements() {
+                    final IllegalArgumentException ex = assertIllegalArgumentException(
+                        () -> Validate.noNullElements(Arrays.asList("a", "b", null)));
+                    assertEquals(String.format("The validated collection contains null element at index: %d", 2), ex.getMessage());
                 }
 
                 @Test
