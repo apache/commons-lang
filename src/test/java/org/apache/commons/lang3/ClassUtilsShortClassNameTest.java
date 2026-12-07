@@ -19,13 +19,17 @@ package org.apache.commons.lang3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Array;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
@@ -50,6 +54,58 @@ public class ClassUtilsShortClassNameTest extends AbstractLangTest {
         }
     }
 
+    /**
+     * Loads its own copy of the lang3 classes and hides {@code java.lang.ClassValue}.
+     */
+    private static final class NoClassValueClassLoader extends ClassLoader {
+
+        private final Set<String> loaded = ConcurrentHashMap.newKeySet();
+
+        NoClassValueClassLoader() {
+            super(ClassUtilsShortClassNameTest.class.getClassLoader());
+        }
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            if ("java.lang.ClassValue".equals(name)) {
+                throw new ClassNotFoundException(name);
+            }
+            if (!name.startsWith(ClassUtils.class.getPackage().getName() + ".")) {
+                return super.loadClass(name, resolve);
+            }
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> c = findLoadedClass(name);
+                if (c == null) {
+                    final byte[] bytes;
+                    try (InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+                        if (in == null) {
+                            throw new ClassNotFoundException(name);
+                        }
+                        bytes = readAllBytes(in);
+                    } catch (final IOException e) {
+                        throw new ClassNotFoundException(name, e);
+                    }
+                    c = defineClass(name, bytes, 0, bytes.length);
+                    loaded.add(name);
+                }
+                if (resolve) {
+                    resolveClass(c);
+                }
+                return c;
+            }
+        }
+    }
+
+    private static byte[] readAllBytes(final InputStream in) throws IOException {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final byte[] buffer = new byte[8192];
+        int n;
+        while ((n = in.read(buffer)) != -1) {
+            bytes.write(buffer, 0, n);
+        }
+        return bytes.toByteArray();
+    }
+
     @Test
     void testArrayClassBeforeComponentClass() {
         // Query the array classes before their component class: each class is cached on its own.
@@ -61,15 +117,11 @@ public class ClassUtilsShortClassNameTest extends AbstractLangTest {
     @Test
     void testClassUtilsDoesNotReferenceClassValue() throws IOException {
         // ClassUtils must load where ClassValue is missing: only the nested ShortClassNameCache may refer to it.
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final byte[] bytes;
         try (InputStream in = ClassUtils.class.getResourceAsStream("ClassUtils.class")) {
-            final byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) != -1) {
-                bytes.write(buffer, 0, n);
-            }
+            bytes = readAllBytes(in);
         }
-        assertFalse(new String(bytes.toByteArray(), StandardCharsets.ISO_8859_1).contains("java/lang/ClassValue"));
+        assertFalse(new String(bytes, StandardCharsets.ISO_8859_1).contains("java/lang/ClassValue"));
     }
 
     @Test
@@ -208,10 +260,15 @@ public class ClassUtilsShortClassNameTest extends AbstractLangTest {
     }
 
     @Test
-    void testUncachedNameMatchesCachedName() throws ReflectiveOperationException {
-        // Where ClassValue is missing, getShortClassName(Class) calls computeShortClassName(Class) directly.
-        final Method compute = ClassUtils.class.getDeclaredMethod("computeShortClassName", Class.class);
-        compute.setAccessible(true);
+    void testUncachedNameMatchesCachedName() throws Exception {
+        // Load a separate copy of ClassUtils that cannot see ClassValue, as on platforms without it, and call the public method.
+        final NoClassValueClassLoader loader = new NoClassValueClassLoader();
+        final Class<?> isolated = loader.loadClass(ClassUtils.class.getName());
+        assertNotSame(ClassUtils.class, isolated);
+        final Field available = isolated.getDeclaredField("CLASS_VALUE_AVAILABLE");
+        available.setAccessible(true);
+        assertFalse(available.getBoolean(null));
+        final Method getShortClassName = isolated.getMethod("getShortClassName", Class.class);
         class Local$Name {
         }
         final Object anonymous = new Object() {
@@ -219,9 +276,12 @@ public class ClassUtilsShortClassNameTest extends AbstractLangTest {
         };
         final Class<?>[] classes = { Inner.Ne$ted.class, Inner.Ne$ted[].class, $Inner.class, $trange.class, Pa$$word[][].class, Local$Name.class,
                 Local$Name[].class, anonymous.getClass(), int.class, int[][].class, String.class, String[].class };
-        for (final Class<?> cls : classes) {
-            assertEquals(ClassUtils.getShortClassName(cls), compute.invoke(null, cls), cls::getName);
+        for (int round = 0; round < 2; round++) {
+            for (final Class<?> cls : classes) {
+                assertEquals(ClassUtils.getShortClassName(cls), getShortClassName.invoke(null, cls), cls::getName);
+            }
         }
+        assertFalse(loader.loaded.contains(ClassUtils.class.getName() + "$ShortClassNameCache"));
     }
 }
 
