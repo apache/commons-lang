@@ -1203,6 +1203,11 @@ public class ClassUtils {
      * @return The class name without the package name.
      */
     private static String computeShortClassName(final Class<?> cls) {
+        final String className = cls.getName();
+        // Use the name directly when there are no dollar signs to disambiguate.
+        if (className.indexOf(INNER_CLASS_SEPARATOR_CHAR) < 0) {
+            return getShortClassName(className);
+        }
         int dim = 0;
         Class<?> c = cls;
         while (c.isArray()) {

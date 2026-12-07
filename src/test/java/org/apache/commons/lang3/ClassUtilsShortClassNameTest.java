@@ -20,6 +20,7 @@ package org.apache.commons.lang3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -256,6 +257,15 @@ public class ClassUtilsShortClassNameTest extends AbstractLangTest {
             for (int i = 0; i < classes.length; i++) {
                 assertEquals(expected[i], ClassUtils.getShortClassName(classes[i]), classes[i]::getName);
             }
+        }
+    }
+
+    @Test
+    void testRepeatedCallsUseCache() {
+        // The fast path in the computation helper must still populate the cache.
+        for (final Class<?> cls : new Class<?>[] { String.class, String[][].class, int.class, int[][].class }) {
+            final String name = ClassUtils.getShortClassName(cls);
+            assertSame(name, ClassUtils.getShortClassName(cls), cls::getName);
         }
     }
 
