@@ -149,6 +149,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-1855" type="fix" dev="ggregory" due-to="Deepak Ranganathan, Gary Gregory">Cache ClassUtils.getShortClassName(Class) results per class (#1913).</action>
     <action issue="LANG-1845" type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Keep array elements when ArrayUtils.removeAll receives null indices.</action>
     <action issue="LANG-1847" type="fix" dev="ggregory" due-to="Sergi Parpal, Tiefang Hu, Gary Gregory">Reject instance fields in writeDeclaredStaticField #1919⁠.</action>
+    <action issue="LANG-1846" type="fix" dev="ggregory" due-to="Sergi Parpal, Tiefang Hu, Gary Gregory">Prefer the nearest superclass method declaration in MethodUtils.getMatchingMethod, handle bridge methods, and resolve inherited overload ties #1920.</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->
