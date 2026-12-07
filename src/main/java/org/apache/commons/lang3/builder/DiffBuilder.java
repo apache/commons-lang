@@ -271,18 +271,31 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
         this.style = style != null ? style : ToStringStyle.DEFAULT_STYLE;
         // Don't compare any fields if objects equal
         if (testObjectsEquals) {
-            if (left == right || ReflectionDiffBuilder.isRegistered(left, right)) {
-                this.equals = true;
-            } else {
-                try {
-                    ReflectionDiffBuilder.register(left, right);
-                    this.equals = Objects.equals(left, right);
-                } finally {
-                    ReflectionDiffBuilder.unregister(left, right);
-                }
-            }
+            this.equals = left == right || equalsGuarded(left, right);
         } else {
             this.equals = false;
+        }
+    }
+
+    /**
+     * Tests {@link Objects#equals(Object, Object)} on objects that are not the same, sharing the cycle guard of {@link ReflectionDiffBuilder} so that a pair
+     * already being diffed in this thread is treated as equal.
+     *
+     * @param left  the left object.
+     * @param right the right object.
+     * @return whether the objects are equal or already being diffed.
+     */
+    private static boolean equalsGuarded(final Object left, final Object right) {
+        final CycleGuard.ForPairs guard = ReflectionDiffBuilder.getCycleGuard();
+        final Object[] path = guard.path();
+        final int level = guard.enter(path, left, right);
+        if (level == CycleGuard.CYCLE) {
+            return true;
+        }
+        try {
+            return Objects.equals(left, right);
+        } finally {
+            guard.exit(path, level, left, right);
         }
     }
 
