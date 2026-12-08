@@ -73,6 +73,11 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
  * </p>
  *
  * <p>
+ * Calendar formatting uses a clone so that the caller's time and field state are unchanged. The clone retains the calendar type and week settings,
+ * while this printer's time zone determines the formatted output.
+ * </p>
+ *
+ * <p>
  * Java 1.4 introduced a new pattern letter, {@code 'Z'}, to represent
  * time zones in RFC822 format (for example, {@code +0800} or {@code -1100}).
  * This pattern letter can be used here (on all JDK versions).
@@ -1251,10 +1256,11 @@ public class FastDatePrinter implements DatePrinter, Serializable {
      */
     @Override
     public <B extends Appendable> B format(final Calendar calendar, final B buf) {
-        // Don't edit the given Calendar, clone it only if needed.
-        Calendar actual = calendar;
-        if (!calendar.getTimeZone().equals(timeZone)) {
-            actual = (Calendar) calendar.clone();
+        // Reading calendar fields can normalize them, even when the time zones match.
+        final Calendar actual = (Calendar) calendar.clone();
+        if (!actual.getTimeZone().equals(timeZone)) {
+            // Resolve the instant in the original time zone before changing it.
+            actual.getTimeInMillis();
             actual.setTimeZone(timeZone);
         }
         return applyRules(actual, buf);
@@ -1265,8 +1271,7 @@ public class FastDatePrinter implements DatePrinter, Serializable {
      */
     @Override
     public StringBuffer format(final Calendar calendar, final StringBuffer buf) {
-        // do not pass in calendar directly, this will cause TimeZone of FastDatePrinter to be ignored
-        return format(calendar.getTime(), buf);
+        return (StringBuffer) format(calendar, (Appendable) buf);
     }
 
     /* (non-Javadoc)
