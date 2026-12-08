@@ -718,8 +718,9 @@ public class Validate {
         Objects.requireNonNull(iterable, "iterable");
         final AtomicInteger ai = new AtomicInteger();
         iterable.forEach(e -> {
+            final int index = ai.getAndIncrement();
             if (e == null) {
-                throw new IllegalArgumentException(getMessage(message, ArrayUtils.addAll(values, ai.getAndIncrement())));
+                throw new IllegalArgumentException(getMessage(message, ArrayUtils.addAll(values, index)));
             }
         });
         return iterable;

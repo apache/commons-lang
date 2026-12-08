@@ -151,7 +151,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-1847" type="fix" dev="ggregory" due-to="Sergi Parpal, Tiefang Hu, Gary Gregory">Reject instance fields in writeDeclaredStaticField #1919⁠.</action>
     <action issue="LANG-1846" type="fix" dev="ggregory" due-to="Sergi Parpal, Tiefang Hu, Gary Gregory">Prefer the nearest superclass method declaration in MethodUtils.getMatchingMethod, handle bridge methods, and resolve inherited overload ties #1920.</action>
     <action issue="LANG-1848" type="fix" dev="ggregory" due-to="Sergi Parpal, Tiefang Hu, Gary Gregory">Normalize whitespace before resolving primitive types (#1921).</action>
-    <action issue="LANG-1851" type="fix" due-to="Sergi Parpal">Reject primitive array descriptors with more than 255 dimensions in ClassUtils.getClass and getClassStrict.</action>
+    <action                   type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Javadoc: Four corrections in DateUtils, DurationFormatUtils and StrSubstitutor (#1926).</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->

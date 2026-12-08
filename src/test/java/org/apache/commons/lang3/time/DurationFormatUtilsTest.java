@@ -305,6 +305,9 @@ class DurationFormatUtilsTest extends AbstractLangTest {
         assertEquals("P0Y0M0DT0H0M0.010S", DurationFormatUtils.formatDurationISO(10L));
         assertEquals("P0Y0M0DT0H0M0.100S", DurationFormatUtils.formatDurationISO(100L));
         assertEquals("P0Y0M0DT0H1M15.321S", DurationFormatUtils.formatDurationISO(75321L));
+        assertEquals("P0Y0M7DT6H5M4.321S",
+                DurationFormatUtils.formatDurationISO(Duration.ofDays(7).plusHours(6).plusMinutes(5).plusMillis(4321).toMillis()));
+        assertEquals("P0Y0M400DT0H0M0.000S", DurationFormatUtils.formatDurationISO(Duration.ofDays(400).toMillis()));
     }
 
     /**

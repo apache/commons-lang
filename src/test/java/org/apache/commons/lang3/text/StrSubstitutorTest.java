@@ -159,6 +159,32 @@ class StrSubstitutorTest extends AbstractLangTest {
     }
 
     /**
+     * Tests null prefixes in constructors that accept a variable resolver.
+     */
+    @Test
+    void testConstructorLookupNullPrefix() {
+        final StrLookup<String> lookup = StrLookup.mapLookup(values);
+        final StrMatcher suffixMatcher = StrMatcher.stringMatcher("}");
+        assertNullPointerException(() -> new StrSubstitutor(lookup, null, "}", '$'));
+        assertNullPointerException(() -> new StrSubstitutor(lookup, null, "}", '$', ":-"));
+        assertNullPointerException(() -> new StrSubstitutor(lookup, null, suffixMatcher, '$'));
+        assertNullPointerException(() -> new StrSubstitutor(lookup, null, suffixMatcher, '$', StrSubstitutor.DEFAULT_VALUE_DELIMITER));
+    }
+
+    /**
+     * Tests null suffixes in constructors that accept a variable resolver.
+     */
+    @Test
+    void testConstructorLookupNullSuffix() {
+        final StrLookup<String> lookup = StrLookup.mapLookup(values);
+        final StrMatcher prefixMatcher = StrMatcher.stringMatcher("${");
+        assertNullPointerException(() -> new StrSubstitutor(lookup, "${", null, '$'));
+        assertNullPointerException(() -> new StrSubstitutor(lookup, "${", null, '$', ":-"));
+        assertNullPointerException(() -> new StrSubstitutor(lookup, prefixMatcher, null, '$'));
+        assertNullPointerException(() -> new StrSubstitutor(lookup, prefixMatcher, null, '$', StrSubstitutor.DEFAULT_VALUE_DELIMITER));
+    }
+
+    /**
      * Tests constructor.
      */
     @Test
@@ -169,6 +195,26 @@ class StrSubstitutorTest extends AbstractLangTest {
         assertEquals("Hi < commons", sub.replace("Hi !< <name>"));
         sub = new StrSubstitutor(map, "<", ">", '!', "||");
         assertEquals("Hi < commons", sub.replace("Hi !< <name2||commons>"));
+    }
+
+    /**
+     * Tests null prefixes in constructors that accept a map.
+     */
+    @Test
+    void testConstructorMapNullPrefix() {
+        assertNullPointerException(() -> new StrSubstitutor(values, null, "}"));
+        assertNullPointerException(() -> new StrSubstitutor(values, null, "}", '$'));
+        assertNullPointerException(() -> new StrSubstitutor(values, null, "}", '$', ":-"));
+    }
+
+    /**
+     * Tests null suffixes in constructors that accept a map.
+     */
+    @Test
+    void testConstructorMapNullSuffix() {
+        assertNullPointerException(() -> new StrSubstitutor(values, "${", null));
+        assertNullPointerException(() -> new StrSubstitutor(values, "${", null, '$'));
+        assertNullPointerException(() -> new StrSubstitutor(values, "${", null, '$', ":-"));
     }
 
     /**
@@ -757,6 +803,14 @@ class StrSubstitutorTest extends AbstractLangTest {
         assertEquals("Hi commons!", StrSubstitutor.replace("Hi ${name}!", map));
     }
 
+    /**
+     * Tests null prefixes in static replacement.
+     */
+    @Test
+    void testStaticReplaceNullPrefix() {
+        assertNullPointerException(() -> StrSubstitutor.replace("${animal}", values, null, "}"));
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "Hi ${name}!"})
@@ -770,6 +824,14 @@ class StrSubstitutorTest extends AbstractLangTest {
         assertNull(StrSubstitutor.replace(null, properties));
         properties.setProperty("name", "commons");
         assertNull(StrSubstitutor.replace(null, properties));
+    }
+
+    /**
+     * Tests null suffixes in static replacement.
+     */
+    @Test
+    void testStaticReplaceNullSuffix() {
+        assertNullPointerException(() -> StrSubstitutor.replace("${animal}", values, "${", null));
     }
 
     /**

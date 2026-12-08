@@ -162,10 +162,20 @@ public class StrBuilder implements CharSequence, Appendable, Serializable, Build
             pos = mark;
         }
 
-        /** {@inheritDoc} */
+        /**
+         * Skips up to the requested number of characters.
+         *
+         * <p>
+         * If the requested number is negative, this method returns zero without changing the reader's position.
+         * </p>
+         *
+         * @param n the number of characters to skip.
+         * @return the number of characters actually skipped.
+         */
         @Override
         public long skip(long n) {
-            if (pos + n > size()) {
+            // Compare against the remaining length to avoid overflowing pos + n.
+            if (n > size() - pos) {
                 n = size() - pos;
             }
             if (n < 0) {
@@ -1487,7 +1497,8 @@ public class StrBuilder implements CharSequence, Appendable, Serializable, Build
      * all operations with the builder and the reader in one thread.
      * </p>
      * <p>
-     * The returned reader supports marking, and ignores the flush method.
+     * The returned reader supports marking. Closing the returned reader has no effect.
+     * Skipping a negative number of characters returns zero without changing the reader's position.
      * </p>
      *
      * @return A reader that reads from this builder.

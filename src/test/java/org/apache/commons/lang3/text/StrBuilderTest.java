@@ -177,6 +177,12 @@ class StrBuilderTest extends AbstractLangTest {
             assertEquals(2, reader.skip(2));
             assertEquals(' ', reader.read());
 
+            assertEquals(4, reader.skip(Long.MAX_VALUE));
+            assertEquals(-1, reader.read());
+            assertEquals(0, reader.skip(Long.MAX_VALUE));
+            reader.reset();
+            assertEquals('o', reader.read());
+
             assertTrue(reader.ready());
             reader.close();
             assertTrue(reader.ready());
