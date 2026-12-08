@@ -154,6 +154,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Sergi Parpal, Gary Gregory">Javadoc: Four corrections in DateUtils, DurationFormatUtils and StrSubstitutor (#1926).</action>
     <action issue="LANG-1849" type="fix" dev="ggregory" due-to="Sergi Parpal, akilhassane, Gary Gregory">Report the real index in Validate.noNullElements(Iterable) (#1928).</action>
     <action issue="LANG-1851" type="fix" dev="ggregory" due-to="Sergi Parpal, Tiefang Hu, Gary Gregory">Throw IllegalArgumentException for primitive array descriptors with more than 255 dimensions in ClassUtils.getClass and getClassStrict (#1929).</action>
+    <action issue="LANG-1853" type="fix" due-to="Sergi Parpal">Clarify empty character set handling in RandomStringUtils when the requested length is zero.</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->
