@@ -39,6 +39,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ReadsDefaultLocale;
 
 /**
@@ -883,6 +885,16 @@ class ValidateTest extends AbstractLangTest {
             @Nested
             final class WithMessage {
 
+                @ParameterizedTest
+                @ValueSource(ints = {0, 1, 2})
+                void shouldAppendIndexToMessageArgumentsForCollectionWithNullElement(final int index) {
+                    final List<String> collection = Arrays.asList("a", "b", "c");
+                    collection.set(index, null);
+                    final IllegalArgumentException ex = assertIllegalArgumentException(
+                        () -> Validate.noNullElements(collection, "%s at %d", "items"));
+                    assertEquals(String.format("items at %d", index), ex.getMessage());
+                }
+
                 @Test
                 void shouldNotThrowExceptionForNonEmptyCollection() {
                     Validate.noNullElements(Collections.singleton("a"), "MSG");
@@ -922,18 +934,13 @@ class ValidateTest extends AbstractLangTest {
                     assertSame(col, Validate.noNullElements(col));
                 }
 
-                @Test
-                void shouldThrowIllegalArgumentExceptionWithDefaultMessageForCollectionWithNullElement() {
-                    final IllegalArgumentException ex = assertIllegalArgumentException(
-                        () -> Validate.noNullElements(Collections.singleton(null)));
-                    assertEquals(String.format("The validated collection contains null element at index: %d", 0), ex.getMessage());
-                }
-
-                @Test
-                void shouldReportIndexOfNullElementAfterNonNullElements() {
-                    final IllegalArgumentException ex = assertIllegalArgumentException(
-                        () -> Validate.noNullElements(Arrays.asList("a", "b", null)));
-                    assertEquals(String.format("The validated collection contains null element at index: %d", 2), ex.getMessage());
+                @ParameterizedTest
+                @ValueSource(ints = {0, 1, 2})
+                void shouldThrowIllegalArgumentExceptionWithDefaultMessageForCollectionWithNullElement(final int index) {
+                    final List<String> collection = Arrays.asList("a", "b", "c");
+                    collection.set(index, null);
+                    final IllegalArgumentException ex = assertIllegalArgumentException(() -> Validate.noNullElements(collection));
+                    assertEquals(String.format("The validated collection contains null element at index: %d", index), ex.getMessage());
                 }
 
                 @Test
@@ -941,6 +948,23 @@ class ValidateTest extends AbstractLangTest {
                     final NullPointerException ex = assertNullPointerException(() -> Validate.noNullElements((Collection<?>) null));
                     assertEquals("iterable", ex.getMessage());
                 }
+            }
+        }
+
+        @Nested
+        final class WithIterable {
+
+            @Test
+            void shouldReportIndexOfFirstNullElement() {
+                final Iterable<String> iterable = () -> Arrays.asList("a", null, "b", null).iterator();
+                final IllegalArgumentException ex = assertIllegalArgumentException(() -> Validate.noNullElements(iterable));
+                assertEquals(String.format("The validated collection contains null element at index: %d", 1), ex.getMessage());
+            }
+
+            @Test
+            void shouldReturnSameInstanceForEmptyIterable() {
+                final Iterable<String> iterable = () -> Collections.<String>emptyList().iterator();
+                assertSame(iterable, Validate.noNullElements(iterable));
             }
         }
     }
