@@ -634,10 +634,10 @@ public class FastDateFormat extends Format implements DateParser, DatePrinter {
         return parser.parse(source, pos);
     }
 
-    /*
-     * (non-Javadoc)
+    /**
+     * {@inheritDoc}
      *
-     * @see org.apache.commons.lang3.time.DateParser#parse(String, java.text.ParsePosition, java.util.Calendar)
+     * @throws IllegalArgumentException {@inheritDoc}
      */
     @Override
     public boolean parse(final String source, final ParsePosition pos, final Calendar calendar) {
