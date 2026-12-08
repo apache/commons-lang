@@ -566,6 +566,50 @@ class FastDateParserTest extends AbstractLangTest {
 
     @ParameterizedTest
     @MethodSource(DATE_PARSER_PARAMETERS)
+    void testParseCalendarDefersValidation(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
+        final String[][] cases = {
+            { "yyyy-MM-dd", "2021-13-01" },
+            { "yyyy-MM-dd", "2021-02-30" },
+            { "yyyy-MM-dd HH:mm", "2021-01-01 25:00" },
+            { "yyyy-MM-dd HH:mm", "2021-01-01 12:99" }
+        };
+        for (final String[] testCase : cases) {
+            final DateParser parser = getInstance(dpProvider, testCase[0], TimeZones.GMT, Locale.US);
+            final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+            calendar.clear();
+            calendar.setLenient(false);
+            final ParsePosition pos = new ParsePosition(0);
+            final String input = testCase[1];
+            assertTrue(parser.parse(input, pos, calendar), input);
+            assertEquals(input.length(), pos.getIndex(), input);
+            assertEquals(-1, pos.getErrorIndex(), input);
+            assertThrows(IllegalArgumentException.class, calendar::getTime, input);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource(DATE_PARSER_PARAMETERS)
+    void testParseCalendarValidatesWeekDate(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
+        final String[][] cases = {
+            { "YYYY-ww", "2021-60" },
+            { "YYYY-'W'ww-u", "2021-W01-0" },
+            // Applying a valid week date also validates the time-of-day fields.
+            { "YYYY-'W'ww-u HH:mm", "2021-W01-1 25:00" },
+            { "YYYY-'W'ww-u HH:mm", "2021-W01-1 12:99" }
+        };
+        for (final String[] testCase : cases) {
+            final DateParser parser = getInstance(dpProvider, testCase[0], TimeZones.GMT, Locale.US);
+            final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+            calendar.clear();
+            calendar.setLenient(false);
+            final ParsePosition pos = new ParsePosition(0);
+            final String input = testCase[1];
+            assertThrows(IllegalArgumentException.class, () -> parser.parse(input, pos, calendar), input);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource(DATE_PARSER_PARAMETERS)
     void testParseErrorMessageJapaneseImperial(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
         // The Japanese imperial branch of parse(String) must keep the "Unparseable date" diagnostic
         // (source text and parse position), not drop it and emit a message starting with a stray ';'.
