@@ -26,6 +26,9 @@ import java.util.Date;
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junitpioneer.jupiter.DefaultTimeZone;
 
 class DateUtilsFragmentTest extends AbstractLangTest {
 
@@ -327,6 +330,24 @@ class DateUtilsFragmentTest extends AbstractLangTest {
     void testMinutesOfHourWithDate() {
         final long testResult = DateUtils.getFragmentInMinutes(aDate, Calendar.HOUR_OF_DAY);
         assertEquals(minutes, testResult);
+    }
+
+    /**
+     * Tests the Javadoc examples for both minute-fragment overloads.
+     *
+     * @param day The day of January 2008.
+     * @param expectedMinutes The expected minutes within the month.
+     */
+    @ParameterizedTest
+    @CsvSource({"1, 435", "6, 7635"})
+    @DefaultTimeZone("UTC")
+    void testMinutesOfMonthJavadocExamples(final int day, final long expectedMinutes) {
+        final Calendar calendar = Calendar.getInstance();
+        calendar.clear();
+        calendar.set(2008, Calendar.JANUARY, day, 7, 15, 10);
+        calendar.set(Calendar.MILLISECOND, 538);
+        assertEquals(expectedMinutes, DateUtils.getFragmentInMinutes(calendar, Calendar.MONTH));
+        assertEquals(expectedMinutes, DateUtils.getFragmentInMinutes(calendar.getTime(), Calendar.MONTH));
     }
 
     @Test
