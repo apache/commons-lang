@@ -765,6 +765,17 @@ class FieldUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testWriteDeclaredNamedStaticFieldRejectsInstanceField() {
+        assertThrows(IllegalArgumentException.class, () -> FieldUtils.writeDeclaredStaticField(PubliclyShadowedChild.class, "s", "new"));
+    }
+
+    @Test
+    void testWriteDeclaredNamedStaticFieldRejectsPrivateInstanceFieldWithForceAccess() {
+        assertThrows(IllegalArgumentException.class,
+                () -> FieldUtils.writeDeclaredStaticField(FieldUtilsTest.class, "publiclyShadowedChild", publiclyShadowedChild, true));
+    }
+
+    @Test
     void testWriteDeclaredNamedStaticFieldForceAccess() throws Exception {
         FieldUtils.writeDeclaredStaticField(StaticContainer.class, "mutablePublic", "new", true);
         assertEquals("new", StaticContainer.mutablePublic);

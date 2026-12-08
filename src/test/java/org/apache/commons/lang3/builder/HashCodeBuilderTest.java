@@ -252,7 +252,7 @@ class HashCodeBuilderTest extends AbstractLangTest {
         final int h2 = new ReflectionHashCodeHolder(new ReflectionHashCodeMember(2)).hashCode();
         assertNotEquals(h1, h2);
 
-        assertTrue(HashCodeBuilder.getRegistry().isEmpty());
+        assertTrue(HashCodeBuilder.getReflectionGuard().countReferences() == 0);
     }
 
     @Test
@@ -640,9 +640,9 @@ class HashCodeBuilderTest extends AbstractLangTest {
         // at org.apache.commons.lang.builder.HashCodeBuilder.append(HashCodeBuilder.java:422)
 
         a.hashCode();
-        assertTrue(HashCodeBuilder.getRegistry().isEmpty());
+        assertTrue(HashCodeBuilder.getReflectionGuard().countReferences() == 0);
         b.hashCode();
-        assertTrue(HashCodeBuilder.getRegistry().isEmpty());
+        assertTrue(HashCodeBuilder.getReflectionGuard().countReferences() == 0);
     }
 
     @Test

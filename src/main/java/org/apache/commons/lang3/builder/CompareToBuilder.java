@@ -20,13 +20,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ObjectUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * Assists in implementing {@link Comparable#compareTo(Object)} methods.
@@ -137,9 +134,10 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * A registry of objects to detect cyclical object references, avoid infinite loops, and stack overflows.
+     * Detects cycles among the object pairs on the current {@link #append(Object, Object, Comparator)} path in this thread, so that a pair already on the
+     * path, in either order, is cut at its first repetition.
      */
-    private static final ThreadLocal<Set<Pair<IDKey, IDKey>>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
 
     /**
      * Constructs a new Builder.
@@ -151,29 +149,12 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * Gets the registry of object pairs being traversed by the reflection
-     * methods in the current thread.
+     * Gets the cycle guard of this class, for tests.
      *
-     * @return Set the registry of objects being traversed.
+     * @return the cycle guard of this class.
      */
-    static Set<Pair<IDKey, IDKey>> getRegistry() {
-        return REGISTRY.get();
-    }
-
-    /**
-     * Tests whether the registry contains the given object pair.
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * Objects might be swapped therefore a check is needed if the object pair
-     * is registered in the given or swapped order.
-     * </p>
-     *
-     * @param lhs {@code this} object to lookup in registry.
-     * @param rhs The other object to lookup on registry.
-     * @return boolean {@code true} if the registry contains the given object.
-     */
-    static boolean isRegistered(final Object lhs, final Object rhs) {
-        return isRegistered(lhs, rhs, getRegistry());
+    static CycleGuard.ForPairs getCycleGuard() {
+        return CYCLE_GUARD;
     }
 
     /**
@@ -367,29 +348,6 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      */
     public static int reflectionCompare(final Object lhs, final Object rhs, final String... excludeFields) {
         return reflectionCompare(lhs, rhs, false, null, excludeFields);
-    }
-
-    /**
-     * Registers the given object pair. Used by the reflection methods to avoid infinite loops.
-     *
-     * @param lhs {@code this} object to register.
-     * @param rhs The other object to register.
-     */
-    private static void register(final Object lhs, final Object rhs) {
-        register(lhs, rhs, getRegistry());
-    }
-
-    /**
-     * Unregisters the given object pair.
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * </p>
-     *
-     * @param lhs {@code this} object to unregister.
-     * @param rhs The other object to unregister.
-     */
-    private static void unregister(final Object lhs, final Object rhs) {
-        unregister(lhs, rhs, getRegistry(), REGISTRY);
     }
 
     /**
@@ -826,11 +784,12 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
             comparison = 1;
             return this;
         }
-        if (isRegistered(lhs, rhs)) {
+        final Object[] path = CYCLE_GUARD.path();
+        final int level = CYCLE_GUARD.enter(path, lhs, rhs);
+        if (level == CycleGuard.CYCLE) {
             return this;
         }
         try {
-            register(lhs, rhs);
             if (ObjectUtils.isArray(lhs)) {
                 // factor out array case in order to keep method small enough to be inlined
                 appendArray(lhs, rhs, comparator);
@@ -846,7 +805,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
             }
             return this;
         } finally {
-            unregister(lhs, rhs);
+            CYCLE_GUARD.exit(path, level, lhs, rhs);
         }
     }
 
