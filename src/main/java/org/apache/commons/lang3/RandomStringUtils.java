@@ -164,8 +164,8 @@ public class RandomStringUtils {
      *
      * @param count The length of random string to create.
      * @param chars The character array containing the set of characters to use, may be null.
-     * @return The random string.
-     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0.
+     * @return The random string, or an empty string if {@code count} is zero.
+     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0, or if {@code count} is positive and {@code chars} is empty.
      * @deprecated Use {@link #next(int, char...)} from {@link #secure()}, {@link #secureStrong()}, or {@link #insecure()}.
      */
     @Deprecated
@@ -210,9 +210,9 @@ public class RandomStringUtils {
      * @param letters if {@code true}, generated string may include alphabetic characters.
      * @param numbers if {@code true}, generated string may include numeric characters.
      * @param chars   The set of chars to choose randoms from. If {@code null}, then it will use the set of all chars.
-     * @return The random string.
+     * @return The random string, or an empty string if {@code count} is zero.
      * @throws ArrayIndexOutOfBoundsException Thrown if there are not {@code (end - start) + 1} characters in the set array.
-     * @throws IllegalArgumentException       Thrown if {@code count} &lt; 0.
+     * @throws IllegalArgumentException       Thrown if {@code count} &lt; 0, or if {@code count} is positive and {@code chars} is empty.
      * @deprecated Use {@link #next(int, int, int, boolean, boolean, char...)} from {@link #secure()}, {@link #secureStrong()}, or {@link #insecure()}.
      */
     @Deprecated
@@ -244,12 +244,11 @@ public class RandomStringUtils {
      * @param end     The position in set of chars to end before (exclusive).
      * @param letters if {@code true}, generated string may include alphabetic characters.
      * @param digits if {@code true}, generated string may include digit characters.
-     * @param chars   The set of chars to choose randoms from, must not be empty. If {@code null}, then it will use the
-     *                set of all chars.
+     * @param chars   The set of chars to choose from. If {@code null}, the set of all chars is used.
      * @param random  A source of randomness.
-     * @return The random string.
+     * @return The random string, or an empty string if {@code count} is zero.
      * @throws ArrayIndexOutOfBoundsException Thrown if there are not {@code (end - start) + 1} characters in the set array.
-     * @throws IllegalArgumentException       Thrown if {@code count} &lt; 0 or the provided chars array is empty.
+     * @throws IllegalArgumentException       Thrown if {@code count} &lt; 0, or if {@code count} is positive and {@code chars} is empty.
      * @since 2.0
      */
     public static String random(int count, int start, int end, final boolean letters, final boolean digits,
@@ -460,14 +459,14 @@ public class RandomStringUtils {
      * Creates a random string whose length is the number of characters specified.
      *
      * <p>
-     * Characters will be chosen from the set of characters specified by the string, must not be empty. If null, the set
-     * of all characters is used.
+     * Characters will be chosen from the set of characters specified by the string. If {@code chars} is {@code null},
+     * the set of all characters is used.
      * </p>
      *
      * @param count The length of random string to create.
-     * @param chars The String containing the set of characters to use, may be null, but must not be empty.
-     * @return The random string.
-     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0 or the string is empty.
+     * @param chars The String containing the set of characters to use, may be null.
+     * @return The random string, or an empty string if {@code count} is zero.
+     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0, or if {@code count} is positive and {@code chars} is empty.
      * @deprecated Use {@link #next(int, String)} from {@link #secure()}, {@link #secureStrong()}, or {@link #insecure()}.
      */
     @Deprecated
@@ -785,8 +784,8 @@ public class RandomStringUtils {
      *
      * @param count The length of random string to create.
      * @param chars The character array containing the set of characters to use, may be null.
-     * @return The random string.
-     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0.
+     * @return The random string, or an empty string if {@code count} is zero.
+     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0, or if {@code count} is positive and {@code chars} is empty.
      * @since 3.16.0
      */
     public String next(final int count, final char... chars) {
@@ -831,9 +830,9 @@ public class RandomStringUtils {
      * @param letters if {@code true}, generated string may include alphabetic characters.
      * @param numbers if {@code true}, generated string may include numeric characters.
      * @param chars   The set of chars to choose randoms from. If {@code null}, then it will use the set of all chars.
-     * @return The random string.
+     * @return The random string, or an empty string if {@code count} is zero.
      * @throws ArrayIndexOutOfBoundsException Thrown if there are not {@code (end - start) + 1} characters in the set array.
-     * @throws IllegalArgumentException       Thrown if {@code count} &lt; 0.
+     * @throws IllegalArgumentException       Thrown if {@code count} &lt; 0, or if {@code count} is positive and {@code chars} is empty.
      */
     public String next(final int count, final int start, final int end, final boolean letters, final boolean numbers,
             final char... chars) {
@@ -844,14 +843,14 @@ public class RandomStringUtils {
      * Creates a random string whose length is the number of characters specified.
      *
      * <p>
-     * Characters will be chosen from the set of characters specified by the string, must not be empty. If null, the set
-     * of all characters is used.
+     * Characters will be chosen from the set of characters specified by the string. If {@code chars} is {@code null},
+     * the set of all characters is used.
      * </p>
      *
      * @param count The length of random string to create.
-     * @param chars The String containing the set of characters to use, may be null, but must not be empty.
-     * @return The random string.
-     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0 or the string is empty.
+     * @param chars The String containing the set of characters to use, may be null.
+     * @return The random string, or an empty string if {@code count} is zero.
+     * @throws IllegalArgumentException Thrown if {@code count} &lt; 0, or if {@code count} is positive and {@code chars} is empty.
      * @since 3.16.0
      */
     public String next(final int count, final String chars) {
