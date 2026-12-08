@@ -1352,6 +1352,14 @@ class ClassUtilsTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = { "II", "Q", "V" })
+    void testGetClassKeepsMalformedPrimitiveArrayDescriptorsUnresolved(final String component) {
+        final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS + 1) + component;
+        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClass(name));
+        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(name));
+    }
+
+    @ParameterizedTest
     @IntRangeSource(from = 65536, to = 65555)
     void testGetClassLengthIllegal(final int classNameLength) throws ClassNotFoundException {
         assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClass(StringUtils.repeat("a", classNameLength)));
@@ -1395,6 +1403,22 @@ class ClassUtilsTest extends AbstractLangTest {
         assertEquals(double.class, ClassUtils.getClass("double"));
         assertEquals(boolean.class, ClassUtils.getClass("boolean"));
         assertEquals(void.class, ClassUtils.getClass("void"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "B", "C", "D", "F", "I", "J", "S", "Z" })
+    void testGetClassRejectsOversizedPrimitiveArrayDescriptor(final String component) {
+        final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS + 1) + component;
+        assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClass(name));
+        assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClassStrict(name));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "B", "C", "D", "F", "I", "J", "S", "Z" })
+    void testGetClassResolvesPrimitiveArrayDescriptorAtMaximumDimensions(final String component) throws ClassNotFoundException {
+        final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS) + component;
+        assertEquals(name, ClassUtils.getClass(name).getName());
+        assertEquals(name, ClassUtils.getClassStrict(name).getName());
     }
 
     @Test
