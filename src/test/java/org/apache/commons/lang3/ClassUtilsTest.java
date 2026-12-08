@@ -1372,10 +1372,16 @@ class ClassUtilsTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { " int", "int ", "i\tnt" })
-    void testGetClassNormalizesPrimitiveNames(final String className) throws ClassNotFoundException {
-        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(className));
-        assertEquals(int.class, ClassUtils.getClass(className));
+    @ValueSource(classes = { boolean.class, byte.class, char.class, short.class, int.class, long.class, float.class, double.class, void.class })
+    void testGetClassNormalizesPrimitiveNames(final Class<?> primitiveClass) throws ClassNotFoundException {
+        final String name = primitiveClass.getName();
+        final ClassLoader classLoader = getClass().getClassLoader();
+        for (final String className : new String[] { " " + name, name + " ", name.substring(0, 1) + "\t" + name.substring(1) }) {
+            assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(className));
+            assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(classLoader, className, false));
+            assertEquals(primitiveClass, ClassUtils.getClass(className));
+            assertEquals(primitiveClass, ClassUtils.getClass(classLoader, className, false));
+        }
     }
 
     @Test
@@ -1652,6 +1658,7 @@ class ClassUtilsTest extends AbstractLangTest {
         assertEquals(long[].class, ClassUtils.getClass("\rlong\t[\n]\r"));
         assertEquals(short[].class, ClassUtils.getClass("\tshort                \t\t[]"));
         assertEquals(byte[].class, ClassUtils.getClass("byte[\t\t\n\r]   "));
+        assertEquals(Map.Entry[].class, ClassUtils.getClass(" java . util . Map . Entry [ ] "));
     }
 
     @Test

@@ -605,8 +605,8 @@ public class ClassUtils {
      * supports the syntaxes "{@code java.util.Map.Entry[]}", "{@code java.util.Map$Entry[]}",
      * "{@code [Ljava.util.Map.Entry;}", and "{@code [Ljava.util.Map$Entry;}".
      * <p>
-     * The provided class name is normalized by removing all whitespace. This is especially helpful when handling XML element values in which whitespace has not
-     * been collapsed.
+     * The provided class name is normalized by removing all whitespace as defined by {@link Character#isWhitespace(char)}. Nonbreaking spaces are not removed.
+     * This is especially helpful when handling XML element values in which whitespace has not been collapsed.
      * </p>
      * <p>
      * <strong>Security note:</strong> because all whitespace is deleted before the class is resolved (and a failing {@code '.'} may be retried as {@code '$'}
@@ -638,8 +638,8 @@ public class ClassUtils {
      * syntaxes "{@code java.util.Map.Entry[]}", "{@code java.util.Map$Entry[]}", "{@code [Ljava.util.Map.Entry;}", and
      * "{@code [Ljava.util.Map$Entry;}".
      * <p>
-     * The provided class name is normalized by removing all whitespace. This is especially helpful when handling XML element values in which whitespace has not
-     * been collapsed.
+     * The provided class name is normalized by removing all whitespace as defined by {@link Character#isWhitespace(char)}. Nonbreaking spaces are not removed.
+     * This is especially helpful when handling XML element values in which whitespace has not been collapsed.
      * </p>
      * <p>
      * <strong>Security note:</strong> because all whitespace is deleted before the class is resolved (and a failing {@code '.'} may be retried as {@code '$'}
@@ -704,8 +704,8 @@ public class ClassUtils {
      * This implementation supports the syntaxes "{@code java.util.Map.Entry[]}", "{@code java.util.Map$Entry[]}",
      * "{@code [Ljava.util.Map.Entry;}", and "{@code [Ljava.util.Map$Entry;}".
      * <p>
-     * The provided class name is normalized by removing all whitespace. This is especially helpful when handling XML element values in which whitespace has not
-     * been collapsed.
+     * The provided class name is normalized by removing all whitespace as defined by {@link Character#isWhitespace(char)}. Nonbreaking spaces are not removed.
+     * This is especially helpful when handling XML element values in which whitespace has not been collapsed.
      * </p>
      * <p>
      * <strong>Security note:</strong> because all whitespace is deleted before the class is resolved (and a failing {@code '.'} may be retried as {@code '$'}
@@ -736,8 +736,8 @@ public class ClassUtils {
      * implementation supports the syntaxes "{@code java.util.Map.Entry[]}", "{@code java.util.Map$Entry[]}",
      * "{@code [Ljava.util.Map.Entry;}", and "{@code [Ljava.util.Map$Entry;}".
      * <p>
-     * The provided class name is normalized by removing all whitespace. This is especially helpful when handling XML element values in which whitespace has not
-     * been collapsed.
+     * The provided class name is normalized by removing all whitespace as defined by {@link Character#isWhitespace(char)}. Nonbreaking spaces are not removed.
+     * This is especially helpful when handling XML element values in which whitespace has not been collapsed.
      * </p>
      * <p>
      * <strong>Security note:</strong> because all whitespace is deleted before the class is resolved (and a failing {@code '.'} may be retried as {@code '$'}
