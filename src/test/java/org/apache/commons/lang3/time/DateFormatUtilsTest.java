@@ -156,6 +156,8 @@ class DateFormatUtilsTest extends AbstractLangTest {
         final TimeZone timeZone = TimeZones.getTimeZone("GMT-3");
         final Calendar calendar = createJuneTestDate(timeZone);
         assertEquals("20030608101112", DateFormatUtils.format(calendar, "yyyyMMddHHmmss"));
+        // Resolve the instant explicitly because formatting does not change the caller's calendar state.
+        calendar.getTimeInMillis();
         calendar.setTimeZone(TimeZones.getTimeZone("JST"));
         assertEquals("20030608221112", DateFormatUtils.format(calendar, "yyyyMMddHHmmss"));
     }

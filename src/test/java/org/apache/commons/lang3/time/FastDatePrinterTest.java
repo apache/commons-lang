@@ -19,6 +19,7 @@ package org.apache.commons.lang3.time;
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -39,6 +40,8 @@ import org.apache.commons.lang3.JavaVersion;
 import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.SystemUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junitpioneer.jupiter.DefaultLocale;
 import org.junitpioneer.jupiter.DefaultTimeZone;
 import org.junitpioneer.jupiter.cartesian.ArgumentSets;
@@ -71,6 +74,37 @@ class FastDatePrinterTest extends AbstractLangTest {
     private static final TimeZone INDIA = TimeZones.getTimeZone("Asia/Calcutta");
 
     private static final Locale SWEDEN = new Locale("sv", "SE");
+
+    /**
+     * Checks the calendar formatting overloads, buffer identity, and the caller's unresolved or normalized field state.
+     *
+     * @param expected The expected output.
+     * @param printer The printer to test.
+     * @param calendar The calendar to format.
+     * @throws ReflectiveOperationException if a legacy overload cannot be invoked.
+     */
+    private static void assertCalendarFormat(final String expected, final DatePrinter printer, final Calendar calendar) throws ReflectiveOperationException {
+        // Compare raw time and field state: Calendar.equals() compares instants, and get() would resolve the fields.
+        final String state = calendar.toString();
+        assertEquals(expected, printer.format(calendar));
+        assertEquals(state, calendar.toString());
+
+        final StringBuilder builder = new StringBuilder("prefix:");
+        assertSame(builder, printer.format(calendar, builder));
+        assertEquals("prefix:" + expected, builder.toString());
+        assertEquals(state, calendar.toString());
+
+        // Exercise the deprecated overload reflectively without adding a deprecated API call.
+        final StringBuffer buffer = new StringBuffer("prefix:");
+        assertSame(buffer, DatePrinter.class.getMethod("format", Calendar.class, StringBuffer.class).invoke(printer, calendar, buffer));
+        assertEquals("prefix:" + expected, buffer.toString());
+        assertEquals(state, calendar.toString());
+
+        final StringBuffer objectBuffer = new StringBuffer("prefix:");
+        assertSame(objectBuffer, printer.format(calendar, objectBuffer, new FieldPosition(0)));
+        assertEquals("prefix:" + expected, objectBuffer.toString());
+        assertEquals(state, calendar.toString());
+    }
 
     private static Calendar initializeCalendar(final TimeZone tz) {
         final Calendar cal = Calendar.getInstance(tz);
@@ -273,6 +307,40 @@ class FastDatePrinterTest extends AbstractLangTest {
         // SDF bug fix starting with Java 7
         assertEquals(sdf.format(date1).replace("2003 03 03 03", "2003 2003 03 2003"), fdf.format(date1));
         assertEquals(sdf.format(date2).replace("2003 03 03 03", "2003 2003 03 2003"), fdf.format(date2));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "GMT-8, 2564-01-01 12:00:00", "GMT, 2564-01-01 20:00:00" })
+    void testFormatCalendarPreservesCalendarType(final String timeZoneId, final String expected) throws ReflectiveOperationException {
+        final Calendar calendar = Calendar.getInstance(TimeZones.getTimeZone("GMT-8"), new Locale("th", "TH"));
+        calendar.clear();
+        calendar.set(2564, Calendar.JANUARY, 1, 12, 0, 0);
+        assertEquals(Calendar.FRIDAY, calendar.get(Calendar.DAY_OF_WEEK));
+        final DatePrinter printer = getInstance("yyyy-MM-dd HH:mm:ss", TimeZones.getTimeZone(timeZoneId), Locale.US);
+        assertCalendarFormat(expected, printer, calendar);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "GMT-8, 2009-10-16 08:42:16", "GMT, 2009-10-16 16:42:16" })
+    void testFormatCalendarPreservesUnresolvedState(final String timeZoneId, final String expected) throws ReflectiveOperationException {
+        final Calendar calendar = new GregorianCalendar(TimeZones.getTimeZone("GMT-8"), Locale.US);
+        calendar.clear();
+        calendar.set(2009, Calendar.OCTOBER, 16, 8, 42, 16);
+        final DatePrinter printer = getInstance("yyyy-MM-dd HH:mm:ss", TimeZones.getTimeZone(timeZoneId), Locale.US);
+        assertCalendarFormat(expected, printer, calendar);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "GMT, 2020-W53-5", "GMT+14, 2020-W53-6" })
+    void testFormatCalendarPreservesWeekSettings(final String timeZoneId, final String expected) throws ReflectiveOperationException {
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        calendar.setFirstDayOfWeek(Calendar.MONDAY);
+        calendar.setMinimalDaysInFirstWeek(4);
+        calendar.set(2021, Calendar.JANUARY, 1, 12, 0, 0);
+        assertEquals(Calendar.FRIDAY, calendar.get(Calendar.DAY_OF_WEEK));
+        final DatePrinter printer = getInstance("YYYY-'W'ww-u", TimeZones.getTimeZone(timeZoneId), Locale.US);
+        assertCalendarFormat(expected, printer, calendar);
     }
 
     @Test
