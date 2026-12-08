@@ -272,6 +272,22 @@ class DiffBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testDiffResultRejectsNullFieldName() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        final DiffResult<String> childDiff = DiffBuilder.<String>builder().setLeft("left").setRight("right").build()
+                .append("child", 1, 2).build();
+        assertNullPointerException(() -> builder.append(null, childDiff));
+        assertEquals(0, builder.build().getNumberOfDiffs());
+    }
+
+    @Test
+    void testDiffResultRejectsNullFieldNameWhenEmpty() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        final DiffResult<String> empty = builder.build();
+        assertNullPointerException(() -> builder.append(null, empty));
+    }
+
+    @Test
     void testDouble() {
         final TypeTestClass class1 = new TypeTestClass();
         final TypeTestClass class2 = new TypeTestClass();
@@ -431,6 +447,47 @@ class DiffBuilderTest extends AbstractBuilderTest {
             assertEquals(Boolean.TRUE, diff1.getLeft());
             assertEquals(Boolean.FALSE, diff1.getRight());
         }
+    }
+
+    @Test
+    void testNullFieldNameWithEqualArrayValues() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        assertNullPointerException(() -> builder.append(null, new boolean[] { true }, new boolean[] { true }));
+        assertNullPointerException(() -> builder.append(null, new byte[] { 1 }, new byte[] { 1 }));
+        assertNullPointerException(() -> builder.append(null, new char[] { 'a' }, new char[] { 'a' }));
+        assertNullPointerException(() -> builder.append(null, new double[] { 1.0 }, new double[] { 1.0 }));
+        assertNullPointerException(() -> builder.append(null, new float[] { 1.0f }, new float[] { 1.0f }));
+        assertNullPointerException(() -> builder.append(null, new int[] { 1 }, new int[] { 1 }));
+        assertNullPointerException(() -> builder.append(null, new long[] { 1L }, new long[] { 1L }));
+        assertNullPointerException(() -> builder.append(null, new Object[] { "a" }, new Object[] { "a" }));
+        assertNullPointerException(() -> builder.append(null, new short[] { 1 }, new short[] { 1 }));
+    }
+
+    @Test
+    void testNullFieldNameWithEqualObjects() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("same").setRight("same").build();
+        assertNullPointerException(() -> builder.append(null, true, false));
+    }
+
+    @Test
+    void testNullFieldNameWithEqualPrimitiveValues() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        assertNullPointerException(() -> builder.append(null, true, true));
+        assertNullPointerException(() -> builder.append(null, (byte) 1, (byte) 1));
+        assertNullPointerException(() -> builder.append(null, 'a', 'a'));
+        assertNullPointerException(() -> builder.append(null, 1.0, 1.0));
+        assertNullPointerException(() -> builder.append(null, 1.0f, 1.0f));
+        assertNullPointerException(() -> builder.append(null, 1, 1));
+        assertNullPointerException(() -> builder.append(null, 1L, 1L));
+        assertNullPointerException(() -> builder.append(null, (short) 1, (short) 1));
+    }
+
+    @Test
+    void testNullFieldNameWithObjectValues() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        assertEquals("fieldName", assertNullPointerException(() -> builder.append(null, "a", "a")).getMessage());
+        assertNullPointerException(() -> builder.append(null, (Object) null, null));
+        assertEquals("fieldName", assertNullPointerException(() -> builder.append(null, "a", "b")).getMessage());
     }
 
     @Test
