@@ -1111,4 +1111,18 @@ class RandomStringUtilsTest extends AbstractLangTest {
             assertEquals(StringUtils.repeat('x', 100), RandomStringUtils.random(100, 0, 64, true, false, chars, new Random(seed)));
         }
     }
+
+    @Test
+    void testZeroLengthWithEmptyCharacterSet() {
+        assertEquals("", RandomStringUtils.random(0, 0, 0, false, false, new char[0], new Random(0)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("randomProvider")
+    void testZeroLengthWithEmptyCharacterSet(final RandomStringUtils rsu) {
+        final char[] chars = new char[0];
+        assertEquals("", rsu.next(0, chars));
+        assertEquals("", rsu.next(0, 0, 0, false, false, chars));
+        assertEquals("", rsu.next(0, ""));
+    }
 }
