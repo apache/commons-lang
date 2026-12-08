@@ -560,6 +560,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final boolean[] array1 = new boolean[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final boolean[] array2 = { true };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -573,6 +576,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final byte[] array1 = new byte[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final byte[] array2 = { 1 };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -586,6 +592,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final char[] array1 = new char[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final char[] array2 = { 'a' };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -599,6 +608,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final double[] array1 = new double[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final double[] array2 = { 1.5 };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -612,6 +624,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final float[] array1 = new float[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final float[] array2 = { 1.5f };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -625,6 +640,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final int[] array1 = new int[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final int[] array2 = { 7, 8 };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -638,6 +656,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final long[] array1 = new long[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final long[] array2 = { 7L };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -651,6 +672,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final Object[] array1 = new Object[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final Object[] array2 = { "value" };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test
@@ -664,6 +688,9 @@ class ArrayUtilsRemoveMultipleTest extends AbstractLangTest {
         final short[] array1 = new short[1];
         assertArrayEquals(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
         assertNotSame(array1, ArrayUtils.removeAll(array1, NULL_INDICES));
+        final short[] array2 = { 1 };
+        assertArrayEquals(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
+        assertNotSame(array2, ArrayUtils.removeAll(array2, NULL_INDICES));
     }
 
     @Test

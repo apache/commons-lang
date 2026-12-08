@@ -28,12 +28,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -429,52 +429,74 @@ public class MethodUtils {
     /**
      * Gets a method whether or not it's accessible. If no such method can be found, return {@code null}.
      *
+     * <p>
+     * An exact parameter-type match is preferred. Otherwise, assignment-compatible methods are ranked by parameter conversion distance. Among equally ranked
+     * methods, matches requiring no boxing or unboxing take precedence. Of the remaining candidates, a signature whose parameter types are assignable to every
+     * other candidate's parameter types without boxing or unboxing is preferred. If no such signature exists, matching is ambiguous, even when the methods are
+     * declared in different classes. A {@code null} element in {@code parameterTypes} matches any reference parameter type.
+     * </p>
+     *
+     * <p>
+     * For the same parameter signature, declarations in the specified class take precedence, followed by superclasses from nearest to farthest, then
+     * interfaces. Within a declaring class, a non-bridge method takes precedence over a bridge method with the same parameter signature. Bridge methods with
+     * distinct parameter signatures remain eligible for matching.
+     * </p>
+     *
      * @param cls            The class that will be subjected to the method search.
      * @param methodName     The method that we wish to call.
      * @param parameterTypes Argument class types, {@code null} treated as empty.
-     * @throws IllegalStateException Thrown if there is no unique result.
+     * @return The method, or {@code null} if no matching method is found.
+     * @throws IllegalStateException Thrown if equally ranked matches have no unique most-specific parameter signature.
      * @throws NullPointerException  Thrown if the class is {@code null}.
-     * @return The method.
      * @since 3.5
      */
     public static Method getMatchingMethod(final Class<?> cls, final String methodName, final Class<?>... parameterTypes) {
         Objects.requireNonNull(cls, "cls");
         Validate.notEmpty(methodName, "methodName");
         final Class<?>[] actualTypes = ArrayUtils.nullToEmpty(parameterTypes);
-        final List<Method> methods = Stream.of(cls.getDeclaredMethods())
-                .filter(method -> method.getName().equals(methodName))
-                .collect(Collectors.toList());
-        final List<Class<?>> allSuperclassesAndInterfaces = getAllSuperclassesAndInterfaces(cls);
-        Collections.reverse(allSuperclassesAndInterfaces);
-        allSuperclassesAndInterfaces.stream()
-                .map(Class::getDeclaredMethods)
-                .flatMap(Stream::of)
-                .filter(method -> method.getName().equals(methodName))
-                .forEach(methods::add);
-        for (final Method method : methods) {
-            if (Arrays.deepEquals(method.getParameterTypes(), actualTypes)) {
-                return method;
-            }
+        final List<Class<?>> classes = ClassUtils.getAllSuperclasses(cls);
+        classes.add(0, cls);
+        final List<Class<?>> allInterfaces = ClassUtils.getAllInterfaces(cls);
+        Collections.reverse(allInterfaces);
+        classes.addAll(allInterfaces);
+        final Map<List<Class<?>>, Method> methods = new LinkedHashMap<>();
+        classes.stream()
+                .flatMap(type -> Stream.of(type.getDeclaredMethods())
+                        .filter(method -> method.getName().equals(methodName))
+                        .sorted(Comparator.comparing(Method::isBridge)))
+                .forEach(method -> methods.putIfAbsent(Arrays.asList(method.getParameterTypes()), method));
+        final Method exactMatch = methods.get(Arrays.asList(actualTypes));
+        if (exactMatch != null) {
+            return exactMatch;
         }
-        final TreeMap<Integer, List<Method>> candidates = new TreeMap<>();
-        methods.stream()
-            .filter(method -> ClassUtils.isAssignable(actualTypes, method.getParameterTypes(), true))
-            .forEach(method -> {
-                 final int distance = distance(actualTypes, method.getParameterTypes());
-                 final List<Method> candidatesAtDistance = candidates.computeIfAbsent(distance, k -> new ArrayList<>());
-                 candidatesAtDistance.add(method);
-        });
+        final List<Method> candidates = new ArrayList<>();
+        int bestDistance = Integer.MAX_VALUE;
+        for (final Method method : methods.values()) {
+            final int distance = distance(actualTypes, method.getParameterTypes());
+            if (distance < 0 || distance > bestDistance) {
+                continue;
+            }
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                candidates.clear();
+            }
+            candidates.add(method);
+        }
         if (candidates.isEmpty()) {
             return null;
         }
-        final List<Method> bestCandidates = candidates.values().iterator().next();
-        if (bestCandidates.size() == 1 || !Objects.equals(bestCandidates.get(0).getDeclaringClass(),
-                bestCandidates.get(1).getDeclaringClass())) {
-            return bestCandidates.get(0);
+        if (candidates.stream().anyMatch(method -> ClassUtils.isAssignable(actualTypes, method.getParameterTypes(), false))) {
+            candidates.removeIf(method -> !ClassUtils.isAssignable(actualTypes, method.getParameterTypes(), false));
+        }
+        for (final Method candidate : candidates) {
+            final Class<?>[] candidateTypes = candidate.getParameterTypes();
+            if (candidates.stream().allMatch(other -> ClassUtils.isAssignable(candidateTypes, other.getParameterTypes(), false))) {
+                return candidate;
+            }
         }
         throw new IllegalStateException(String.format("Found multiple candidates for method %s on class %s : %s",
                 methodName + Stream.of(actualTypes).map(String::valueOf).collect(Collectors.joining(",", "(", ")")), cls.getName(),
-                bestCandidates.stream().map(Method::toString).collect(Collectors.joining(",", "[", "]"))));
+                candidates.stream().map(Method::toString).collect(Collectors.joining(",", "[", "]"))));
     }
 
     /**

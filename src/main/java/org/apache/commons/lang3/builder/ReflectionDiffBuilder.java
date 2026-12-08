@@ -19,15 +19,12 @@ package org.apache.commons.lang3.builder;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
 import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
-import org.apache.commons.lang3.tuple.Pair;
 
 /**
  * Assists in implementing {@link Diffable#diff(Object)} methods.
@@ -138,9 +135,10 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * A registry of objects to detect cyclical object references, avoid infinite loops, and stack overflows.
+     * Detects cycles among the object pairs on the current {@link #build()} and {@link DiffBuilder} path in this thread, so that a pair already on the path, in
+     * either order, is cut at its first repetition.
      */
-    private static final ThreadLocal<Set<Pair<IDKey, IDKey>>> REGISTRY = ThreadLocal.withInitial(HashSet::new);
+    private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
 
     /**
      * Constructs a new {@link Builder}.
@@ -154,40 +152,12 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * Gets the registry of object pairs being traversed by the reflection
-     * methods in the current thread.
+     * Gets the cycle guard of this class, for tests and {@link DiffBuilder}.
      *
-     * @return Set the registry of objects being traversed
+     * @return the cycle guard of this class.
      */
-    static Set<Pair<IDKey, IDKey>> getRegistry() {
-        return REGISTRY.get();
-    }
-
-    /**
-     * Tests whether the registry contains the given object pair.
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * Objects might be swapped therefore a check is needed if the object pair
-     * is registered in the given or swapped order.
-     * </p>
-     *
-     * @param lhs {@code this} object to lookup in registry
-     * @param rhs The other object to lookup on registry
-     * @return boolean {@code true} if the registry contains the given object.
-     */
-    static boolean isRegistered(final Object lhs, final Object rhs) {
-        return isRegistered(lhs, rhs, getRegistry());
-    }
-
-    /**
-     * Registers the given object pair.
-     * Used by the reflection methods to avoid infinite loops.
-     *
-     * @param lhs {@code this} object to register
-     * @param rhs the other object to register
-     */
-    static void register(final Object lhs, final Object rhs) {
-        register(lhs, rhs, getRegistry());
+    static CycleGuard.ForPairs getCycleGuard() {
+        return CYCLE_GUARD;
     }
 
     private static String[] toExcludeFieldNames(final String[] excludeFieldNames) {
@@ -196,20 +166,6 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
         }
         // clone and remove nulls
         return ArraySorter.sort(ReflectionToStringBuilder.toNoNullStringArray(excludeFieldNames));
-    }
-
-    /**
-     * Unregisters the given object pair.
-     *
-     * <p>
-     * Used by the reflection methods to avoid infinite loops.
-     * </p>
-     *
-     * @param lhs {@code this} object to unregister
-     * @param rhs the other object to unregister
-     */
-    static void unregister(final Object lhs, final Object rhs) {
-        unregister(lhs, rhs, getRegistry(), REGISTRY);
     }
 
     private final DiffBuilder<T> diffBuilder;
@@ -298,15 +254,21 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      */
     @Override
     public DiffResult<T> build() {
-        if (getLeft() == getRight() || isRegistered(getLeft(), getRight())) {
+        final T left = getLeft();
+        final T right = getRight();
+        if (left == right) {
+            return diffBuilder.build();
+        }
+        final Object[] path = CYCLE_GUARD.path();
+        final int level = CYCLE_GUARD.enter(path, left, right);
+        if (level == CycleGuard.CYCLE) {
             return diffBuilder.build();
         }
         try {
-            register(getLeft(), getRight());
-            appendFields(getLeft().getClass());
+            appendFields(left.getClass());
             return diffBuilder.build();
         } finally {
-            unregister(getLeft(), getRight());
+            CYCLE_GUARD.exit(path, level, left, right);
         }
     }
 

@@ -388,7 +388,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         final DiffResult<CycleDiffableNode> result = first.diff(second);
         assertEquals(1, result.getNumberOfDiffs());
         assertEquals("self", result.getDiffs().get(0).getFieldName());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -405,7 +405,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         final DiffResult<MutualDiffableNode> result = a.diff(c);
         assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -422,7 +422,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         final DiffResult<MutualDiffableNode> result = a.diff(c);
         assertEquals(1, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -434,7 +434,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         final DiffResult<CycleDiffableNode> result = first.diff(second);
         assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -446,7 +446,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         final DiffResult<CycleDiffableNode> result = first.diff(second);
         assertEquals(2, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -467,7 +467,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         final DiffResult<NodeDiffable> result = a1.diff(a2);
         assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -488,7 +488,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         final DiffResult<NodeDiffable> result = a1.diff(a2);
         assertEquals(1, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -500,7 +500,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         final DiffResult<CycleDiffableNode> result = first.diff(second);
         assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
@@ -532,7 +532,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         assertFalse(diffBuilder.isForceAccessible());
         final DiffResult<CycleDiffableNode> result = diffBuilder.build();
         assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getRegistry().isEmpty(), "Registry must be empty after diff");
+        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     /*
