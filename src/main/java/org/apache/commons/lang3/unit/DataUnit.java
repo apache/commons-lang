@@ -26,6 +26,28 @@ package org.apache.commons.lang3.unit;
  * fit in a {@code long}.
  * </p>
  *
+ * <table class="striped">
+ * <caption>Data unit sizes</caption>
+ * <thead>
+ * <tr><th scope="col">Constant</th><th scope="col">Symbol</th><th scope="col">Power</th><th scope="col" style="text-align: right;">Bytes per unit</th></tr>
+ * </thead>
+ * <tbody>
+ * <tr><td>{@link #BYTES}</td><td>{@code B}</td><td>2<sup>0</sup></td><td style="text-align: right;">{@code 1}</td></tr>
+ * <tr><td>{@link #KILOBYTES}</td><td>{@code kB}</td><td>10<sup>3</sup></td><td style="text-align: right;">{@code 1,000}</td></tr>
+ * <tr><td>{@link #KIBIBYTES}</td><td>{@code KiB}</td><td>2<sup>10</sup></td><td style="text-align: right;">{@code 1,024}</td></tr>
+ * <tr><td>{@link #MEGABYTES}</td><td>{@code MB}</td><td>10<sup>6</sup></td><td style="text-align: right;">{@code 1,000,000}</td></tr>
+ * <tr><td>{@link #MEBIBYTES}</td><td>{@code MiB}</td><td>2<sup>20</sup></td><td style="text-align: right;">{@code 1,048,576}</td></tr>
+ * <tr><td>{@link #GIGABYTES}</td><td>{@code GB}</td><td>10<sup>9</sup></td><td style="text-align: right;">{@code 1,000,000,000}</td></tr>
+ * <tr><td>{@link #GIBIBYTES}</td><td>{@code GiB}</td><td>2<sup>30</sup></td><td style="text-align: right;">{@code 1,073,741,824}</td></tr>
+ * <tr><td>{@link #TERABYTES}</td><td>{@code TB}</td><td>10<sup>12</sup></td><td style="text-align: right;">{@code 1,000,000,000,000}</td></tr>
+ * <tr><td>{@link #TEBIBYTES}</td><td>{@code TiB}</td><td>2<sup>40</sup></td><td style="text-align: right;">{@code 1,099,511,627,776}</td></tr>
+ * <tr><td>{@link #PETABYTES}</td><td>{@code PB}</td><td>10<sup>15</sup></td><td style="text-align: right;">{@code 1,000,000,000,000,000}</td></tr>
+ * <tr><td>{@link #PEBIBYTES}</td><td>{@code PiB}</td><td>2<sup>50</sup></td><td style="text-align: right;">{@code 1,125,899,906,842,624}</td></tr>
+ * <tr><td>{@link #EXABYTES}</td><td>{@code EB}</td><td>10<sup>18</sup></td><td style="text-align: right;">{@code 1,000,000,000,000,000,000}</td></tr>
+ * <tr><td>{@link #EXBIBYTES}</td><td>{@code EiB}</td><td>2<sup>60</sup></td><td style="text-align: right;">{@code 1,152,921,504,606,846,976}</td></tr>
+ * </tbody>
+ * </table>
+ *
  * @since 3.23.0
  * @see DataSize
  */

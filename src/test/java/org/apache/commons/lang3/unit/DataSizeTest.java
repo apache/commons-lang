@@ -22,14 +22,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
 import java.math.BigInteger;
+import java.nio.CharBuffer;
 import java.util.Locale;
 import java.util.Random;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.SerializationUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -37,6 +41,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.EnumSource.Mode;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.DefaultLocale;
 import org.junitpioneer.jupiter.WritesDefaultLocale;
 
 /**
@@ -74,6 +79,15 @@ class DataSizeTest extends AbstractLangTest {
             return LongStream.of(-power - 1, -power, -power + 1, power - 1, power, power + 1);
         });
         return LongStream.concat(limits, powersOfTwo).distinct().sorted();
+    }
+
+    /**
+     * Supplies non-String character sequences containing a data size.
+     *
+     * @return The character sequences.
+     */
+    private static Stream<CharSequence> parseCharSequences() {
+        return Stream.of(new StringBuilder("2 KiB"), new StringBuffer("2 KiB"), CharBuffer.wrap("2 KiB"));
     }
 
     @ParameterizedTest
@@ -180,6 +194,187 @@ class DataSizeTest extends AbstractLangTest {
     @ValueSource(longs = {Long.MIN_VALUE, -1, 0, 1, Long.MAX_VALUE})
     void testOfNullUnit(final long amount) {
         assertNullPointerException(() -> DataSize.of(amount, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9223372036854775808", "+9223372036854775808", "-9223372036854775809",
+        "0009223372036854775808", "+0009223372036854775808", "-0009223372036854775809"})
+    void testParseAmountOverflow(final String amount) {
+        assertThrows(NumberFormatException.class, () -> DataSize.parse(amount));
+        for (final DataUnit unit : DataUnit.values()) {
+            assertThrows(NumberFormatException.class, () -> DataSize.parse(amount + unit.getSymbol()));
+            assertThrows(NumberFormatException.class, () -> DataSize.parse(amount + " " + unit.name()));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DataUnit.class, names = "BYTES", mode = Mode.EXCLUDE)
+    void testParseBoundaries(final DataUnit unit) {
+        final BigInteger factor = BigInteger.valueOf(unit.getBytes());
+        final long minimum = BigInteger.valueOf(Long.MIN_VALUE).divide(factor).longValueExact();
+        final long maximum = BigInteger.valueOf(Long.MAX_VALUE).divide(factor).longValueExact();
+        for (final String suffix : new String[] {unit.name(), " " + unit.name(), unit.getSymbol(), " " + unit.getSymbol()}) {
+            assertEquals(BigInteger.valueOf(minimum).multiply(factor).longValueExact(), DataSize.parse(minimum + suffix).toBytes(), suffix);
+            assertEquals(BigInteger.valueOf(maximum).multiply(factor).longValueExact(), DataSize.parse(maximum + suffix).toBytes(), suffix);
+            assertThrows(ArithmeticException.class, () -> DataSize.parse(minimum - 1 + suffix), suffix);
+            assertThrows(ArithmeticException.class, () -> DataSize.parse(maximum + 1 + suffix), suffix);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("boundaryByteCounts")
+    void testParseBytes(final long bytes) {
+        for (final String suffix : new String[] {"", "B", " B", "BYTES", " BYTES"}) {
+            assertEquals(bytes, DataSize.parse(bytes + suffix).toBytes());
+            if (bytes >= 0) {
+                assertEquals(bytes, DataSize.parse("+" + bytes + suffix).toBytes());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2 KiB, 2048", "-2 MB, -2000000"})
+    void testParseCharBuffer(final String text, final long expected) {
+        final CharBuffer buffer = CharBuffer.wrap("[" + text + "]", 1, text.length() + 1).asReadOnlyBuffer();
+        buffer.mark();
+        assertEquals(expected, DataSize.parse(buffer).toBytes());
+        assertEquals(1, buffer.position());
+        assertEquals(text.length() + 1, buffer.limit());
+        assertSame(buffer, buffer.reset());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "2 KB"})
+    void testParseCharBufferInvalid(final String text) {
+        final CharBuffer buffer = CharBuffer.wrap("[" + text + "]", 1, text.length() + 1).asReadOnlyBuffer();
+        buffer.mark();
+        assertThrows(IllegalArgumentException.class, () -> DataSize.parse(buffer));
+        assertEquals(1, buffer.position());
+        assertEquals(text.length() + 1, buffer.limit());
+        assertSame(buffer, buffer.reset());
+    }
+
+    @ParameterizedTest
+    @MethodSource("parseCharSequences")
+    void testParseCharSequence(final CharSequence text) {
+        assertEquals(2048, DataSize.parse(text).toBytes());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "42, 42",
+        "42B, 42",
+        "42 BYTES, 42",
+        "2kB, 2000",
+        "2 KILOBYTES, 2000",
+        "2KiB, 2048",
+        "2 KIBIBYTES, 2048",
+        "+3 MB, 3000000",
+        "-2 MEBIBYTES, -2097152",
+        "00042, 42",
+        "+00042, 42",
+        "-00042, -42",
+        "00042B, 42",
+        "+0002 kB, 2000",
+        "-0002 KIBIBYTES, -2048"
+    })
+    void testParseExamples(final String text, final long expected) {
+        assertEquals(expected, DataSize.parse(text).toBytes());
+    }
+
+    @ParameterizedTest
+    @EnumSource(DataUnit.class)
+    @DefaultLocale("tr")
+    void testParseIndependentOfLocale(final DataUnit unit) {
+        assertEquals(unit.getBytes(), DataSize.parse("1 " + unit.name()).toBytes());
+        assertEquals(unit.getBytes(), DataSize.parse("1 " + unit.getSymbol()).toBytes());
+        assertThrows(IllegalArgumentException.class, () -> DataSize.parse("1 " + unit.name().toLowerCase(Locale.ROOT)));
+        assertThrows(IllegalArgumentException.class, () -> DataSize.parse("1 " + unit.getSymbol().toLowerCase(Locale.ROOT)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "B", "BYTES", "+", "-", "+B", "- B", " 1B", "1B ", "1 ", "1  B", "1\tB", "1\nB", "1\rB", "1B\n",
+        "1\u00a0B", "1\u2003B", "1\u0000B", "1 2B", "+ 1B", "1 KILO BYTES", "1 K i B", "1.5MB", ".5MB", "1e3B", "1E3B", "1,000B", "1_000B",
+        "0x10B", "--1B", "++1B", "+-1B", "1B2", "1B!", "1B 2B", "1ZB", "1BYTE", "1bytes", "1kilobytes", "1b", "1KB", "1kb", "1Kib", "1kIB",
+        "\u0661B", "\uff11B", "\u22121B", "\uff0b1B", "1K\u0130B", "1\u0085B", "1B\u2028", "1B\r\n", "0XB", "0 bytes", "-0KB", "+0 ZB", "1NOTAUNITX"})
+    void testParseInvalid(final String text) {
+        assertThrows(IllegalArgumentException.class, () -> DataSize.parse(text));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {Long.MIN_VALUE, -1, 0, 1, Long.MAX_VALUE})
+    void testParseLeadingZeros(final long bytes) {
+        final String magnitude = StringUtils.repeat('0', 32) + BigInteger.valueOf(bytes).abs();
+        final String amount = (bytes < 0 ? "-" : "") + magnitude;
+        for (final String suffix : new String[] {"", "B", " B", "BYTES", " BYTES"}) {
+            assertEquals(bytes, DataSize.parse(amount + suffix).toBytes());
+            if (bytes >= 0) {
+                assertEquals(bytes, DataSize.parse("+" + amount + suffix).toBytes());
+            }
+        }
+    }
+
+    @Test
+    void testParseNull() {
+        assertNullPointerException(() -> DataSize.parse(null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {20, 21, 1000})
+    void testParseTooManySignificantDigits(final int digits) {
+        final String magnitude = "1" + StringUtils.repeat('0', digits - 1);
+        for (final String padding : new String[] {"", StringUtils.repeat('0', 32)}) {
+            for (final String sign : new String[] {"", "+", "-"}) {
+                for (final String suffix : new String[] {"", "B", " B", "BYTES", " BYTES", "KiB", " KIBIBYTES"}) {
+                    final String text = sign + padding + magnitude + suffix;
+                    assertThrowsExactly(IllegalArgumentException.class, () -> DataSize.parse(text), text);
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10, 11, 1000})
+    void testParseTooManyUnitLetters(final int letters) {
+        final String unit = "KILOBYTES" + StringUtils.repeat('X', letters - 9);
+        for (final String amount : new String[] {"0", "1", "+1", "-1"}) {
+            for (final String separator : new String[] {"", " "}) {
+                final String text = amount + separator + unit;
+                assertThrowsExactly(IllegalArgumentException.class, () -> DataSize.parse(text), text);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("boundaryByteCounts")
+    void testParseToString(final long bytes) {
+        final DataSize size = DataSize.ofBytes(bytes);
+        assertEquals(size, DataSize.parse(size.toString()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(DataUnit.class)
+    void testParseUnits(final DataUnit unit) {
+        for (final String suffix : new String[] {unit.name(), " " + unit.name(), unit.getSymbol(), " " + unit.getSymbol()}) {
+            for (final long amount : new long[] {-7, -1, 0, 1, 7}) {
+                final long expected = BigInteger.valueOf(amount).multiply(BigInteger.valueOf(unit.getBytes())).longValueExact();
+                assertEquals(expected, DataSize.parse(amount + suffix).toBytes(), amount + suffix);
+                if (amount >= 0) {
+                    assertEquals(expected, DataSize.parse("+" + amount + suffix).toBytes(), "+" + amount + suffix);
+                }
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "+0", "-0", "000", "+000", "-000", "00000000000000000000", "+00000000000000000000", "-00000000000000000000"})
+    void testParseZero(final String amount) {
+        assertSame(DataSize.ZERO, DataSize.parse(amount));
+        for (final DataUnit unit : DataUnit.values()) {
+            for (final String suffix : new String[] {unit.name(), " " + unit.name(), unit.getSymbol(), " " + unit.getSymbol()}) {
+                assertSame(DataSize.ZERO, DataSize.parse(amount + suffix), amount + suffix);
+            }
+        }
     }
 
     @ParameterizedTest
