@@ -17,7 +17,6 @@
 package org.apache.commons.lang3;
 
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1286,9 +1285,8 @@ class ClassUtilsTest extends AbstractLangTest {
     @ValueSource(strings = { "B", "C", "D", "F", "I", "J", "S", "Z" })
     void testGetClassRejectsOversizedPrimitiveArrayDescriptor(final String component) {
         final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS + 1) + component;
-        assertAll(
-                () -> assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClass(name)),
-                () -> assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClassStrict(name)));
+        assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClass(name));
+        assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClassStrict(name));
     }
 
     @ParameterizedTest
@@ -1303,9 +1301,8 @@ class ClassUtilsTest extends AbstractLangTest {
     @ValueSource(strings = { "II", "Q", "V" })
     void testGetClassKeepsMalformedPrimitiveArrayDescriptorsUnresolved(final String component) {
         final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS + 1) + component;
-        assertAll(
-                () -> assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClass(name)),
-                () -> assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(name)));
+        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClass(name));
+        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(name));
     }
 
     @Test
