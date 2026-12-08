@@ -170,6 +170,16 @@ class DateFormatUtilsTest extends AbstractLangTest {
         assertEquals(d.getTime(), d2.getTime() + d.getTime() % 1000, "Date not equal to itself ISO formatted and parsed");
     }
 
+    @Test
+    void testLang1850() {
+        final Calendar cal = Calendar.getInstance(TimeZones.getTimeZone("GMT-8"));
+        cal.clear();
+        cal.set(2009, Calendar.OCTOBER, 16, 8, 42, 16);
+        assertEquals("2009-10-16T16:42:16.000Z",
+            DateFormatUtils.format(cal, "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", TimeZones.GMT));
+        assertEquals(TimeZones.getTimeZone("GMT-8"), cal.getTimeZone());
+    }
+
     /**
      * According to LANG-916 (https://issues.apache.org/jira/browse/LANG-916),
      * the format method did contain a bug: it did not use the TimeZone data.

@@ -1255,6 +1255,8 @@ public class FastDatePrinter implements DatePrinter, Serializable {
         Calendar actual = calendar;
         if (!calendar.getTimeZone().equals(timeZone)) {
             actual = (Calendar) calendar.clone();
+            // Compute time before changing the time zone.
+            actual.getTimeInMillis();
             actual.setTimeZone(timeZone);
         }
         return applyRules(actual, buf);

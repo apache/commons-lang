@@ -329,6 +329,26 @@ class FastDatePrinterTest extends AbstractLangTest {
     }
 
     @Test
+    void testLang1850() {
+        final String pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'";
+        final DatePrinter format = getInstance(pattern, TimeZones.GMT);
+
+        final GregorianCalendar cal1 = new GregorianCalendar(TimeZones.getTimeZone("GMT-8"));
+        cal1.clear();
+        cal1.set(2009, Calendar.OCTOBER, 16, 8, 42, 16);
+        assertEquals("2009-10-16T16:42:16.000Z", format.format(cal1));
+        assertEquals(TimeZones.getTimeZone("GMT-8"), cal1.getTimeZone());
+        assertEquals(8, cal1.get(Calendar.HOUR_OF_DAY));
+
+        final GregorianCalendar cal2 = new GregorianCalendar(TimeZones.getTimeZone("GMT-8"));
+        cal2.clear();
+        cal2.set(2009, Calendar.OCTOBER, 16, 8, 42, 16);
+        assertEquals("2009-10-16T16:42:16.000Z", format.format(cal2, new StringBuilder()).toString());
+        assertEquals(TimeZones.getTimeZone("GMT-8"), cal2.getTimeZone());
+        assertEquals(8, cal2.get(Calendar.HOUR_OF_DAY));
+    }
+
+    @Test
     void testLang645() {
         final Locale locale = new Locale("sv", "SE");
 
