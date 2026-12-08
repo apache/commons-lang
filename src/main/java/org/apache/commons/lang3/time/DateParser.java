@@ -92,12 +92,17 @@ public interface DateParser {
      * Not all source text needs to be consumed.  Upon parse failure, ParsePosition error index is updated to
      * the offset of the source text which does not match the supplied format.
      *
+     * <p>
+     * A successful parse can leave a non-lenient calendar with out-of-range fields. The calendar may reject
+     * those fields only when it computes its time, for example in a subsequent call to {@link Calendar#getTime()}.
+     * Applying an out-of-range week date can throw an {@link IllegalArgumentException} during parsing.
+     * </p>
+     *
      * @param source The text to parse.
      * @param pos On input, the position in the source to start parsing, on output, updated position.
      * @param calendar The calendar into which to set parsed fields.
      * @return true, if source has been parsed (pos parsePosition is updated); otherwise false (and pos errorIndex is updated)
-     * @throws IllegalArgumentException Thrown when Calendar has been set to be not lenient, and a parsed field is
-     * out of range.
+     * @throws IllegalArgumentException if the calendar rejects an out-of-range week date while applying it during parsing.
      *
      * @since 3.5
      */
