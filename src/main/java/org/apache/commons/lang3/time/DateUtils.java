@@ -816,8 +816,8 @@ public class DateUtils {
      *   (equivalent to calendar.get(Calendar.MINUTES))</li>
      *  <li>January 6, 2008 7:15:10.538 with Calendar.HOUR_OF_DAY as fragment will return 15
      *   (equivalent to calendar.get(Calendar.MINUTES))</li>
-     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 15</li>
-     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 7635 (5*24*60 + 7*60 + 15)</li>
      *  <li>January 16, 2008 7:15:10.538 with Calendar.MILLISECOND as fragment will return 0
      *   (a millisecond cannot be split in minutes)</li>
      * </ul>
@@ -858,8 +858,8 @@ public class DateUtils {
      *   (equivalent to deprecated date.getMinutes())</li>
      *  <li>January 6, 2008 7:15:10.538 with Calendar.HOUR_OF_DAY as fragment will return 15
      *   (equivalent to deprecated date.getMinutes())</li>
-     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 15</li>
-     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 1, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 435 (7*60 + 15)</li>
+     *  <li>January 6, 2008 7:15:10.538 with Calendar.MONTH as fragment will return 7635 (5*24*60 + 7*60 + 15)</li>
      *  <li>January 16, 2008 7:15:10.538 with Calendar.MILLISECOND as fragment will return 0
      *   (a millisecond cannot be split in minutes)</li>
      * </ul>
@@ -1552,8 +1552,8 @@ public class DateUtils {
      *
      * <p>
      * Rounding ignores fields below the immediately smaller field: minutes round up at 30 seconds, hours at 30 minutes,
-     * months at day 16 (day 15 in a 28-day month), and years at July. For {@code SEMI_MONTH}, days 1–8 round to the 1st,
-     * days 9–23 to the 16th, and days 24 onward to the 1st of the next month.
+     * months at day 16 (day 15 in a 28-day month and day 17 in a 31-day month), and years at July. For {@code SEMI_MONTH},
+     * days 1–8 round to the 1st, days 9–23 to the 16th, and days 24 onward to the 1st of the next month.
      * </p>
      *
      * <p>
