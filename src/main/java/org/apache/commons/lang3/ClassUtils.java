@@ -1840,6 +1840,14 @@ public class ClassUtils {
         if (cnLen > MAX_CLASS_NAME_LENGTH && !encodedName) {
             throw new IllegalArgumentException(String.format("Class name greater than maximum length %,d", MAX_CLASS_NAME_LENGTH));
         }
+        // Check primitive array descriptors like "[[[I" for excessive dimensions.
+        if (canonicalName.length() > MAX_JVM_ARRAY_DIMENSION + 1 && canonicalName.startsWith(encodedArrayOpen)) {
+            final int componentIndex = canonicalName.length() - 1;
+            final String component = canonicalName.substring(componentIndex);
+            if (REVERSE_ABBREVIATION_MAP.containsKey(component) && StringUtils.indexOfAnyBut(canonicalName, '[') == componentIndex) {
+                throw new IllegalArgumentException("Array dimension greater than JVM specification maximum of 255.");
+            }
+        }
         if (canonicalName.endsWith(arrayMarker)) {
             // Reject malformed inputs like "java.lang.String[]junk[]" or
             // "java.lang.String[]][]" where the suffix is not composed of

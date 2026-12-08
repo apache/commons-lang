@@ -17,6 +17,7 @@
 package org.apache.commons.lang3;
 
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1279,6 +1280,32 @@ class ClassUtilsTest extends AbstractLangTest {
                 getDimension(ClassUtils.getClass("org.apache.commons.lang3.ClassUtilsTest$Inner.DeeplyNested" + StringUtils.repeat("[]", dimensions)))));
         assertThrows(IllegalArgumentException.class,
                 () -> assertEquals(dimensions, getDimension(ClassUtils.getClass("java.lang.String" + StringUtils.repeat("[]", dimensions)))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "B", "C", "D", "F", "I", "J", "S", "Z" })
+    void testGetClassRejectsOversizedPrimitiveArrayDescriptor(final String component) {
+        final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS + 1) + component;
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClass(name)),
+                () -> assertThrows(IllegalArgumentException.class, () -> ClassUtils.getClassStrict(name)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "B", "C", "D", "F", "I", "J", "S", "Z" })
+    void testGetClassResolvesPrimitiveArrayDescriptorAtMaximumDimensions(final String component) throws ClassNotFoundException {
+        final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS) + component;
+        assertEquals(name, ClassUtils.getClass(name).getName());
+        assertEquals(name, ClassUtils.getClassStrict(name).getName());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "II", "Q", "V" })
+    void testGetClassKeepsMalformedPrimitiveArrayDescriptorsUnresolved(final String component) {
+        final String name = StringUtils.repeat("[", MAX_ARRAY_DIMENSIONS + 1) + component;
+        assertAll(
+                () -> assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClass(name)),
+                () -> assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(name)));
     }
 
     @Test
