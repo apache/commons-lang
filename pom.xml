@@ -78,7 +78,7 @@
     </dependency>
     <dependency>
       <groupId>org.mockito</groupId>
-      <artifactId>mockito-inline</artifactId>
+      <artifactId>mockito-core</artifactId>
       <scope>test</scope>
     </dependency>
     <!-- For Javadoc links -->
@@ -471,6 +471,20 @@
           </plugin>
         </plugins>
       </build>
+    </profile>
+    <profile>
+      <id>java-below-11</id>
+      <activation>
+        <jdk>(,11)</jdk>
+      </activation>
+      <dependencies>
+        <!-- Mockito 4 requires mockito-inline for static mocking; Mockito 5 enables it by default. -->
+        <dependency>
+          <groupId>org.mockito</groupId>
+          <artifactId>mockito-inline</artifactId>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
     </profile>
     <profile>
       <id>java8</id>
