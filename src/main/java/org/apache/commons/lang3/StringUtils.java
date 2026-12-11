@@ -5091,6 +5091,82 @@ public class StringUtils {
     }
 
     /**
+     * Searches a CharSequence for the last index of a character not in the given set of characters.
+     *
+     * <p>
+     * Finds the largest index {@code i} in {@code cs} such that (cs.codePointAt(i) not in { x in codepoints(searchChars) }).
+     * </p>
+     *
+     * <p>
+     * A {@code null} CharSequence will return {@code -1}. A {@code null} or zero length search array will return {@code -1}.
+     * </p>
+     *
+     * <pre>
+     * StringUtils.lastIndexOfAnyBut(null, *)                              = -1
+     * StringUtils.lastIndexOfAnyBut("", *)                                = -1
+     * StringUtils.lastIndexOfAnyBut(*, null)                              = -1
+     * StringUtils.lastIndexOfAnyBut(*, [])                                = -1
+     * StringUtils.lastIndexOfAnyBut("zzabyycdxx", new char[] {'z', 'a'})  = 9
+     * StringUtils.lastIndexOfAnyBut("aba", new char[] {'a', 'b'})         = -1
+     * StringUtils.lastIndexOfAnyBut("ab", new char[] {'z'})               = 1
+     * </pre>
+     *
+     * @param cs          The CharSequence to check, may be null.
+     * @param searchChars The chars not to search for, may be null.
+     * @return The last index of a character not in {@code searchChars}, -1 if no match or null input.
+     * @since 3.23.0
+     */
+    public static int lastIndexOfAnyBut(final CharSequence cs, final char... searchChars) {
+        if (isEmpty(cs) || ArrayUtils.isEmpty(searchChars)) {
+            return INDEX_NOT_FOUND;
+        }
+        return lastIndexOfAnyBut(cs, CharBuffer.wrap(searchChars));
+    }
+
+    /**
+     * Searches a CharSequence for the last index of a character not in the given set of characters.
+     *
+     * <p>
+     * Finds the largest index {@code i} in {@code seq} such that (seq.codePointAt(i) not in { x in codepoints(searchChars) }).
+     * </p>
+     *
+     * <p>
+     * A {@code null} CharSequence will return {@code -1}. A {@code null} or empty search string will return {@code -1}.
+     * </p>
+     *
+     * <pre>
+     * StringUtils.lastIndexOfAnyBut(null, *)            = -1
+     * StringUtils.lastIndexOfAnyBut("", *)              = -1
+     * StringUtils.lastIndexOfAnyBut(*, null)            = -1
+     * StringUtils.lastIndexOfAnyBut(*, "")              = -1
+     * StringUtils.lastIndexOfAnyBut("zzabyycdxx", "za") = 9
+     * StringUtils.lastIndexOfAnyBut("zzabyycdxx", "by") = 9
+     * StringUtils.lastIndexOfAnyBut("aba", "ab")        = -1
+     * StringUtils.lastIndexOfAnyBut("ab", "z")          = 1
+     * </pre>
+     *
+     * @param seq         The CharSequence to check, may be null.
+     * @param searchChars The chars not to search for, may be null.
+     * @return The last index of a character not in {@code searchChars}, -1 if no match or null input.
+     * @since 3.23.0
+     */
+    public static int lastIndexOfAnyBut(final CharSequence seq, final CharSequence searchChars) {
+        if (isEmpty(seq) || isEmpty(searchChars)) {
+            return INDEX_NOT_FOUND;
+        }
+        final Set<Integer> searchSetCodePoints = searchChars.codePoints()
+                .boxed().collect(Collectors.toSet());
+        for (int curSeqCharIdx = seq.length(); curSeqCharIdx > 0;) {
+            final int curSeqCodePoint = Character.codePointBefore(seq, curSeqCharIdx);
+            curSeqCharIdx -= Character.charCount(curSeqCodePoint);
+            if (!searchSetCodePoints.contains(curSeqCodePoint)) {
+                return curSeqCharIdx;
+            }
+        }
+        return INDEX_NOT_FOUND;
+    }
+
+    /**
      * Case insensitive find of the last index within a CharSequence.
      *
      * <p>
