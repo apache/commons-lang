@@ -632,8 +632,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
         for (final Field field : fields) {
             final String fieldName = field.getName();
             if (accept(field)) {
-                setAccessible(field);
                 try {
+                    setAccessible(field);
                     // Warning: Field.get(Object) creates wrappers objects
                     // for primitive types.
                     final Object fieldValue = field.isAccessible() ? getValue(field) : null;
@@ -644,6 +644,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
                     // this can't happen. Would get a Security exception instead throw a runtime exception in case the
                     // impossible happens.
                     throw new IllegalStateException(e);
+                } catch (final RuntimeException e) {
+                    if (!"java.lang.reflect.InaccessibleObjectException".equals(e.getClass().getName())) {
+                        throw e;
+                    }
+                    // JDK 9+ strong encapsulation (LANG-1685): degrade gracefully instead of failing.
+                    this.append(fieldName, "[reflection inaccessible]", !field.isAnnotationPresent(ToStringSummary.class));
                 }
             }
         }
