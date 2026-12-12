@@ -125,7 +125,7 @@ public class FieldUtils {
         try {
             // only consider the specified class by using getDeclaredField()
             final Field field = cls.getDeclaredField(fieldName);
-            if (!MemberUtils.isAccessible(field)) {
+            if (!MemberUtils.isAccessible(field) || forceAccess && hasRestrictedDeclaringClass(field)) {
                 if (!forceAccess) {
                     return null;
                 }
@@ -198,7 +198,7 @@ public class FieldUtils {
                 final Field field = acls.getDeclaredField(fieldName);
                 // getDeclaredField checks for non-public scopes as well
                 // and it returns accurate results
-                if (!MemberUtils.isPublic(field)) {
+                if (!MemberUtils.isPublic(field) || forceAccess && hasRestrictedDeclaringClass(field)) {
                     if (!forceAccess) {
                         continue;
                     }
@@ -222,6 +222,9 @@ public class FieldUtils {
             } catch (final NoSuchFieldException ignored) {
                 // ignore
             }
+        }
+        if (forceAccess && match != null && hasRestrictedDeclaringClass(match)) {
+            match.setAccessible(true);
         }
         return match;
     }
@@ -257,6 +260,20 @@ public class FieldUtils {
      */
     public static Field[] getFieldsWithAnnotation(final Class<?> cls, final Class<? extends Annotation> annotationCls) {
         return getFieldsListWithAnnotation(cls, annotationCls).toArray(ArrayUtils.EMPTY_FIELD_ARRAY);
+    }
+
+    /**
+     * Tests whether the declaring class restricts access to a public field from another package.
+     * <p>
+     * The Java compiler gives protected member classes public access in the class file.
+     * </p>
+     *
+     * @param field the field to check.
+     * @return whether the declaring class is private or package-private.
+     */
+    private static boolean hasRestrictedDeclaringClass(final Field field) {
+        final int modifiers = field.getDeclaringClass().getModifiers();
+        return Modifier.isPrivate(modifiers) || MemberUtils.isPackage(modifiers);
     }
 
     /**
