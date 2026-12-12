@@ -161,6 +161,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Honor the AbstractReflection.forceAccessible system property in HashCodeBuilder.reflectionHashCode() to keep hash codes consistent with EqualsBuilder.reflectionEquals().</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Use String.equals() by default for recursive string comparisons in EqualsBuilder.builder().get(), matching new EqualsBuilder().</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Use String.hashCode() in HashCodeBuilder.reflectionHashCode() so equal strings produce equal hashes regardless of their cached hash codes.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Read AbstractReflection.forceAccessible only when CompareToBuilder.reflectionCompare() reaches the first field to compare and reuse the setting for inherited fields.</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->

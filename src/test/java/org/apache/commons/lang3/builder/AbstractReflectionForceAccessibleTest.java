@@ -44,6 +44,18 @@ import org.junitpioneer.jupiter.ClearSystemProperty;
 class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
 
     /**
+     * Compares a callback before the inherited fields of {@link Sample}.
+     */
+    private static final class ComparisonSample extends Sample {
+        private final Comparable<Object> first;
+
+        ComparisonSample(final int d, final Comparable<Object> first) {
+            super(d);
+            this.first = first;
+        }
+    }
+
+    /**
      * Counts reads of the accessibility property while retaining the other system properties.
      */
     private static final class CountingProperties extends Properties {
@@ -74,7 +86,7 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     /**
      * Supplies multiple declared fields and a configurable difference.
      */
-    private static final class Sample extends Parent {
+    private static class Sample extends Parent {
         private final int c = 3;
         private final int d;
 
@@ -234,6 +246,42 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     void testPropertyParsing(final String property, final boolean expected) {
         System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, property);
         assertEquals(expected, new EqualsBuilder().isForceAccessible());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testReflectionCompareReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
+        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
+        withCountingProperties(counting -> {
+            assertEquals(0, CompareToBuilder.reflectionCompare(new Sample(4), new Sample(4)));
+            assertEquals(1, counting.reads);
+        });
+    }
+
+    @Test
+    void testReflectionCompareRetainsSettingUntilNextCall() {
+        final ComparisonSample left = new ComparisonSample(4, other -> {
+            System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, "false");
+            return 0;
+        });
+        final ComparisonSample right = new ComparisonSample(5, other -> 0);
+        withCountingProperties(counting -> {
+            assertTrue(CompareToBuilder.reflectionCompare(left, right) < 0);
+            assertEquals(1, counting.reads);
+            assertEquals(0, CompareToBuilder.reflectionCompare(left, right));
+            assertEquals(2, counting.reads);
+        });
+    }
+
+    @Test
+    void testReflectionCompareSkipsPropertyWhenAllFieldsAreExcluded() {
+        final Sample left = new Sample(4);
+        final Sample right = new Sample(5);
+        withCountingProperties(counting -> {
+            assertEquals(0, CompareToBuilder.reflectionCompare(left, right, "a", "b", "c", "d"));
+            assertEquals(0, CompareToBuilder.reflectionCompare(left, right, false, Sample.class, "c", "d"));
+            assertEquals(0, counting.reads);
+        });
     }
 
     @ParameterizedTest

@@ -77,17 +77,15 @@ import org.apache.commons.lang3.ObjectUtils;
  * </p>
  *
  * <p>
- * Alternatively, there are {@link #reflectionCompare(Object, Object) reflectionCompare} methods that use
- * reflection to determine the fields to append. Because fields can be private,
- * {@code reflectionCompare} uses {@link java.lang.reflect.AccessibleObject#setAccessible(boolean)} to
- * bypass normal access control checks. This will fail under a security manager,
- * unless the appropriate permissions are set up correctly. It is also
- * slower than appending explicitly.
+ * Alternatively, the {@link #reflectionCompare(Object, Object) reflectionCompare} methods use reflection to determine which fields to compare.
+ * By default, they call {@link java.lang.reflect.AccessibleObject#setAccessible(boolean) setAccessible(true)} to access private fields.
+ * This requires the appropriate permissions and is slower than appending explicitly.
  * </p>
  *
  * <p>
- * See also {@link AbstractBuilder#setForceAccessible(boolean)} to learn how the {@code "AbstractReflection.forceAccessible"} system property controls
- * whether {@code reflectionCompare} calls {@code setAccessible(true)} on fields.
+ * Each call to {@code reflectionCompare} reads the {@code "AbstractReflection.forceAccessible"} system property when it reaches the first field to compare.
+ * It uses that setting for the rest of the comparison, including inherited fields. See {@link AbstractBuilder#setForceAccessible(boolean)} for details on
+ * how the property controls field access.
  * </p>
  *
  * <p>
@@ -170,7 +168,6 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @param builder  {@link CompareToBuilder} to append to.
      * @param useTransients  whether to compare transient fields.
      * @param excludeFields  fields to exclude.
-     * @param forceAccessible Whether to set fields' accessible flags.
      */
     private static void reflectionAppend(
         final Object lhs,
@@ -178,8 +175,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         final Class<?> clazz,
         final CompareToBuilder builder,
         final boolean useTransients,
-        final String[] excludeFields,
-        final boolean forceAccessible) {
+        final String[] excludeFields) {
 
         final Field[] fields = clazz.getDeclaredFields();
         for (int i = 0; i < fields.length && builder.comparison == 0; i++) {
@@ -189,7 +185,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
                 && !name.contains("$")
                 && (useTransients || !Modifier.isTransient(field.getModifiers()))
                 && !Modifier.isStatic(field.getModifiers())) {
-                if (setAccessible(forceAccessible, field)) {
+                if (builder.setAccessible(field)) {
                     // IllegalAccessException can't happen. Would get a Security exception instead.
                     // Throw a runtime exception in case the impossible happens.
                     builder.append(Reflection.getUnchecked(field, lhs), Reflection.getUnchecked(field, rhs));
@@ -291,10 +287,10 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
             throw new ClassCastException();
         }
         final CompareToBuilder compareToBuilder = new CompareToBuilder();
-        reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields, AbstractReflection.getForceAccessible());
+        reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields);
         while (lhsClazz.getSuperclass() != null && lhsClazz != reflectUpToClass) {
             lhsClazz = lhsClazz.getSuperclass();
-            reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields, AbstractReflection.getForceAccessible());
+            reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields);
         }
         return compareToBuilder.toComparison();
     }
