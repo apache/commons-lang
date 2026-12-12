@@ -298,6 +298,16 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
+    void testReflectionHashCodeStringDoesNotReadProperty(final boolean forceAccessible) {
+        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
+        withCountingProperties(counting -> {
+            assertEquals(17 * 37 + "abc".hashCode(), HashCodeBuilder.reflectionHashCode("abc"));
+            assertEquals(0, counting.reads);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
     void testReflectionToStringReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
         System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
         withCountingProperties(counting -> {

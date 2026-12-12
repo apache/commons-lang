@@ -21,12 +21,15 @@ import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentExcep
 import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearSystemProperty;
 import org.junitpioneer.jupiter.SetSystemProperty;
 
@@ -597,6 +600,41 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
         assertEquals(INITIAL, HashCodeBuilder.reflectionHashCode(x, "one", "two", "three"));
         assertEquals(INITIAL, HashCodeBuilder.reflectionHashCode(x, "one", "two", "three", "xxx"));
+    }
+
+    @Test
+    void testReflectionHashCodeStringOverloads() {
+        final String text = "Commons Lang";
+        final int expected = INITIAL * CONSTANT + text.hashCode();
+        assertEquals(expected, HashCodeBuilder.reflectionHashCode(text, true));
+        assertEquals(expected, HashCodeBuilder.reflectionHashCode(text, "value"));
+        assertEquals(expected, HashCodeBuilder.reflectionHashCode(text, Collections.singleton("value")));
+        final int custom = 13 * 19 + text.hashCode();
+        assertEquals(custom, HashCodeBuilder.reflectionHashCode(13, 19, text));
+        assertEquals(custom, HashCodeBuilder.reflectionHashCode(13, 19, text, true));
+        assertEquals(custom, HashCodeBuilder.reflectionHashCode(13, 19, text, true, String.class, "value"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "abc", "Lang \u03A9" })
+    @ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
+    void testReflectionHashCodeStringUnchangedByHashCodeCache(final String text) {
+        final String cached = String.valueOf(text.toCharArray());
+        final String fresh = String.valueOf(text.toCharArray());
+        assertNotSame(cached, fresh);
+        final int expected = INITIAL * CONSTANT + cached.hashCode();
+        assertTrue(EqualsBuilder.reflectionEquals(cached, fresh));
+        final int actual = HashCodeBuilder.reflectionHashCode(fresh);
+        assertEquals(HashCodeBuilder.reflectionHashCode(cached), actual);
+        assertEquals(expected, actual);
+        fresh.hashCode();
+        assertEquals(actual, HashCodeBuilder.reflectionHashCode(fresh));
+    }
+
+    @Test
+    void testReflectionHashCodeStringValidatesArguments() {
+        assertIllegalArgumentException(() -> HashCodeBuilder.reflectionHashCode(2, 19, "abc"));
+        assertIllegalArgumentException(() -> HashCodeBuilder.reflectionHashCode(13, 0, "abc"));
     }
 
     @Test

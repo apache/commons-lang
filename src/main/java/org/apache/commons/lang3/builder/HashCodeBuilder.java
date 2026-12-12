@@ -88,6 +88,11 @@ import org.apache.commons.lang3.Validate;
  * </p>
  *
  * <p>
+ * For a {@link String} argument, the {@code reflectionHashCode} methods compute {@code initialValue * multiplier + string.hashCode()}.
+ * This avoids reflecting on the string's lazy hash code cache. Field exclusions and accessibility settings do not affect this calculation.
+ * </p>
+ *
+ * <p>
  * A typical invocation for this method would look like:
  * </p>
  *
@@ -260,6 +265,10 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * Uses reflection to build a valid hash code from the fields of {@code object}.
      *
      * <p>
+     * For a {@link String}, this method appends {@link String#hashCode()} once without inspecting any fields.
+     * </p>
+     *
+     * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
      * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
      * </p>
@@ -296,6 +305,10 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
 
     /**
      * Uses reflection to build a valid hash code from the fields of {@code object}.
+     *
+     * <p>
+     * For a {@link String}, this method appends {@link String#hashCode()} once without inspecting any fields.
+     * </p>
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
@@ -337,6 +350,10 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
 
     /**
      * Uses reflection to build a valid hash code from the fields of {@code object}.
+     *
+     * <p>
+     * For a {@link String}, this method appends {@link String#hashCode()} once without inspecting any fields.
+     * </p>
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
@@ -383,6 +400,9 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
             final boolean testTransients, final Class<? super T> reflectUpToClass, final String... excludeFields) {
         Objects.requireNonNull(object, "object");
         final HashCodeBuilder builder = new HashCodeBuilder(initialNonZeroOddNumber, multiplierNonZeroOddNumber);
+        if (object instanceof String) {
+            return builder.append(object.hashCode()).toHashCode();
+        }
         Class<?> clazz = object.getClass();
         reflectionAppend(object, clazz, builder, testTransients, excludeFields);
         while (clazz.getSuperclass() != null && clazz != reflectUpToClass) {
@@ -397,6 +417,10 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * This constructor uses two hard coded choices for the constants needed to build a hash code.
+     * </p>
+     *
+     * <p>
+     * For a {@link String}, this method appends {@link String#hashCode()} once without inspecting any fields.
      * </p>
      *
      * <p>
@@ -435,6 +459,10 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * </p>
      *
      * <p>
+     * For a {@link String}, this method appends {@link String#hashCode()} once without inspecting any fields.
+     * </p>
+     *
+     * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
      * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
      * </p>
@@ -466,6 +494,10 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * This constructor uses two hard coded choices for the constants needed to build a hash code.
+     * </p>
+     *
+     * <p>
+     * For a {@link String}, this method appends {@link String#hashCode()} once without inspecting any fields.
      * </p>
      *
      * <p>
