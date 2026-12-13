@@ -80,7 +80,7 @@ import org.apache.commons.lang3.Validate;
  * <p>
  * Alternatively, the {@code reflectionHashCode} methods use reflection to determine which fields to include. By default, they call
  * {@code setAccessible(true)} to access private fields. If the {@code "AbstractReflection.forceAccessible"} system property is {@code false},
- * they skip fields whose accessible flag is unset, just like {@link EqualsBuilder#reflectionEquals(Object, Object, String...)}.
+ * they read only public fields accessible under normal Java access checks, just like {@link EqualsBuilder#reflectionEquals(Object, Object, String...)}.
  * </p>
  *
  * <p>
@@ -254,14 +254,15 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
         try {
             // The elements in the returned array are not sorted and are not in any particular order.
             final Field[] fields = ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
+            final Reflection values = new Reflection();
             for (final Field field : fields) {
                 if (!ArrayUtils.contains(excludeFields, field.getName())
                     && !field.getName().contains("$")
                     && (useTransients || !Modifier.isTransient(field.getModifiers()))
                     && !Modifier.isStatic(field.getModifiers())
                     && !field.isAnnotationPresent(HashCodeExclude.class)) {
-                    if (builder.setAccessible(field)) {
-                        builder.append(Reflection.getUnchecked(field, object));
+                    if (values.read(builder, field, object, null)) {
+                        builder.append(values.left);
                     }
                 }
             }
@@ -279,7 +280,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
-     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
+     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to hash only public fields readable without forcing access.
      * </p>
      *
      * <p>
@@ -321,7 +322,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
-     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
+     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to hash only public fields readable without forcing access.
      * </p>
      *
      * <p>
@@ -366,7 +367,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
-     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
+     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to hash only public fields readable without forcing access.
      * </p>
      *
      * <p>
@@ -434,7 +435,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
-     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
+     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to hash only public fields readable without forcing access.
      * </p>
      *
      * <p>
@@ -473,7 +474,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
-     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
+     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to hash only public fields readable without forcing access.
      * </p>
      *
      * <p>
@@ -511,7 +512,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *
      * <p>
      * By default, this method calls {@code setAccessible(true)} to access private fields, which can throw a {@link SecurityException} if access is denied.
-     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to skip fields whose accessible flag is unset.
+     * Set the {@code "AbstractReflection.forceAccessible"} system property to {@code false} to hash only public fields readable without forcing access.
      * </p>
      *
      * <p>

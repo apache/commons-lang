@@ -18,27 +18,38 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.util.Objects;
 
 /**
- * Package-private reflection code.
+ * Holds the values read by one field loop. Each recursive call uses its own instance.
  */
 final class Reflection {
 
+    Object left;
+    Object right;
+
     /**
-     * Gets the field value using {@link Field#get(Object)} and rethrows {@link IllegalAccessException} as {@link IllegalArgumentException}.
+     * Reads a field from one or two objects. A public field's declaring class or module can still prevent access.
      *
-     * @param field The receiver of the get call.
-     * @param obj   The argument of the get call.
-     * @return The result of the get call.
-     * @throws IllegalArgumentException Thrown after catching {@link IllegalAccessException}.
+     * @param builder the builder reading the field.
+     * @param field the field to read.
+     * @param lhs the first object.
+     * @param rhs the second object, or null when hashing.
+     * @return true if {@link #left} and {@link #right} now contain the field values, which may be null. Ignore both values if this returns false.
+     * @throws IllegalArgumentException if a receiver is incompatible with the field or a forced read fails.
      */
-    static Object getUnchecked(final Field field, final Object obj) {
+    boolean read(final AbstractReflection builder, final Field field, final Object lhs, final Object rhs) {
+        if (!builder.prepareField(field)) {
+            return false;
+        }
         try {
-            return Objects.requireNonNull(field, "field").get(obj);
+            left = field.get(lhs);
+            right = rhs == null ? null : field.get(rhs);
+            return true;
         } catch (final IllegalAccessException e) {
-            throw new IllegalArgumentException(e);
+            if (builder.isForceAccessible()) {
+                throw new IllegalArgumentException(e);
+            }
+            return false;
         }
     }
-
 }

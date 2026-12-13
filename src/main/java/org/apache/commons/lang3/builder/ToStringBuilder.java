@@ -70,12 +70,9 @@ import org.apache.commons.lang3.ObjectUtils;
  * </p>
  *
  * <p>
- * Alternatively, there is a method that uses reflection to determine
- * the fields to test. Because these fields are usually private, the method,
- * {@code reflectionToString}, uses {@code AccessibleObject.setAccessible} to
- * change the visibility of the fields. This will fail under a security manager,
- * unless the appropriate permissions are set up correctly. It is also
- * slower than testing explicitly.
+ * Alternatively, {@code reflectionToString} uses reflection to determine which fields to append. By default, it calls {@code setAccessible(true)}
+ * to read private fields. With forced access disabled, it reads only public fields accessible under normal Java access checks and treats unreadable
+ * fields as null.
  * </p>
  *
  * <p>

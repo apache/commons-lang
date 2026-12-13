@@ -19,6 +19,7 @@ package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.function.Supplier;
 
 import org.apache.commons.lang3.SystemProperties;
@@ -42,7 +43,8 @@ public abstract class AbstractReflection {
      *
      * <p>
      * The system property {@code "AbstractReflection.forceAccessible"} controls whether instances call {@code setAccessible(true)} on inaccessible fields.
-     * The default is {@code true}. Use {@link #setForceAccessible(boolean)} to override this setting for instances created by this builder.
+     * The default is {@code true}. When disabled, builders read only public fields accessible under normal Java access checks.
+     * See {@link #setForceAccessible(boolean)} for details and per-builder overrides.
      * </p>
      *
      * @param <B> An AbstractBuilder subclass.
@@ -76,7 +78,9 @@ public abstract class AbstractReflection {
          * Sets whether inaccessible fields are made accessible by calling {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)}.
          *
          * <p>
-         * In general, controls whether the instances built by this builder will force the accessible flag for reflection.
+         * Since 3.23.0, setting this to {@code false} allows reflection builders to read public fields without suppressing Java access checks.
+         * The declaring class and its module can still prevent access. Non-public fields are ignored even if the builder is in the same package.
+         * {@link ReflectionToStringBuilder} represents unreadable fields as null unless null values are excluded.
          * </p>
          *
          * <p>
@@ -132,13 +136,16 @@ public abstract class AbstractReflection {
     }
 
     /**
-     * Sets {@code accessibleObject} to be accessible if {@code forceAccessible} is true and the object is not already accessible. Calls
-     * {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)}.
+     * Sets the accessible flag if {@code forceAccessible} is true and the flag is unset.
+     *
+     * <p>
+     * The flag indicates whether access checks are suppressed. A public member may be accessible under normal Java access checks even when this method
+     * returns {@code false}.
+     * </p>
      *
      * @param forceAccessible  Whether to call {@link AccessibleObject#setAccessible(boolean)} if the object is not already accessible.
      * @param accessibleObject The accessible object to set; may be {@code null}.
-     * @return {@code true} if {@code accessibleObject} is non-null and accessible after this call; {@code false} otherwise (including when
-     *         {@code accessibleObject} is {@code null}, or when it is inaccessible and {@code forceAccessible} is {@code false}).
+     * @return {@code true} if {@code accessibleObject} is non-null and its accessible flag is set after this call.
      * @throws SecurityException Thrown if {@code forceAccessible} is true and the request is denied.
      * @see AccessibleObject#setAccessible(boolean)
      * @see SecurityManager#checkPermission
@@ -201,16 +208,23 @@ public abstract class AbstractReflection {
     }
 
     /**
-     * Sets the field to be accessible if {@code forceAccessible} is true and the field is not already accessible. Calls
-     * {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)}.
+     * Prepares a field for reading. Without forced access, only public fields are candidates and the JVM checks access when the field is read.
      *
-     * @param field The field to set; may be {@code null}.
-     * @return {@code true} if {@code field} is non-null and accessible after this call; {@code false} otherwise.
-     * @throws SecurityException Thrown if {@code forceAccessible} flag is true and the request is denied.
-     * @see AccessibleObject#setAccessible(boolean)
-     * @see SecurityManager#checkPermission
+     * @param field the field to read.
+     * @return whether to attempt the read.
      */
-    boolean setAccessible(final Field field) {
-        return setAccessible(isForceAccessible(), field);
+    final boolean prepareField(final Field field) {
+        return isForceAccessible() ? trySetAccessible(field) : Modifier.isPublic(field.getModifiers());
+    }
+
+    /**
+     * Tries to suppress access checks when forced access is enabled.
+     *
+     * @param field the field to access.
+     * @return whether the field was made accessible.
+     * @throws SecurityException if access is denied.
+     */
+    boolean trySetAccessible(final Field field) {
+        return setAccessible(true, field);
     }
 }

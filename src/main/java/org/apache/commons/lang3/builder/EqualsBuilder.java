@@ -75,13 +75,8 @@ import org.apache.commons.lang3.ClassUtils;
  * even when all their fields are equal. See {@link #appendSuper(boolean)} for details.
  * </p>
  * <p>
- * Alternatively, there is a method that uses reflection to determine
- * the fields to test. Because these fields are usually private, the method,
- * {@code reflectionEquals}, uses {@code AccessibleObject.setAccessible} to
- * change the visibility of the fields. This will fail under a security
- * manager, unless the appropriate permissions are set up correctly. It is
- * also slower than testing explicitly.  Non-primitive fields are compared using
- * {@code equals()}.
+ * Alternatively, {@code reflectionEquals} determines the fields to test using reflection. By default, it calls {@code setAccessible(true)} to access
+ * private fields. When forced access is disabled, it compares only public fields readable under normal Java access checks.
  * </p>
  *
  * <p>
@@ -156,11 +151,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * are equal.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private
-     * fields. This means that it will throw a security exception if run under
-     * a security manager, if the permissions are not set up correctly. It is also
-     * not as efficient as testing explicitly. Non-primitive fields are compared using
-     * {@code equals()}.
+     * By default, accessing private fields requires permission to suppress access checks. With forced access disabled, only public fields readable
+     * under normal Java access checks are compared. Non-primitive fields are compared using {@code equals()}.
      * </p>
      *
      * <p>
@@ -188,11 +180,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * are equal.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private
-     * fields. This means that it will throw a security exception if run under
-     * a security manager, if the permissions are not set up correctly. It is also
-     * not as efficient as testing explicitly. Non-primitive fields are compared using
-     * {@code equals()}.
+     * By default, accessing private fields requires permission to suppress access checks. With forced access disabled, only public fields readable
+     * under normal Java access checks are compared. Non-primitive fields are compared using {@code equals()}.
      * </p>
      *
      * <p>
@@ -259,11 +248,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * are equal.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private
-     * fields. This means that it will throw a security exception if run under
-     * a security manager, if the permissions are not set up correctly. It is also
-     * not as efficient as testing explicitly. Non-primitive fields are compared using
-     * {@code equals()}.
+     * By default, accessing private fields requires permission to suppress access checks. With forced access disabled, only public fields readable
+     * under normal Java access checks are compared. Non-primitive fields are compared using {@code equals()}.
      * </p>
      *
      * <p>
@@ -298,11 +284,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * are equal.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private
-     * fields. This means that it will throw a security exception if run under
-     * a security manager, if the permissions are not set up correctly. It is also
-     * not as efficient as testing explicitly. Non-primitive fields are compared using
-     * {@code equals()}.
+     * By default, accessing private fields requires permission to suppress access checks. With forced access disabled, only public fields readable
+     * under normal Java access checks are compared. Non-primitive fields are compared using {@code equals()}.
      * </p>
      *
      * <p>
@@ -329,11 +312,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * are equal.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private
-     * fields. This means that it will throw a security exception if run under
-     * a security manager, if the permissions are not set up correctly. It is also
-     * not as efficient as testing explicitly. Non-primitive fields are compared using
-     * {@code equals()}.
+     * By default, accessing private fields requires permission to suppress access checks. With forced access disabled, only public fields readable
+     * under normal Java access checks are compared. Non-primitive fields are compared using {@code equals()}.
      * </p>
      *
      * <p>
@@ -389,6 +369,21 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
         // String caches its hash code lazily in a non-transient field.
         bypassReflectionClasses = new ArrayList<>(1);
         bypassReflectionClasses.add(String.class);
+    }
+
+    /**
+     * Tests whether a field should participate in the reflection comparison.
+     *
+     * @param field the field to test.
+     * @return whether to compare the field.
+     */
+    private boolean accept(final Field field) {
+        final String name = field.getName();
+        return !ArrayUtils.contains(excludeFields, name)
+                && !name.contains("$")
+                && (testTransients || !Modifier.isTransient(field.getModifiers()))
+                && !Modifier.isStatic(field.getModifiers())
+                && !field.isAnnotationPresent(EqualsExclude.class);
     }
 
     /**
@@ -894,11 +889,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * Tests if two {@code objects} by using reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private
-     * fields. This means that it will throw a security exception if run under
-     * a security manager, if the permissions are not set up correctly. It is also
-     * not as efficient as testing explicitly. Non-primitive fields are compared using
-     * {@code equals()}.
+     * By default, accessing private fields requires permission to suppress access checks. With forced access disabled, only public fields readable
+     * under normal Java access checks are compared. Non-primitive fields are compared using {@code equals()}.
      * </p>
      *
      * <p>
@@ -999,16 +991,10 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
         }
         try {
             final Field[] fields = clazz.getDeclaredFields();
+            final Reflection values = new Reflection();
             for (int i = 0; i < fields.length && isEquals; i++) {
-                final Field field = fields[i];
-                if (!ArrayUtils.contains(excludeFields, field.getName())
-                    && !field.getName().contains("$")
-                    && (testTransients || !Modifier.isTransient(field.getModifiers()))
-                    && !Modifier.isStatic(field.getModifiers())
-                    && !field.isAnnotationPresent(EqualsExclude.class)) {
-                    if (setAccessible(field)) {
-                        append(Reflection.getUnchecked(field, lhs), Reflection.getUnchecked(field, rhs));
-                    }
+                if (accept(fields[i]) && values.read(this, fields[i], lhs, rhs)) {
+                    append(values.left, values.right);
                 }
             }
         } finally {

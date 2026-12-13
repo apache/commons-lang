@@ -30,7 +30,8 @@ import org.apache.commons.lang3.reflect.FieldUtils;
  * Assists in implementing {@link Diffable#diff(Object)} methods.
  *
  * <p>
- * All non-static, non-transient fields (including inherited fields) of the objects to diff are discovered using reflection and compared for differences.
+ * By default, this builder compares non-static, non-transient fields, including inherited fields. With forced access disabled, it compares only public
+ * fields readable under normal Java access checks.
  * </p>
  *
  * <p>
@@ -237,9 +238,10 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      * @param clazz the class whose fields to compare.
      */
     private void appendFields(final Class<?> clazz) {
+        final Reflection values = new Reflection();
         for (final Field field : FieldUtils.getAllFields(clazz)) {
-            if (accept(field) && trySetAccessible(field)) {
-                diffBuilder.append(field.getName(), Reflection.getUnchecked(field, getLeft()), Reflection.getUnchecked(field, getRight()));
+            if (accept(field) && values.read(this, field, getLeft(), getRight())) {
+                diffBuilder.append(field.getName(), values.left, values.right);
             }
         }
     }
@@ -252,8 +254,8 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      * </p>
      *
      * <p>
-     * Fields that cannot be made accessible are skipped. Exceptions thrown while reading or comparing accessible fields propagate to the caller.
-     * If the comparison fails, the supplied {@link DiffBuilder} retains only the differences it held before this call.
+     * Skips fields that cannot be accessed with the configured setting. Exceptions thrown while reading or comparing accessible fields propagate to the
+     * caller. If the comparison fails, the supplied {@link DiffBuilder} retains only the differences it held before this call.
      * </p>
      *
      * @throws SecurityException Thrown if access to the list of declared fields is denied.
@@ -318,16 +320,10 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
         return this;
     }
 
-    /**
-     * Tries to make a field accessible using this builder's accessibility setting.
-     *
-     * @param field the field to access.
-     * @return whether the field can be compared.
-     */
-    private boolean trySetAccessible(final Field field) {
-        final boolean forceAccessible = isForceAccessible();
+    @Override
+    boolean trySetAccessible(final Field field) {
         try {
-            return setAccessible(forceAccessible, field);
+            return super.trySetAccessible(field);
         } catch (final RuntimeException ex) {
             // Java 8 has no InaccessibleObjectException.
             if (ex instanceof SecurityException || "java.lang.reflect.InaccessibleObjectException".equals(ex.getClass().getName())) {

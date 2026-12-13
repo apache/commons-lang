@@ -80,6 +80,7 @@ import org.apache.commons.lang3.ObjectUtils;
  * Alternatively, the {@link #reflectionCompare(Object, Object) reflectionCompare} methods use reflection to determine which fields to compare.
  * By default, they call {@link java.lang.reflect.AccessibleObject#setAccessible(boolean) setAccessible(true)} to access private fields.
  * This requires the appropriate permissions and is slower than appending explicitly.
+ * With forced access disabled, only public fields readable under normal Java access checks are compared.
  * </p>
  *
  * <p>
@@ -178,6 +179,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         final String[] excludeFields) {
 
         final Field[] fields = clazz.getDeclaredFields();
+        final Reflection values = new Reflection();
         for (int i = 0; i < fields.length && builder.comparison == 0; i++) {
             final Field field = fields[i];
             final String name = field.getName();
@@ -185,10 +187,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
                 && !name.contains("$")
                 && (useTransients || !Modifier.isTransient(field.getModifiers()))
                 && !Modifier.isStatic(field.getModifiers())) {
-                if (builder.setAccessible(field)) {
-                    // IllegalAccessException can't happen. Would get a Security exception instead.
-                    // Throw a runtime exception in case the impossible happens.
-                    builder.append(Reflection.getUnchecked(field, lhs), Reflection.getUnchecked(field, rhs));
+                if (values.read(builder, field, lhs, rhs)) {
+                    builder.append(values.left, values.right);
                 }
             }
         }
@@ -197,8 +197,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -222,8 +222,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -248,8 +248,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -298,8 +298,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>
@@ -325,8 +325,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     /**
      * Compares two {@link Object}s via reflection.
      * <p>
-     * Fields can be private, thus {@code AccessibleObject.setAccessible} is used to bypass normal access control checks. This will fail under a security
-     * manager unless the appropriate permissions are set.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks are compared.
      * </p>
      * <ul>
      * <li>Static fields will not be compared</li>

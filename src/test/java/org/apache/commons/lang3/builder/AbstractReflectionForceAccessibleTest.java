@@ -93,6 +93,18 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     }
 
     /**
+     * Exposes a public field before inherited private fields.
+     */
+    static final class PublicSample extends Sample {
+        public final int id;
+
+        PublicSample(final int id, final int d) {
+            super(d);
+            this.id = id;
+        }
+    }
+
+    /**
      * Supplies multiple declared fields and a configurable difference.
      */
     private static class Sample extends Parent {
@@ -279,6 +291,26 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
         withCountingProperties(counting -> {
             assertEquals(0, CompareToBuilder.reflectionCompare(new Sample(4), new Sample(4)));
             assertEquals(1, counting.reads);
+        });
+    }
+
+    @Test
+    void testPublicFieldsResolveAccessOnceBeforeInheritedPrivateFields() {
+        final PublicSample left = new PublicSample(1, 2);
+        final PublicSample right = new PublicSample(1, 3);
+        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, "false");
+        withCountingProperties(counting -> {
+            assertTrue(EqualsBuilder.reflectionEquals(left, right));
+            assertEquals(1, counting.reads);
+            assertEquals(0, CompareToBuilder.reflectionCompare(left, right));
+            assertEquals(2, counting.reads);
+            assertEquals(17 * 37 + 1, HashCodeBuilder.reflectionHashCode(left));
+            assertEquals(3, counting.reads);
+            assertEquals(0, ReflectionDiffBuilder.builder().setDiffBuilder(DiffBuilder.builder().setLeft(left).setRight(right).build())
+                    .build().build().getNumberOfDiffs());
+            assertEquals(4, counting.reads);
+            assertEquals("[id=1]", ReflectionToStringBuilder.toString(left, ToStringStyle.NO_CLASS_NAME_STYLE, false, false, true, null));
+            assertEquals(5, counting.reads);
         });
     }
 

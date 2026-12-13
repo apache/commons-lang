@@ -33,10 +33,9 @@ import org.apache.commons.lang3.stream.Streams;
  * Assists in implementing {@link Object#toString()} methods using reflection.
  *
  * <p>
- * This class uses reflection to determine the fields to append. Because these fields are usually private, the class
- * uses {@link java.lang.reflect.AccessibleObject#setAccessible(java.lang.reflect.AccessibleObject[], boolean)} to
- * change the visibility of the fields. This will fail under a security manager, unless the appropriate permissions are
- * set up correctly.
+ * By default, this class calls {@code setAccessible(true)} to read private fields. When forced access is disabled, it reads only public fields
+ * accessible under normal Java access checks. Other accepted fields are rendered as null or omitted if {@link #isExcludeNullValues()} is true.
+ * See {@link AbstractBuilder#setForceAccessible(boolean)} for details on the {@code "AbstractReflection.forceAccessible"} system property.
  * </p>
  * <p>
  * Using reflection to access (private) fields circumvents any synchronization protection guarding access to these
@@ -132,9 +131,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value using the default {@link ToStringStyle} through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -157,9 +155,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -188,9 +185,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -225,9 +221,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -270,9 +265,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -325,9 +319,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * Builds a {@code toString} value through reflection.
      *
      * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will
-     * throw a security exception if run under a security manager, if the permissions are not set up correctly. It is
-     * also not as efficient as testing explicitly.
+     * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
+     * {@code false}, only public fields readable under normal Java access checks supply values. Unreadable fields are treated as null.
      * </p>
      *
      * <p>
@@ -632,18 +625,18 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
         for (final Field field : fields) {
             final String fieldName = field.getName();
             if (accept(field)) {
-                setAccessible(field);
-                try {
-                    // Warning: Field.get(Object) creates wrappers objects
-                    // for primitive types.
-                    final Object fieldValue = field.isAccessible() ? getValue(field) : null;
-                    if (!excludeNullValues || fieldValue != null) {
-                        this.append(fieldName, fieldValue, !field.isAnnotationPresent(ToStringSummary.class));
+                Object fieldValue = null;
+                if (prepareField(field)) {
+                    try {
+                        fieldValue = getValue(field);
+                    } catch (final IllegalAccessException e) {
+                        if (isForceAccessible()) {
+                            throw new IllegalStateException(e);
+                        }
                     }
-                } catch (final IllegalAccessException e) {
-                    // this can't happen. Would get a Security exception instead throw a runtime exception in case the
-                    // impossible happens.
-                    throw new IllegalStateException(e);
+                }
+                if (!excludeNullValues || fieldValue != null) {
+                    this.append(fieldName, fieldValue, !field.isAnnotationPresent(ToStringSummary.class));
                 }
             }
         }
@@ -835,6 +828,10 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
                 appendFieldsIn(clazz);
             }
             return super.toString();
+        } catch (final RuntimeException | Error ex) {
+            // A failure while reading or rendering a field can prevent appendEnd() from unregistering the object.
+            ToStringStyle.unregister(getObject());
+            throw ex;
         } finally {
             endTraversal(owner);
         }
@@ -845,7 +842,6 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      */
     private void validate() {
         if (ArrayUtils.containsAny(this.excludeFieldNames, (Object[]) this.includeFieldNames)) {
-            ToStringStyle.unregister(getObject());
             throw new IllegalStateException("includeFieldNames and excludeFieldNames must not intersect");
         }
     }
