@@ -405,6 +405,43 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testArrayNullAndLengthMismatchesCallSetEqualsOnce() {
+        /**
+         * Counts updates made through the protected setter.
+         */
+        final class CountingBuilder extends EqualsBuilder {
+            private int calls;
+
+            @Override
+            protected void setEquals(final boolean isEquals) {
+                calls++;
+                super.setEquals(isEquals);
+            }
+        }
+        final CountingBuilder builder = new CountingBuilder();
+        final int[] empty = new int[0];
+        assertTrue(builder.append(empty, empty).append(empty, new int[0]).isEquals());
+        assertEquals(0, builder.calls);
+        assertFalse(builder.append(empty, new int[] { 1 }).isEquals());
+        assertFalse(builder.append(empty, null).isEquals());
+        assertEquals(1, builder.calls);
+        builder.reset();
+        assertFalse(builder.append(null, empty).isEquals());
+        assertEquals(2, builder.calls);
+    }
+
+    @Test
+    void testArrayUsesOverriddenAppend() {
+        final EqualsBuilder builder = new EqualsBuilder() {
+            @Override
+            public EqualsBuilder append(final int lhs, final int rhs) {
+                return super.append(Math.abs(lhs), Math.abs(rhs));
+            }
+        };
+        assertTrue(builder.append(new int[] { -1 }, new int[] { 1 }).isEquals());
+    }
+
+    @Test
     void testBigDecimal() {
         testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(2));
         testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(1.0));

@@ -186,6 +186,27 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testArrayComparisonOrder() {
+        final int[] shorter = { 9 };
+        final int[] longer = { 1, 2, 3 };
+        assertEquals(-1, new CompareToBuilder().append(shorter, longer).toComparison());
+        assertEquals(1, new CompareToBuilder().append(longer, shorter).toComparison());
+        assertEquals(-1, new CompareToBuilder().append(null, new int[0]).toComparison());
+        assertEquals(7, new CompareToBuilder().appendSuper(7).append(null, shorter).append(shorter, longer).toComparison());
+    }
+
+    @Test
+    void testArrayUsesOverriddenAppend() {
+        final CompareToBuilder builder = new CompareToBuilder() {
+            @Override
+            public CompareToBuilder append(final int lhs, final int rhs) {
+                return super.append(rhs, lhs);
+            }
+        };
+        assertEquals(1, builder.append(new int[] { 1 }, new int[] { 2 }).toComparison());
+    }
+
+    @Test
     void testBoolean() {
         final boolean o1 = true;
         final boolean o2 = false;
@@ -940,6 +961,14 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertTrue(new CompareToBuilder().append(obj1, null).toComparison() > 0);
         assertEquals(0, new CompareToBuilder().append((Object[]) null, null).toComparison());
         assertTrue(new CompareToBuilder().append(null, obj1).toComparison() < 0);
+    }
+
+    @Test
+    void testObjectArrayComparator() {
+        final String[] lhs = { "a", "b" };
+        final String[] rhs = { "A", "B" };
+        assertEquals(0, new CompareToBuilder().append(lhs, rhs, String.CASE_INSENSITIVE_ORDER).toComparison());
+        assertEquals(1, new CompareToBuilder().append(lhs, new String[] { "z" }, String.CASE_INSENSITIVE_ORDER).toComparison());
     }
 
     @Test

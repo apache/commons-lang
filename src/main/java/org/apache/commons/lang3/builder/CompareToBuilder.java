@@ -391,19 +391,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final boolean[] lhs, final boolean[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -441,19 +429,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final byte[] lhs, final byte[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -491,19 +467,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final char[] lhs, final char[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -547,19 +511,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final double[] lhs, final double[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -603,19 +555,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final float[] lhs, final float[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -653,19 +593,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final int[] lhs, final int[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -703,19 +631,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final long[] lhs, final long[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -764,15 +680,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.0
      */
     public CompareToBuilder append(final Object lhs, final Object rhs, final Comparator<?> comparator) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
+        if (!checkReferences(lhs, rhs)) {
             return this;
         }
         final Object[] path = CYCLE_GUARD.path();
@@ -841,19 +749,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.0
      */
     public CompareToBuilder append(final Object[] lhs, final Object[] rhs, final Comparator<?> comparator) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -891,19 +787,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final short[] lhs, final short[] rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        if (lhs == null) {
-            comparison = -1;
-            return this;
-        }
-        if (rhs == null) {
-            comparison = 1;
-            return this;
-        }
-        if (lhs.length != rhs.length) {
-            comparison = lhs.length < rhs.length ? -1 : 1;
+        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
         for (int i = 0; i < lhs.length && comparison == 0; i++) {
@@ -965,6 +849,43 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     @Override
     public Integer build() {
         return Integer.valueOf(toComparison());
+    }
+
+    /**
+     * Checks the array lengths and records their order if they differ.
+     *
+     * @param lhsLength the length of the left-hand array.
+     * @param rhsLength the length of the right-hand array.
+     * @return whether to compare the elements.
+     */
+    private boolean checkArrayLengths(final int lhsLength, final int rhsLength) {
+        if (lhsLength != rhsLength) {
+            comparison = Integer.compare(lhsLength, rhsLength);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Checks the current result and the references, recording their order if exactly one reference is {@code null}.
+     *
+     * @param lhs the left-hand object.
+     * @param rhs the right-hand object.
+     * @return whether the objects are distinct, non-null, and still need to be compared.
+     */
+    private boolean checkReferences(final Object lhs, final Object rhs) {
+        if (comparison != 0 || lhs == rhs) {
+            return false;
+        }
+        if (lhs == null) {
+            comparison = -1;
+            return false;
+        }
+        if (rhs == null) {
+            comparison = 1;
+            return false;
+        }
+        return true;
     }
 
     /**
