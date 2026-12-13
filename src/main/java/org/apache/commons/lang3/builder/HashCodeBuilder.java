@@ -19,10 +19,8 @@ package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.Objects;
 
-import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.Validate;
 
@@ -250,10 +248,8 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
             return;
         }
         try {
-            // The elements in the returned array are not sorted and are not in any particular order.
-            final Field[] fields = ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
             final Reflection values = new Reflection();
-            for (final Field field : fields) {
+            for (final Field field : getSortedDeclaredFields(clazz)) {
                 if (acceptField(field, useTransients, excludeFields) && !field.isAnnotationPresent(HashCodeExclude.class)
                         && values.read(builder, field, object, null)) {
                     builder.append(values.left);

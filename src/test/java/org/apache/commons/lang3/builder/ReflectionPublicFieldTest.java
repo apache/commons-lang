@@ -265,6 +265,19 @@ class ReflectionPublicFieldTest extends AbstractLangTest {
         assertEquals("[CONSTANT=5,temporary=1]", ReflectionToStringBuilder.toString(left, ToStringStyle.NO_CLASS_NAME_STYLE, true, true));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testFieldOrderWithinEachClass(final boolean forceAccessible) {
+        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
+        // Declare the fields in reverse order. The inherited value sorts between them by name.
+        final Row row = new Row(3) {
+            public final int weight = 2;
+            public final int index = 1;
+        };
+        assertEquals(new HashCodeBuilder().append(1).append(2).append(3).toHashCode(), HashCodeBuilder.reflectionHashCode(row));
+        assertEquals("[index=1,weight=2,value=3]", ReflectionToStringBuilder.toString(row, ToStringStyle.NO_CLASS_NAME_STYLE));
+    }
+
     @Test
     void testInaccessibleDeclaringClass() throws IllegalAccessException {
         // The inherited public field s is declared by a package-private class in another package.

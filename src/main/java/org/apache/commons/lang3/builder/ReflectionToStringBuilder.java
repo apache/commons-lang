@@ -20,9 +20,7 @@ package org.apache.commons.lang3.builder;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Collection;
-import java.util.Comparator;
 
-import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
 
@@ -586,9 +584,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
             reflectionAppendArray(getObject());
             return;
         }
-        // The elements in the returned array are not sorted and are not in any particular order.
-        final Field[] fields = ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
-        for (final Field field : fields) {
+        for (final Field field : getSortedDeclaredFields(clazz)) {
             final String fieldName = field.getName();
             if (accept(field)) {
                 Object fieldValue = null;

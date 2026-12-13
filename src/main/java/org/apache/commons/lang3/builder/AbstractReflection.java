@@ -22,6 +22,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -168,6 +169,17 @@ public abstract class AbstractReflection {
      */
     public static boolean getForceAccessible() {
         return SystemProperties.getBoolean(AbstractReflection.class, "forceAccessible", () -> true);
+    }
+
+    /**
+     * Gets the fields declared by a single class in ascending order by name.
+     *
+     * @param clazz the class to inspect.
+     * @return the sorted declared fields, excluding inherited fields.
+     * @throws SecurityException if access to the declared fields is denied.
+     */
+    static Field[] getSortedDeclaredFields(final Class<?> clazz) {
+        return ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
     }
 
     /**
