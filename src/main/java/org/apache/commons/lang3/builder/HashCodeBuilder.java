@@ -113,13 +113,17 @@ import org.apache.commons.lang3.Validate;
 public class HashCodeBuilder extends AbstractReflection implements Builder<Integer> {
 
     /**
-     * Builds instances of CompareToBuilder.
+     * Builds instances of {@link HashCodeBuilder}.
+     *
+     * <p>
+     * Defaults to an initial value of {@value HashCodeBuilder#DEFAULT_INITIAL_VALUE} and a multiplier of {@value HashCodeBuilder#DEFAULT_MULTIPLIER_VALUE}.
+     * </p>
      */
     public static class Builder extends AbstractBuilder<Builder> {
 
-        private int initialOddNumber;
+        private int initialOddNumber = DEFAULT_INITIAL_VALUE;
 
-        private int multiplierOddNumber;
+        private int multiplierOddNumber = DEFAULT_MULTIPLIER_VALUE;
 
         /**
          * Constructs a new Builder instance.
@@ -128,11 +132,16 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
             // empty
         }
 
+        /**
+         * Gets a new {@link HashCodeBuilder} with the current settings.
+         *
+         * @return a new instance.
+         * @throws IllegalArgumentException if the initial value or multiplier is even.
+         */
         @Override
         public HashCodeBuilder get() {
             return new HashCodeBuilder(this);
         }
-
 
         /**
          * Sets an odd number used as the initial value.
@@ -159,12 +168,12 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * The default initial value to use in reflection hash code building.
+     * The default initial hash code.
      */
     private static final int DEFAULT_INITIAL_VALUE = 17;
 
     /**
-     * The default multiplier value to use in reflection hash code building.
+     * The default hash code multiplier.
      */
     private static final int DEFAULT_MULTIPLIER_VALUE = 37;
 
@@ -192,7 +201,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Constructs a new Builder.
+     * Constructs a new {@link Builder} with the same defaults as {@link #HashCodeBuilder()}.
      *
      * @return A new Builder.
      */
@@ -539,10 +548,10 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private int total;
 
     /**
-     * Uses two hard coded choices for the constants needed to build a {@code hashCode}.
+     * Constructs an instance with an initial value of {@value #DEFAULT_INITIAL_VALUE} and a multiplier of {@value #DEFAULT_MULTIPLIER_VALUE}.
      */
     public HashCodeBuilder() {
-        this(builder().setInitialOddNumber(17).setMultiplierOddNumber(37));
+        this(builder());
     }
 
     private HashCodeBuilder(final Builder builder) {
@@ -550,7 +559,8 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
         Validate.isTrue(builder.initialOddNumber % 2 != 0, "HashCodeBuilder requires an odd initial value");
         Validate.isTrue(builder.multiplierOddNumber % 2 != 0, "HashCodeBuilder requires an odd multiplier");
         constant = builder.multiplierOddNumber;
-        total = builder.initialOddNumber;    }
+        total = builder.initialOddNumber;
+    }
 
     /**
      * Two randomly chosen, odd numbers must be passed in. Ideally these should be different for each class,

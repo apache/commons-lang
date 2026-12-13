@@ -111,8 +111,7 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
      */
     static Stream<Arguments> builderFactories() {
         return Stream.of(
-                Arguments.of("HashCodeBuilder", (Supplier<AbstractReflection.AbstractBuilder<?>>)
-                        () -> HashCodeBuilder.builder().setInitialOddNumber(17).setMultiplierOddNumber(37)),
+                Arguments.of("HashCodeBuilder", (Supplier<AbstractReflection.AbstractBuilder<?>>) HashCodeBuilder::builder),
                 Arguments.of("EqualsBuilder", (Supplier<AbstractReflection.AbstractBuilder<?>>) EqualsBuilder::builder),
                 Arguments.of("CompareToBuilder", (Supplier<AbstractReflection.AbstractBuilder<?>>) CompareToBuilder::builder),
                 Arguments.of("ToStringBuilder", (Supplier<AbstractReflection.AbstractBuilder<?>>) () -> ToStringBuilder.builder().setObject(null)),
@@ -241,6 +240,7 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     void testNonreflectiveConstructorsDoNotReadProperty() {
         withCountingProperties(counting -> {
             assertEquals(17 * 37 + 42, new HashCodeBuilder().append(42).toHashCode());
+            assertEquals(17 * 37 + 42, HashCodeBuilder.builder().get().append(42).toHashCode());
             assertEquals(17 * 37 + 42, new HashCodeBuilder(17, 37).append(42).toHashCode());
             assertTrue(new EqualsBuilder().append(42, 42).isEquals());
             assertEquals(0, new CompareToBuilder().append(42, 42).toComparison());

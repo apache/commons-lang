@@ -244,6 +244,20 @@ class HashCodeBuilderTest extends AbstractLangTest {
     private static final int CONSTANT = 37;
 
     /**
+     * Checks the initial value and the running hash after successive appends.
+     *
+     * @param initial the expected initial value.
+     * @param multiplier the expected multiplier.
+     * @param builder the instance to exercise.
+     */
+    private static void assertHashCode(final int initial, final int multiplier, final HashCodeBuilder builder) {
+        assertEquals(initial, builder.toHashCode());
+        final int first = initial * multiplier + 42;
+        assertEquals(first, builder.append(42).toHashCode());
+        assertEquals(first * multiplier - 7, builder.append(-7).build().intValue());
+    }
+
+    /**
      * {@code append(Object)} must not collapse an object whose own {@code hashCode()} is reflection based to the bare
      * initial value. Regression for the cycle guard leaking into the reflection registry.
      */
@@ -304,6 +318,57 @@ class HashCodeBuilderTest extends AbstractLangTest {
         assertEquals(((INITIAL * CONSTANT + 0) * CONSTANT + 1) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
         obj[1] = new boolean[1];
         assertEquals(((INITIAL * CONSTANT + 0) * CONSTANT + 1) * CONSTANT + 1, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
+    }
+
+    @Test
+    void testBuilderDefaults() {
+        assertHashCode(INITIAL, CONSTANT, HashCodeBuilder.builder().get());
+        assertHashCode(INITIAL, CONSTANT, new HashCodeBuilder());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testBuilderDefaultsWithForceAccessible(final boolean forceAccessible) {
+        final HashCodeBuilder builder = HashCodeBuilder.builder().setForceAccessible(forceAccessible).get();
+        assertEquals(forceAccessible, builder.isForceAccessible());
+        assertHashCode(INITIAL, CONSTANT, builder);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE + 1, -3, -1, 1, 13, Integer.MAX_VALUE })
+    void testBuilderInitialValueOnly(final int initial) {
+        assertHashCode(initial, CONSTANT, HashCodeBuilder.builder().setInitialOddNumber(initial).get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE + 1, -3, -1, 1, 19, Integer.MAX_VALUE })
+    void testBuilderMultiplierOnly(final int multiplier) {
+        assertHashCode(INITIAL, multiplier, HashCodeBuilder.builder().setMultiplierOddNumber(multiplier).get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -2, 0, 2, Integer.MAX_VALUE - 1 })
+    void testBuilderRejectsEvenNumbers(final int even) {
+        final HashCodeBuilder.Builder initial = HashCodeBuilder.builder().setInitialOddNumber(even);
+        assertIllegalArgumentException(initial::get);
+        assertHashCode(13, CONSTANT, initial.setInitialOddNumber(13).get());
+
+        final HashCodeBuilder.Builder multiplier = HashCodeBuilder.builder().setMultiplierOddNumber(even);
+        assertIllegalArgumentException(multiplier::get);
+        assertHashCode(INITIAL, 19, multiplier.setMultiplierOddNumber(19).get());
+    }
+
+    @Test
+    void testBuilderReuse() {
+        final HashCodeBuilder.Builder builder = HashCodeBuilder.builder();
+        final HashCodeBuilder first = builder.get();
+        final HashCodeBuilder second = builder.get();
+        assertNotSame(first, second);
+        final HashCodeBuilder custom = builder.setMultiplierOddNumber(-19).setInitialOddNumber(-13).get();
+        assertHashCode(INITIAL, CONSTANT, first);
+        assertHashCode(INITIAL, CONSTANT, second);
+        assertHashCode(-13, -19, custom);
+        assertHashCode(-13, -19, builder.get());
     }
 
     @Test
