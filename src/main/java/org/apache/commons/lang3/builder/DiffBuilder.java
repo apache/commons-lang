@@ -669,12 +669,41 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
     }
 
     /**
+     * Gets the number of differences recorded so far.
+     *
+     * @return the number of differences.
+     */
+    int getNumberOfDiffs() {
+        return diffs.size();
+    }
+
+    /**
      * Gets the right object.
      *
      * @return The right object.
      */
     T getRight() {
         return right;
+    }
+
+    /**
+     * Tests whether the initial equality check found the objects equal.
+     *
+     * @return the cached result, or {@code false} if the check was disabled.
+     */
+    boolean isTriviallyEqual() {
+        return equals;
+    }
+
+    /**
+     * Removes differences appended during a failed reflection diff.
+     *
+     * @param index the number of differences to retain.
+     */
+    void removeDiffsFrom(final int index) {
+        if (index < diffs.size()) {
+            diffs.subList(index, diffs.size()).clear();
+        }
     }
 
 }

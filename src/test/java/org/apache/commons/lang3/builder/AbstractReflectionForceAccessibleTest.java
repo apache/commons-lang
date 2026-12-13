@@ -19,14 +19,19 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Properties;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
+import org.apache.commons.lang3.JavaVersion;
+import org.apache.commons.lang3.SystemUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -60,6 +65,7 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
      */
     private static final class CountingProperties extends Properties {
         private static final long serialVersionUID = 1L;
+        private RuntimeException failure;
         private int reads;
 
         CountingProperties(final Properties original) {
@@ -70,6 +76,9 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
         public String getProperty(final String key) {
             if (AbstractReflectionTest.FORCE_ACCESSIBLE.equals(key)) {
                 reads++;
+                if (failure != null) {
+                    throw failure;
+                }
             }
             return super.getProperty(key);
         }
@@ -109,6 +118,21 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
                 Arguments.of("ToStringBuilder", (Supplier<AbstractReflection.AbstractBuilder<?>>) () -> ToStringBuilder.builder().setObject(null)),
                 Arguments.of("ReflectionDiffBuilder", (Supplier<AbstractReflection.AbstractBuilder<?>>) () -> ReflectionDiffBuilder.builder()
                         .setDiffBuilder(DiffBuilder.builder().setLeft(new Sample(4)).setRight(new Sample(4)).build())));
+    }
+
+    /**
+     * Supplies property failures, including the exception that is ignored only when the JVM denies access to a field.
+     *
+     * @return the property failures.
+     * @throws ReflectiveOperationException if the Java 9 exception cannot be instantiated.
+     */
+    static Stream<RuntimeException> reflectionDiffPropertyFailures() throws ReflectiveOperationException {
+        final Stream.Builder<RuntimeException> failures = Stream.builder();
+        failures.add(new IllegalStateException());
+        if (SystemUtils.isJavaVersionAtLeast(JavaVersion.JAVA_9)) {
+            failures.add(Class.forName("java.lang.reflect.InaccessibleObjectException").asSubclass(RuntimeException.class).getConstructor().newInstance());
+        }
+        return failures.build();
     }
 
     /**
@@ -281,6 +305,31 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
             assertEquals(0, CompareToBuilder.reflectionCompare(left, right, "a", "b", "c", "d"));
             assertEquals(0, CompareToBuilder.reflectionCompare(left, right, false, Sample.class, "c", "d"));
             assertEquals(0, counting.reads);
+        });
+    }
+
+    @Test
+    void testReflectionDiffEqualObjectsSkipPropertyLookup() {
+        withCountingProperties(counting -> {
+            final DiffBuilder<Object> fields = DiffBuilder.builder().setLeft(new ArrayList<>()).setRight(new ArrayList<>()).build();
+            assertEquals(0, ReflectionDiffBuilder.builder().setDiffBuilder(fields).build().build().getNumberOfDiffs());
+            assertEquals(0, counting.reads);
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("reflectionDiffPropertyFailures")
+    void testReflectionDiffPropagatesPropertyFailure(final RuntimeException failure) {
+        withCountingProperties(counting -> {
+            final ReflectionDiffBuilder<Sample> builder = ReflectionDiffBuilder.<Sample>builder()
+                    .setDiffBuilder(DiffBuilder.<Sample>builder().setLeft(new Sample(4)).setRight(new Sample(5)).build()).get();
+            counting.failure = failure;
+            assertSame(failure, assertThrows(failure.getClass(), builder::build));
+            assertEquals(1, counting.reads);
+            assertEquals(0, ReflectionDiffBuilder.getCycleGuard().countReferences());
+            counting.failure = null;
+            assertEquals(1, builder.build().getNumberOfDiffs());
+            assertEquals(2, counting.reads);
         });
     }
 

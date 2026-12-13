@@ -234,19 +234,12 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     /**
      * Appends fields using reflection.
      *
-     * @throws SecurityException Thrown if an underlying accessible object's method denies the request.
-     * @see SecurityManager#checkPermission
+     * @param clazz the class whose fields to compare.
      */
     private void appendFields(final Class<?> clazz) {
         for (final Field field : FieldUtils.getAllFields(clazz)) {
-            if (accept(field)) {
-                try {
-                    if (setAccessible(field)) {
-                        diffBuilder.append(field.getName(), Reflection.getUnchecked(field, getLeft()), Reflection.getUnchecked(field, getRight()));
-                    }
-                } catch (final RuntimeException e) {
-                    // Ignored as per AccessibleObject / SecurityManager / InaccessibleObjectException
-                }
+            if (accept(field) && trySetAccessible(field)) {
+                diffBuilder.append(field.getName(), Reflection.getUnchecked(field, getLeft()), Reflection.getUnchecked(field, getRight()));
             }
         }
     }
@@ -254,26 +247,42 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     /**
      * {@inheritDoc}
      *
-     * @throws SecurityException Thrown if an underlying accessible object's method denies the request.
-     * @see SecurityManager#checkPermission
+     * <p>
+     * Skips reflection if the objects are identical or the supplied {@link DiffBuilder} has already determined that they are equal.
+     * </p>
+     *
+     * <p>
+     * Fields that cannot be made accessible are skipped. Exceptions thrown while reading or comparing accessible fields propagate to the caller.
+     * If the comparison fails, the supplied {@link DiffBuilder} retains only the differences it held before this call.
+     * </p>
+     *
+     * @throws SecurityException Thrown if access to the list of declared fields is denied.
+     * @throws IllegalArgumentException Thrown if a field of the left object cannot be read from the right object.
      */
     @Override
     public DiffResult<T> build() {
         final T left = getLeft();
         final T right = getRight();
-        if (left == right) {
+        if (left == right || diffBuilder.isTriviallyEqual()) {
             return diffBuilder.build();
         }
+        final int initialSize = diffBuilder.getNumberOfDiffs();
         final Object[] path = CYCLE_GUARD.path();
         final int level = CYCLE_GUARD.enter(path, left, right);
         if (level == CycleGuard.CYCLE) {
             return diffBuilder.build();
         }
+        boolean completed = false;
         try {
             appendFields(left.getClass());
-            return diffBuilder.build();
+            final DiffResult<T> result = diffBuilder.build();
+            completed = true;
+            return result;
         } finally {
             CYCLE_GUARD.exit(path, level, left, right);
+            if (!completed) {
+                diffBuilder.removeDiffsFrom(initialSize);
+            }
         }
     }
 
@@ -307,6 +316,25 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     public ReflectionDiffBuilder<T> setExcludeFieldNames(final String... excludeFieldNames) {
         this.excludeFieldNames = toExcludeFieldNames(excludeFieldNames);
         return this;
+    }
+
+    /**
+     * Tries to make a field accessible using this builder's accessibility setting.
+     *
+     * @param field the field to access.
+     * @return whether the field can be compared.
+     */
+    private boolean trySetAccessible(final Field field) {
+        final boolean forceAccessible = isForceAccessible();
+        try {
+            return setAccessible(forceAccessible, field);
+        } catch (final RuntimeException ex) {
+            // Java 8 has no InaccessibleObjectException.
+            if (ex instanceof SecurityException || "java.lang.reflect.InaccessibleObjectException".equals(ex.getClass().getName())) {
+                return false;
+            }
+            throw ex;
+        }
     }
 
 }

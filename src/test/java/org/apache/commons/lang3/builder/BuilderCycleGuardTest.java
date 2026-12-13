@@ -59,18 +59,11 @@ class BuilderCycleGuardTest extends AbstractLangTest {
      */
     private static final class DiffObservation {
         int maxReferences;
-        DiffFailure failure;
+        Runnable failure;
 
         void record() {
             maxReferences = Math.max(maxReferences, ReflectionDiffBuilder.getCycleGuard().countReferences());
         }
-    }
-
-    /**
-     * A failure that escapes the runtime-exception handler in reflective field comparison.
-     */
-    private static final class DiffFailure extends Error {
-        private static final long serialVersionUID = 1L;
     }
 
     /**
@@ -118,7 +111,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
         public boolean equals(final Object other) {
             observation.record();
             if (observation.failure != null) {
-                throw observation.failure;
+                observation.failure.run();
             }
             return other instanceof DiffBomb;
         }
@@ -236,15 +229,24 @@ class BuilderCycleGuardTest extends AbstractLangTest {
 
     @ParameterizedTest
     @ValueSource(ints = { 1, 31, 32, 33, 34, 100 })
-    void recursiveDiffErrorReleasesReferences(final int size) {
+    void recursiveDiffFailureReleasesReferences(final int size) {
         final DiffObservation observation = new DiffObservation();
         final DiffNode left = diffChain(size, size - 1, false, observation);
         final DiffNode right = diffChain(size, size - 1, false, observation);
-        observation.failure = new DiffFailure();
-        assertSame(observation.failure, assertThrows(DiffFailure.class, () -> left.diff(right)));
+        final IllegalStateException failure = new IllegalStateException();
+        observation.failure = () -> {
+            throw failure;
+        };
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> left.diff(right)));
         if (size > CycleGuard.LEVELS) {
-            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The error must escape while the map is in use");
+            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The failure must escape while the map is in use");
         }
+        assertNoReferences();
+        final AssertionError error = new AssertionError();
+        observation.failure = () -> {
+            throw error;
+        };
+        assertSame(error, assertThrows(AssertionError.class, () -> left.diff(right)));
         assertNoReferences();
         observation.failure = null;
         assertEquals(0, left.diff(right).getNumberOfDiffs());
