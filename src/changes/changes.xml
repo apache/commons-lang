@@ -166,6 +166,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Propagate field read and comparison failures in ReflectionDiffBuilder.build() and discard differences added by the failed call.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Default the initial value to 17 and the multiplier to 37 in HashCodeBuilder.builder(), matching new HashCodeBuilder().</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Read accessible public fields in reflection builders when AbstractReflection.forceAccessible is false. ReflectionToStringBuilder now displays their values instead of null.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Propagate IllegalArgumentException thrown during comparisons in EqualsBuilder.reflectionEquals() and reflectionAppend().</action>
     <!-- ADD -->
     <action type="add" dev="ggregory" due-to="Gary Gregory">Add immutable DataSize and DataUnit types in org.apache.commons.lang3.unit with explicit decimal and binary units.</action>
     <!-- UPDATE -->

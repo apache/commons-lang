@@ -76,7 +76,8 @@ import org.apache.commons.lang3.ClassUtils;
  * </p>
  * <p>
  * Alternatively, {@code reflectionEquals} determines the fields to test using reflection. By default, it calls {@code setAccessible(true)} to access
- * private fields. When forced access is disabled, it compares only public fields readable under normal Java access checks.
+ * private fields. When forced access is disabled, it compares only public fields readable under normal Java access checks. Exceptions thrown by
+ * {@code equals()} during a comparison propagate to the caller.
  * </p>
  *
  * <p>
@@ -886,7 +887,12 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
     }
 
     /**
-     * Tests if two {@code objects} by using reflection.
+     * Tests whether two objects are equal using reflection.
+     *
+     * <p>
+     * When comparing a superclass instance with a subclass instance, any readable field selected for comparison that exists only on the subclass makes
+     * the objects unequal. Exceptions thrown by {@code equals()} during a comparison propagate to the caller.
+     * </p>
      *
      * <p>
      * By default, accessing private fields requires permission to suppress access checks. With forced access disabled, only public fields readable
@@ -927,50 +933,29 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
             isEquals = false;
             return this;
         }
-        // Find the leaf class since there may be transients in the leaf
-        // class or in classes between the leaf and root.
-        // If we are not testing transients or a subclass has no ivars,
-        // then a subclass can test equals to a superclass.
+        // Start with the more specific class so subclass fields are subject to the same filters as shared fields.
         final Class<?> lhsClass = lhs.getClass();
         final Class<?> rhsClass = rhs.getClass();
         Class<?> testClass;
         if (lhsClass.isInstance(rhs)) {
-            testClass = lhsClass;
-            if (!rhsClass.isInstance(lhs)) {
-                // rhsClass is a subclass of lhsClass
-                testClass = rhsClass;
-            }
-        } else if (rhsClass.isInstance(lhs)) {
             testClass = rhsClass;
-            if (!lhsClass.isInstance(rhs)) {
-                // lhsClass is a subclass of rhsClass
-                testClass = lhsClass;
-            }
+        } else if (rhsClass.isInstance(lhs)) {
+            testClass = lhsClass;
         } else {
             // The two classes are not related.
             isEquals = false;
             return this;
         }
-        try {
-            if (testClass.isArray()) {
-                append(lhs, rhs);
-            } else // If either class is being excluded, call normal object equals method on lhsClass.
-            if (bypassReflectionClasses != null && (bypassReflectionClasses.contains(lhsClass) || bypassReflectionClasses.contains(rhsClass))) {
-                isEquals = lhs.equals(rhs);
-            } else {
+        if (testClass.isArray()) {
+            append(lhs, rhs);
+        } else if (bypassReflectionClasses != null && (bypassReflectionClasses.contains(lhsClass) || bypassReflectionClasses.contains(rhsClass))) {
+            isEquals = lhs.equals(rhs);
+        } else {
+            reflectionAppend(lhs, rhs, testClass);
+            while (isEquals && testClass.getSuperclass() != null && testClass != reflectUpToClass) {
+                testClass = testClass.getSuperclass();
                 reflectionAppend(lhs, rhs, testClass);
-                while (testClass.getSuperclass() != null && testClass != reflectUpToClass) {
-                    testClass = testClass.getSuperclass();
-                    reflectionAppend(lhs, rhs, testClass);
-                }
             }
-        } catch (final IllegalArgumentException e) {
-            // In this case, we tried to test a subclass versus a superclass and
-            // the subclass has ivars or the ivars are transient and
-            // we are testing transients.
-            // If a subclass has ivars that we are trying to test them, we get an
-            // exception and we know that the objects are not equal.
-            isEquals = false;
         }
         return this;
     }
@@ -992,8 +977,15 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
         try {
             final Field[] fields = clazz.getDeclaredFields();
             final Reflection values = new Reflection();
+            final boolean shared = clazz.isInstance(lhs) && clazz.isInstance(rhs);
             for (int i = 0; i < fields.length && isEquals; i++) {
-                if (accept(fields[i]) && values.read(this, fields[i], lhs, rhs)) {
+                if (!accept(fields[i])) {
+                    continue;
+                }
+                if (!shared) {
+                    // Only the subclass instance has this field. It distinguishes the objects only if we can read it.
+                    isEquals = !values.read(this, fields[i], clazz.isInstance(lhs) ? lhs : rhs, null);
+                } else if (values.read(this, fields[i], lhs, rhs)) {
                     append(values.left, values.right);
                 }
             }
