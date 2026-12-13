@@ -82,7 +82,7 @@ import org.apache.commons.lang3.Validate;
  * </p>
  *
  * <p>
- * See also {@link AbstractBuilder#setForceAccessible(boolean)} for details on how the system property is read and interpreted.
+ * See also {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} for details on how the system property is read and interpreted.
  * </p>
  *
  * <p>
@@ -105,7 +105,7 @@ import org.apache.commons.lang3.Validate;
  * used by the {@code reflectionHashCode} methods.
  * </p>
  *
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  * @since 1.0
  */
 public class HashCodeBuilder extends AbstractReflection implements Builder<Integer> {

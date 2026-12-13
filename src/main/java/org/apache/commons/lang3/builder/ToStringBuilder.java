@@ -76,7 +76,7 @@ import org.apache.commons.lang3.ObjectUtils;
  * </p>
  *
  * <p>
- * See also {@link AbstractBuilder#setForceAccessible(boolean)} to learn how the {@code "AbstractReflection.forceAccessible"} system property controls
+ * See also {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} to learn how the {@code "AbstractReflection.forceAccessible"} system property controls
  * whether {@code reflectionToString} calls {@code setAccessible(true)} on fields.
  * </p>
  *
@@ -103,7 +103,7 @@ import org.apache.commons.lang3.ObjectUtils;
  * the {@link ToStringStyle} passed into the constructor.
  * </p>
  *
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  * @since 1.0
  */
 public class ToStringBuilder extends AbstractReflection implements Builder<String> {

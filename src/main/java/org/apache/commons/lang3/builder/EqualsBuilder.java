@@ -79,7 +79,7 @@ import org.apache.commons.lang3.ClassUtils;
  * </p>
  *
  * <p>
- * See also {@link AbstractBuilder#setForceAccessible(boolean)} to learn how the {@code "AbstractReflection.forceAccessible"} system property controls
+ * See also {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} to learn how the {@code "AbstractReflection.forceAccessible"} system property controls
  * whether {@code reflectionEquals} calls {@code setAccessible(true)} on fields.
  * </p>
  *
@@ -98,7 +98,7 @@ import org.apache.commons.lang3.ClassUtils;
  * </p>
  *
  * @since 1.0
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  */
 public class EqualsBuilder extends AbstractReflection implements Builder<Boolean> {
 

@@ -83,7 +83,7 @@ import org.apache.commons.lang3.ObjectUtils;
  *
  * <p>
  * Each call to {@code reflectionCompare} reads the {@code "AbstractReflection.forceAccessible"} system property when it reaches the first field to compare.
- * It uses that setting for the rest of the comparison, including inherited fields. See {@link AbstractBuilder#setForceAccessible(boolean)} for details on
+ * It uses that setting for the rest of the comparison, including inherited fields. See {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} for details on
  * how the property controls field access.
  * </p>
  *
@@ -109,7 +109,7 @@ import org.apache.commons.lang3.ObjectUtils;
  * @see Object#hashCode()
  * @see EqualsBuilder
  * @see HashCodeBuilder
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  * @since 1.0
  */
 public class CompareToBuilder extends AbstractReflection implements Builder<Integer> {

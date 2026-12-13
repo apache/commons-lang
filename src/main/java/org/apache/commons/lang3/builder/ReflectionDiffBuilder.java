@@ -35,7 +35,7 @@ import org.apache.commons.lang3.reflect.FieldUtils;
  * </p>
  *
  * <p>
- * See {@link AbstractBuilder#setForceAccessible(boolean)} to learn how to override the {@code "AbstractReflection.forceAccessible"} system property
+ * See {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} to learn how to override the {@code "AbstractReflection.forceAccessible"} system property
  * when comparing inaccessible fields.
  * </p>
  *
@@ -79,7 +79,7 @@ import org.apache.commons.lang3.reflect.FieldUtils;
  * @see DiffResult
  * @see ToStringStyle
  * @see DiffBuilder
- * @see AbstractBuilder#setForceAccessible(boolean)
+ * @see AbstractReflection.AbstractBuilder#setForceAccessible(boolean)
  * @since 3.6
  */
 public class ReflectionDiffBuilder<T> extends AbstractReflection implements Builder<DiffResult<T>> {

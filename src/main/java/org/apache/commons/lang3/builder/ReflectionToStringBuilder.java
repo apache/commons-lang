@@ -35,7 +35,7 @@ import org.apache.commons.lang3.stream.Streams;
  * <p>
  * By default, this class calls {@code setAccessible(true)} to read private fields. When forced access is disabled, it reads only public fields
  * accessible under normal Java access checks. Other accepted fields are rendered as null or omitted if {@link #isExcludeNullValues()} is true.
- * See {@link AbstractBuilder#setForceAccessible(boolean)} for details on the {@code "AbstractReflection.forceAccessible"} system property.
+ * See {@link AbstractReflection.AbstractBuilder#setForceAccessible(boolean)} for details on the {@code "AbstractReflection.forceAccessible"} system property.
  * </p>
  * <p>
  * Using reflection to access (private) fields circumvents any synchronization protection guarding access to these
