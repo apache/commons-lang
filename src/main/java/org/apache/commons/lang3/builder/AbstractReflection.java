@@ -22,6 +22,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.function.Supplier;
 
+import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.SystemProperties;
 
 /**
@@ -112,6 +114,23 @@ public abstract class AbstractReflection {
             this.forceAccessible = forceAccessible;
             return asThis();
         }
+    }
+
+    /**
+     * Tests whether a field passes the common filters for comparison, equality, and hashing.
+     *
+     * @param field the field to test.
+     * @param useTransients whether to include transient fields.
+     * @param excludeFields field names to exclude, or {@code null} for none.
+     * @return whether the field is eligible before applying builder-specific annotations.
+     */
+    static boolean acceptField(final Field field, final boolean useTransients, final String[] excludeFields) {
+        final int modifiers = field.getModifiers();
+        final String name = field.getName();
+        return !Modifier.isStatic(modifiers)
+                && (useTransients || !Modifier.isTransient(modifiers))
+                && name.indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) < 0
+                && !ArrayUtils.contains(excludeFields, name);
     }
 
     /**

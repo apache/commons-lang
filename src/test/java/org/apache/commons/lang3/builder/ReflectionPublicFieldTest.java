@@ -115,10 +115,12 @@ class ReflectionPublicFieldTest extends AbstractLangTest {
         @ToStringExclude
         public final int excluded;
         public final transient int temporary;
+        public final int with$separator;
 
         Options(final int number) {
             excluded = number;
             temporary = number;
+            with$separator = number;
         }
     }
 
@@ -253,6 +255,7 @@ class ReflectionPublicFieldTest extends AbstractLangTest {
         final Options right = new Options(2);
         assertTrue(EqualsBuilder.reflectionEquals(left, right));
         assertFalse(EqualsBuilder.reflectionEquals(left, right, true));
+        assertTrue(CompareToBuilder.reflectionCompare(left, right) < 0);
         assertEquals(0, CompareToBuilder.reflectionCompare(left, right, false, null, "excluded"));
         assertTrue(CompareToBuilder.reflectionCompare(left, right, true, null, "excluded") < 0);
         assertEquals(17, HashCodeBuilder.reflectionHashCode(left));

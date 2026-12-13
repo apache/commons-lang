@@ -18,13 +18,11 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Objects;
 
 import org.apache.commons.lang3.ArraySorter;
-import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.Validate;
 
@@ -256,14 +254,9 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
             final Field[] fields = ArraySorter.sort(clazz.getDeclaredFields(), Comparator.comparing(Field::getName));
             final Reflection values = new Reflection();
             for (final Field field : fields) {
-                if (!ArrayUtils.contains(excludeFields, field.getName())
-                    && !field.getName().contains("$")
-                    && (useTransients || !Modifier.isTransient(field.getModifiers()))
-                    && !Modifier.isStatic(field.getModifiers())
-                    && !field.isAnnotationPresent(HashCodeExclude.class)) {
-                    if (values.read(builder, field, object, null)) {
-                        builder.append(values.left);
-                    }
+                if (acceptField(field, useTransients, excludeFields) && !field.isAnnotationPresent(HashCodeExclude.class)
+                        && values.read(builder, field, object, null)) {
+                    builder.append(values.left);
                 }
             }
         } finally {

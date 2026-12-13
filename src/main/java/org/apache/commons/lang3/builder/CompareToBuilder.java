@@ -17,12 +17,10 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Objects;
 
-import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ObjectUtils;
 
 /**
@@ -182,14 +180,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         final Reflection values = new Reflection();
         for (int i = 0; i < fields.length && builder.comparison == 0; i++) {
             final Field field = fields[i];
-            final String name = field.getName();
-            if (!ArrayUtils.contains(excludeFields, name)
-                && !name.contains("$")
-                && (useTransients || !Modifier.isTransient(field.getModifiers()))
-                && !Modifier.isStatic(field.getModifiers())) {
-                if (values.read(builder, field, lhs, rhs)) {
-                    builder.append(values.left, values.right);
-                }
+            if (acceptField(field, useTransients, excludeFields) && values.read(builder, field, lhs, rhs)) {
+                builder.append(values.left, values.right);
             }
         }
     }

@@ -17,12 +17,10 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
 
 /**
@@ -379,12 +377,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return whether to compare the field.
      */
     private boolean accept(final Field field) {
-        final String name = field.getName();
-        return !ArrayUtils.contains(excludeFields, name)
-                && !name.contains("$")
-                && (testTransients || !Modifier.isTransient(field.getModifiers()))
-                && !Modifier.isStatic(field.getModifiers())
-                && !field.isAnnotationPresent(EqualsExclude.class);
+        return acceptField(field, testTransients, excludeFields) && !field.isAnnotationPresent(EqualsExclude.class);
     }
 
     /**
