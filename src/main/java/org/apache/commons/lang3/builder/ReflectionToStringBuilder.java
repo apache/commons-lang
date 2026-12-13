@@ -778,11 +778,11 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
             }
             validate();
             Class<?> clazz = getObject().getClass();
-            appendFieldsIn(clazz);
-            while (clazz.getSuperclass() != null && clazz != getUpToClass()) {
-                clazz = clazz.getSuperclass();
+            do {
                 appendFieldsIn(clazz);
-            }
+                // Consult the overridable limit only when there is a superclass to visit.
+                clazz = clazz == Object.class ? null : nextSuperclass(clazz, getUpToClass());
+            } while (clazz != null);
             return super.toString();
         } catch (final RuntimeException | Error ex) {
             // A failure while reading or rendering a field can prevent appendEnd() from unregistering the object.

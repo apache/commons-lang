@@ -248,6 +248,20 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testInclusiveSuperclassLimit(final boolean forceAccessible) {
+        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
+        final PublicSample left = new PublicSample(1, 4);
+        final PublicSample right = new PublicSample(1, 5);
+        assertEquals(!forceAccessible, EqualsBuilder.reflectionEquals(left, right, false, Sample.class));
+        assertEquals(forceAccessible ? -1 : 0, CompareToBuilder.reflectionCompare(left, right, false, Sample.class));
+        final int idHash = 17 * 37 + 1;
+        assertEquals(forceAccessible ? (idHash * 37 + 3) * 37 + 4 : idHash, HashCodeBuilder.reflectionHashCode(17, 37, left, false, Sample.class));
+        assertEquals(forceAccessible ? "[id=1,c=3,d=4]" : "[id=1,c=<null>,d=<null>]",
+                ReflectionToStringBuilder.toString(left, ToStringStyle.NO_CLASS_NAME_STYLE, false, false, Sample.class));
+    }
+
     @Test
     void testNonreflectiveConstructorsDoNotReadProperty() {
         withCountingProperties(counting -> {

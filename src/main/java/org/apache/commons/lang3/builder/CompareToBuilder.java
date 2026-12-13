@@ -274,15 +274,13 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         }
         Objects.requireNonNull(lhs, "lhs");
         Objects.requireNonNull(rhs, "rhs");
-        Class<?> lhsClazz = lhs.getClass();
-        if (!lhsClazz.isInstance(rhs)) {
+        final Class<?> lhsClass = lhs.getClass();
+        if (!lhsClass.isInstance(rhs)) {
             throw new ClassCastException();
         }
         final CompareToBuilder compareToBuilder = new CompareToBuilder();
-        reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields);
-        while (lhsClazz.getSuperclass() != null && lhsClazz != reflectUpToClass) {
-            lhsClazz = lhsClazz.getSuperclass();
-            reflectionAppend(lhs, rhs, lhsClazz, compareToBuilder, compareTransients, excludeFields);
+        for (Class<?> clazz = lhsClass; clazz != null; clazz = nextSuperclass(clazz, reflectUpToClass)) {
+            reflectionAppend(lhs, rhs, clazz, compareToBuilder, compareTransients, excludeFields);
         }
         return compareToBuilder.toComparison();
     }

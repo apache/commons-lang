@@ -26,6 +26,8 @@ import java.util.List;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link ReflectionToStringBuilder}.
@@ -110,6 +112,27 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
         assertNull(builder.includeFieldNames);
         assertNull(builder.excludeFieldNames);
         assertEquals("{\"value\":null}", builder.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testUpToClassCheckedAfterAppendingFields(final boolean stopAtNumber) {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(Integer.valueOf(1), ToStringStyle.NO_CLASS_NAME_STYLE) {
+            @Override
+            protected void appendFieldsIn(final Class<?> clazz) {
+                append(clazz.getSimpleName());
+                if (stopAtNumber && clazz == Number.class) {
+                    setUpToClass(clazz);
+                }
+            }
+
+            @Override
+            public Class<?> getUpToClass() {
+                append("limit");
+                return super.getUpToClass();
+            }
+        };
+        assertEquals(stopAtNumber ? "[Integer,limit,Number,limit]" : "[Integer,limit,Number,limit,Object]", builder.build());
     }
 
     @Test

@@ -171,6 +171,17 @@ public abstract class AbstractReflection {
     }
 
     /**
+     * Gets the next superclass to inspect after processing the current class.
+     *
+     * @param current the class just inspected.
+     * @param reflectUpToClass the last class to include, or {@code null} for the entire hierarchy.
+     * @return the superclass, or {@code null} if the limit or the top of the hierarchy has been reached.
+     */
+    static Class<?> nextSuperclass(final Class<?> current, final Class<?> reflectUpToClass) {
+        return current == reflectUpToClass ? null : current.getSuperclass();
+    }
+
+    /**
      * Sets the accessible flag if {@code forceAccessible} is true and the flag is unset.
      *
      * <p>

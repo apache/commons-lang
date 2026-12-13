@@ -937,11 +937,10 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
         } else if (bypassReflectionClasses != null && (bypassReflectionClasses.contains(lhsClass) || bypassReflectionClasses.contains(rhsClass))) {
             isEquals = lhs.equals(rhs);
         } else {
-            reflectionAppend(lhs, rhs, testClass);
-            while (isEquals && testClass.getSuperclass() != null && testClass != reflectUpToClass) {
-                testClass = testClass.getSuperclass();
+            do {
                 reflectionAppend(lhs, rhs, testClass);
-            }
+                testClass = isEquals ? nextSuperclass(testClass, reflectUpToClass) : null;
+            } while (testClass != null);
         }
         return this;
     }

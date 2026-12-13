@@ -406,10 +406,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
         if (object instanceof String) {
             return builder.append(object.hashCode()).toHashCode();
         }
-        Class<?> clazz = object.getClass();
-        reflectionAppend(object, clazz, builder, testTransients, excludeFields);
-        while (clazz.getSuperclass() != null && clazz != reflectUpToClass) {
-            clazz = clazz.getSuperclass();
+        for (Class<?> clazz = object.getClass(); clazz != null; clazz = nextSuperclass(clazz, reflectUpToClass)) {
             reflectionAppend(object, clazz, builder, testTransients, excludeFields);
         }
         return builder.toHashCode();
