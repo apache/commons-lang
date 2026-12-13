@@ -128,6 +128,28 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     private static final ToStringStyle SHORT_STYLE = ToStringStyle.SHORT_PREFIX_STYLE;
 
+    /**
+     * Checks that equal arrays produce no differences for every array overload.
+     *
+     * @param builder the builder to test.
+     */
+    private static void assertEqualArraysProduceNoDiff(final DiffBuilder<String> builder) {
+        // @formatter:off
+        final DiffResult<String> list = builder
+                .append("foo", new boolean[] { false }, new boolean[] { false })
+                .append("foo", new byte[] { 0x01 }, new byte[] { 0x01 })
+                .append("foo", new char[] { 'a' }, new char[] { 'a' })
+                .append("foo", new double[] { 1.0 }, new double[] { 1.0 })
+                .append("foo", new float[] { 1.0F }, new float[] { 1.0F })
+                .append("foo", new int[] { 1 }, new int[] { 1 })
+                .append("foo", new long[] { 1L }, new long[] { 1L })
+                .append("foo", new short[] { 1 }, new short[] { 1 })
+                .append("foo", new Object[] { 1, "two" }, new Object[] { 1, "two" })
+                .build();
+        // @formatter:on
+        assertEquals(0, list.getNumberOfDiffs());
+    }
+
     private boolean assertSingleAccessibleDiff(final DiffResult<TypeTestClass> list) {
         final boolean forceAccessible = isForceAccessible();
         assertEquals(forceAccessible ? 1 : 0, list.getNumberOfDiffs());
@@ -136,38 +158,12 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testArraysEqual() {
-        // @formatter:off
-        final DiffResult<String> list = DiffBuilder.<String>builder().setLeft("String1").setRight("String2").setStyle(SHORT_STYLE).build()
-                .append("foo", new boolean[] { false }, new boolean[] { false })
-                .append("foo", new byte[] { 0x01 }, new byte[] { 0x01 })
-                .append("foo", new char[] { 'a' }, new char[] { 'a' })
-                .append("foo", new double[] { 1.0 }, new double[] { 1.0 })
-                .append("foo", new float[] { 1.0F }, new float[] { 1.0F })
-                .append("foo", new int[] { 1 }, new int[] { 1 })
-                .append("foo", new long[] { 1L }, new long[] { 1L })
-                .append("foo", new short[] { 1 }, new short[] { 1 })
-                .append("foo", new Object[] { 1, "two" }, new Object[] { 1, "two" })
-                .build();
-        // @formatter:on
-        assertEquals(0, list.getNumberOfDiffs());
+        assertEqualArraysProduceNoDiff(DiffBuilder.<String>builder().setLeft("String1").setRight("String2").setStyle(SHORT_STYLE).build());
     }
 
     @Test
     void testArraysEqualDeprecated() {
-        // @formatter:off
-        final DiffResult<String> list = new DiffBuilder<>("String1", "String2", SHORT_STYLE)
-                .append("foo", new boolean[] { false }, new boolean[] { false })
-                .append("foo", new byte[] { 0x01 }, new byte[] { 0x01 })
-                .append("foo", new char[] { 'a' }, new char[] { 'a' })
-                .append("foo", new double[] { 1.0 }, new double[] { 1.0 })
-                .append("foo", new float[] { 1.0F }, new float[] { 1.0F })
-                .append("foo", new int[] { 1 }, new int[] { 1 })
-                .append("foo", new long[] { 1L }, new long[] { 1L })
-                .append("foo", new short[] { 1 }, new short[] { 1 })
-                .append("foo", new Object[] { 1, "two" }, new Object[] { 1, "two" })
-                .build();
-        // @formatter:on
-        assertEquals(0, list.getNumberOfDiffs());
+        assertEqualArraysProduceNoDiff(new DiffBuilder<>("String1", "String2", SHORT_STYLE));
     }
 
     @Test
@@ -285,6 +281,13 @@ class DiffBuilderTest extends AbstractBuilderTest {
         final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
         final DiffResult<String> empty = builder.build();
         assertNullPointerException(() -> builder.append(null, empty));
+    }
+
+    @Test
+    void testDiffResultValidatesArgumentsForEqualObjects() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("same").setRight("same").build();
+        assertEquals("fieldName", assertNullPointerException(() -> builder.append(null, null)).getMessage());
+        assertEquals("diffResult", assertNullPointerException(() -> builder.append("child", null)).getMessage());
     }
 
     @Test
@@ -646,6 +649,25 @@ class DiffBuilderTest extends AbstractBuilderTest {
         class1.style = ToStringStyle.MULTI_LINE_STYLE;
         list = class1.diff(class1);
         assertEquals(ToStringStyle.MULTI_LINE_STYLE, list.getToStringStyle());
+    }
+
+    @Test
+    void testTriviallyEqualObjectsSkipFieldComparisons() {
+        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("same").setRight("same").build();
+        final Object value = new Object() {
+            @Override
+            public boolean equals(final Object obj) {
+                throw new AssertionError("Unexpected field comparison");
+            }
+
+            @Override
+            public int hashCode() {
+                return 1;
+            }
+        };
+        assertSame(builder, builder.append("object", value, "other"));
+        assertSame(builder, builder.append("array", new Object[] { value }, new Object[] { "other" }));
+        assertEquals(0, builder.build().getNumberOfDiffs());
     }
 
     @Test
