@@ -595,8 +595,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final boolean value) {
-        total = total * constant + (value ? 0 : 1);
-        return this;
+        return appendHashCode(value ? 0 : 1);
     }
 
     /**
@@ -607,9 +606,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final boolean[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final boolean element : array) {
                 append(element);
             }
@@ -625,8 +622,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final byte value) {
-        total = total * constant + value;
-        return this;
+        return appendHashCode(value);
     }
 
     /**
@@ -637,9 +633,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final byte[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final byte element : array) {
                 append(element);
             }
@@ -655,8 +649,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final char value) {
-        total = total * constant + value;
-        return this;
+        return appendHashCode(value);
     }
 
     /**
@@ -667,9 +660,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final char[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final char element : array) {
                 append(element);
             }
@@ -696,9 +687,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final double[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final double element : array) {
                 append(element);
             }
@@ -714,8 +703,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final float value) {
-        total = total * constant + Float.floatToIntBits(value);
-        return this;
+        return appendHashCode(Float.floatToIntBits(value));
     }
 
     /**
@@ -726,9 +714,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final float[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final float element : array) {
                 append(element);
             }
@@ -744,8 +730,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final int value) {
-        total = total * constant + value;
-        return this;
+        return appendHashCode(value);
     }
 
     /**
@@ -756,9 +741,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final int[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final int element : array) {
                 append(element);
             }
@@ -778,8 +761,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     //       some stage. There are backwards compat issues, so
     //       that will have to wait for the time being. See LANG-342.
     public HashCodeBuilder append(final long value) {
-        total = total * constant + (int) (value ^ value >> 32);
-        return this;
+        return appendHashCode((int) (value ^ value >> 32));
     }
 
     /**
@@ -790,9 +772,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final long[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final long element : array) {
                 append(element);
             }
@@ -809,15 +789,13 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      */
     public HashCodeBuilder append(final Object object) {
         if (object == null || isRegistered(object)) {
-            total = total * constant;
-            return this;
+            return appendHashCode(0);
         }
         final Object[] path = APPEND_GUARD.path();
         final int level = APPEND_GUARD.enter(path, object);
         if (level == CycleGuard.CYCLE) {
             // Already on the current append path: a cycle.
-            total = total * constant;
-            return this;
+            return appendHashCode(0);
         }
         try {
             appendNonNull(object);
@@ -836,6 +814,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
         if (ObjectUtils.isArray(object)) {
             appendArray(object);
         } else {
+            // Read the running total before calling hashCode(), which may append to this builder.
             total = total * constant + object.hashCode();
         }
     }
@@ -848,9 +827,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final Object[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final Object element : array) {
                 append(element);
             }
@@ -866,8 +843,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final short value) {
-        total = total * constant + value;
-        return this;
+        return appendHashCode(value);
     }
 
     /**
@@ -878,9 +854,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final short[] array) {
-        if (array == null) {
-            total = total * constant;
-        } else {
+        if (checkArray(array)) {
             for (final short element : array) {
                 append(element);
             }
@@ -920,6 +894,17 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
+     * Adds a hash code directly, without invoking an overridden {@link #append(int)}.
+     *
+     * @param hashCode the hash code to add.
+     * @return {@code this} instance.
+     */
+    private HashCodeBuilder appendHashCode(final int hashCode) {
+        total = total * constant + hashCode;
+        return this;
+    }
+
+    /**
      * Adds the result of super.hashCode() to this builder.
      *
      * @param superHashCode
@@ -928,8 +913,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @since 2.0
      */
     public HashCodeBuilder appendSuper(final int superHashCode) {
-        total = total * constant + superHashCode;
-        return this;
+        return appendHashCode(superHashCode);
     }
 
     /**
@@ -941,6 +925,20 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     @Override
     public Integer build() {
         return Integer.valueOf(toHashCode());
+    }
+
+    /**
+     * Appends a zero hash code for a null array.
+     *
+     * @param array the array to check.
+     * @return whether to append the array elements.
+     */
+    private boolean checkArray(final Object array) {
+        if (array == null) {
+            appendHashCode(0);
+            return false;
+        }
+        return true;
     }
 
     /**

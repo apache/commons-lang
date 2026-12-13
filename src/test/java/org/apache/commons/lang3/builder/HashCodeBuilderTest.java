@@ -257,6 +257,24 @@ class HashCodeBuilderTest extends AbstractLangTest {
         assertEquals(first * multiplier - 7, builder.append(-7).build().intValue());
     }
 
+    @Test
+    void testAppendObjectReentrantHashCode() {
+        final HashCodeBuilder builder = new HashCodeBuilder();
+        final Object object = new Object() {
+            @Override
+            public boolean equals(final Object obj) {
+                return this == obj;
+            }
+
+            @Override
+            public int hashCode() {
+                builder.append(42);
+                return 7;
+            }
+        };
+        assertEquals(INITIAL * CONSTANT + 7, builder.append(object).toHashCode());
+    }
+
     /**
      * {@code append(Object)} must not collapse an object whose own {@code hashCode()} is reflection based to the bare
      * initial value. Regression for the cycle guard leaking into the reflection registry.
@@ -275,6 +293,21 @@ class HashCodeBuilderTest extends AbstractLangTest {
         assertNotEquals(h1, h2);
 
         assertTrue(HashCodeBuilder.getReflectionGuard().countReferences() == 0);
+    }
+
+    @Test
+    void testArrayUsesOverriddenAppend() {
+        final HashCodeBuilder builder = new HashCodeBuilder(3, 5) {
+            @Override
+            public HashCodeBuilder append(final int value) {
+                return super.append(value + 1);
+            }
+        };
+        assertEquals(3, builder.append(new int[0]).toHashCode());
+        assertEquals(15, builder.append((int[]) null).toHashCode());
+        assertEquals((15 * 5 + 2) * 5 + 3, builder.append(new int[] { 1, 2 }).toHashCode());
+        final int hash = builder.toHashCode();
+        assertEquals((hash * 5 + 4) * 5 + 6, builder.append((byte) 4).appendSuper(6).toHashCode());
     }
 
     @Test
