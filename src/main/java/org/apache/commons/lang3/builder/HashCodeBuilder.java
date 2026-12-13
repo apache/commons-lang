@@ -489,7 +489,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      * @see HashCodeExclude
      */
     public static int reflectionHashCode(final Object object, final Collection<String> excludeFields) {
-        return reflectionHashCode(object, ReflectionToStringBuilder.toNoNullStringArray(excludeFields));
+        return reflectionHashCode(object, toNoNullStringArray(excludeFields));
     }
 
     /**

@@ -303,7 +303,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @see EqualsExclude
      */
     public static boolean reflectionEquals(final Object lhs, final Object rhs, final Collection<String> excludeFields) {
-        return reflectionEquals(lhs, rhs, ReflectionToStringBuilder.toNoNullStringArray(excludeFields));
+        return reflectionEquals(lhs, rhs, toNoNullStringArray(excludeFields));
     }
 
     /**

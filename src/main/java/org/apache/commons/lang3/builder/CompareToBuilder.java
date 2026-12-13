@@ -311,7 +311,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.2
      */
     public static int reflectionCompare(final Object lhs, final Object rhs, final Collection<String> excludeFields) {
-        return reflectionCompare(lhs, rhs, ReflectionToStringBuilder.toNoNullStringArray(excludeFields));
+        return reflectionCompare(lhs, rhs, toNoNullStringArray(excludeFields));
     }
 
     /**

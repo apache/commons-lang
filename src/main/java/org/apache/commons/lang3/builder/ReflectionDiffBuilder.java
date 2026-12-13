@@ -18,10 +18,8 @@ package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.Objects;
 
-import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -167,11 +165,7 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     private static String[] toExcludeFieldNames(final String[] excludeFieldNames) {
-        if (excludeFieldNames == null) {
-            return ArrayUtils.EMPTY_STRING_ARRAY;
-        }
-        // clone and remove nulls
-        return ArraySorter.sort(ReflectionToStringBuilder.toNoNullStringArray(excludeFieldNames));
+        return ArrayUtils.nullToEmpty(toSortedFieldNames(excludeFieldNames));
     }
 
     private final DiffBuilder<T> diffBuilder;
@@ -225,7 +219,7 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
 
     private boolean accept(final Field field) {
         if (field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) != -1 || Modifier.isTransient(field.getModifiers())
-                || Modifier.isStatic(field.getModifiers()) || Arrays.binarySearch(excludeFieldNames, field.getName()) >= 0) {
+                || Modifier.isStatic(field.getModifiers()) || containsFieldName(excludeFieldNames, field)) {
             // Rejected.
             return false;
         }

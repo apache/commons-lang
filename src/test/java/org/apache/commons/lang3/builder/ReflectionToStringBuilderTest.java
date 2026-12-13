@@ -16,6 +16,7 @@
  */
 package org.apache.commons.lang3.builder;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -68,6 +69,21 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
     }
 
     @Test
+    void testFieldNamesAreSortedCopies() {
+        final String[] include = { "value", null, "a", "value" };
+        final String[] exclude = { "z", "b", null };
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new JsonValue(null), ToStringStyle.JSON_STYLE)
+                .setIncludeFieldNames(include).setExcludeFieldNames(exclude);
+        assertArrayEquals(new String[] { "value", null, "a", "value" }, include);
+        assertArrayEquals(new String[] { "z", "b", null }, exclude);
+        include[0] = "changed";
+        exclude[0] = "value";
+        assertArrayEquals(new String[] { "a", "value", "value" }, builder.getIncludeFieldNames());
+        assertArrayEquals(new String[] { "b", "z" }, builder.getExcludeFieldNames());
+        assertEquals("{\"value\":null}", builder.toString());
+    }
+
+    @Test
     void testJsonStyleUnicodeString() {
         assertEquals("{\"value\":\"\\u6D4B\\u8BD5\"}",
                 ReflectionToStringBuilder.toString(new JsonValue("\u6D4B\u8BD5"), ToStringStyle.JSON_STYLE));
@@ -84,6 +100,16 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
     void testJsonStyleUnicodeSupplementaryCharacter() {
         assertEquals("{\"value\":\"\\uD83D\\uDE00\"}",
                 ReflectionToStringBuilder.toString(new JsonValue("\uD83D\uDE00"), ToStringStyle.JSON_STYLE));
+    }
+
+    @Test
+    void testNullFieldNamesClearFilters() {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new JsonValue(null), ToStringStyle.JSON_STYLE)
+                .setIncludeFieldNames("other").setExcludeFieldNames("value");
+        builder.setIncludeFieldNames((String[]) null).setExcludeFieldNames((String[]) null);
+        assertNull(builder.includeFieldNames);
+        assertNull(builder.excludeFieldNames);
+        assertEquals("{\"value\":null}", builder.toString());
     }
 
     @Test

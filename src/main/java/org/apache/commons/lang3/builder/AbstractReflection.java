@@ -20,11 +20,16 @@ package org.apache.commons.lang3.builder;
 import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Objects;
 import java.util.function.Supplier;
 
+import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.SystemProperties;
+import org.apache.commons.lang3.stream.Streams;
 
 /**
  * Abstracts reflection access for reflection-based classes in this package.
@@ -134,6 +139,17 @@ public abstract class AbstractReflection {
     }
 
     /**
+     * Tests whether a field's name occurs in a sorted array of names.
+     *
+     * @param sortedFieldNames names prepared by {@link #toSortedFieldNames(String[])}, or {@code null}.
+     * @param field the field to look up.
+     * @return whether the array contains the field name.
+     */
+    static boolean containsFieldName(final String[] sortedFieldNames, final Field field) {
+        return sortedFieldNames != null && Arrays.binarySearch(sortedFieldNames, field.getName()) >= 0;
+    }
+
+    /**
      * Gets whether the system property {@code "AbstractReflection.forceAccessible"} is set to true.
      * <p>
      * The parsing rules are defined by {@link Boolean#parseBoolean(String)}.
@@ -191,6 +207,36 @@ public abstract class AbstractReflection {
             accessibleObject.setAccessible(true);
         }
         return accessibleObject.isAccessible();
+    }
+
+    /**
+     * Copies the non-null field names in iteration order.
+     *
+     * @param collection the field names, possibly {@code null}.
+     * @return the field names, or an empty array for a null collection.
+     */
+    static String[] toNoNullStringArray(final Collection<String> collection) {
+        return collection == null ? ArrayUtils.EMPTY_STRING_ARRAY : toNoNullStringArray(collection.toArray());
+    }
+
+    /**
+     * Converts non-null elements to strings in array order.
+     *
+     * @param array the elements to convert.
+     * @return a new array of strings.
+     */
+    static String[] toNoNullStringArray(final Object[] array) {
+        return Streams.nonNull(array).map(Objects::toString).toArray(String[]::new);
+    }
+
+    /**
+     * Copies and sorts the non-null field names for binary search.
+     *
+     * @param fieldNames the field names, possibly {@code null}.
+     * @return a sorted copy, or {@code null} for a null array.
+     */
+    static String[] toSortedFieldNames(final String[] fieldNames) {
+        return fieldNames == null ? null : ArraySorter.sort(toNoNullStringArray(fieldNames));
     }
 
     /**

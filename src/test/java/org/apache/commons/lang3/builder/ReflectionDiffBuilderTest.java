@@ -16,6 +16,7 @@
  */
 package org.apache.commons.lang3.builder;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -662,19 +663,13 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     @Test
     void testGetExcludeFieldNamesWithNullExcludedFieldNames() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder = ReflectionDiffBuilder.<TypeTestClass>builder()
-                .setDiffBuilder(DiffBuilder.<TypeTestClass>builder()
-                        .setLeft(new TypeTestClass())
-                        .setRight(new TypeTestChildClass())
-                        .setStyle(SHORT_STYLE)
-                        .build())
-                .build();
-        // @formatter:on
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(0, excludeFieldNames.length);
-        assertNotNull(reflectionDiffBuilder.build());
+        final ReflectionDiffBuilder.Builder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder()
+                .setDiffBuilder(new TypeTestClass().diffBuilder(new TypeTestChildClass()));
+        assertEquals(0, builder.build().getExcludeFieldNames().length);
+        builder.setExcludeFieldNames("charField");
+        final ReflectionDiffBuilder<TypeTestClass> result = builder.setExcludeFieldNames((String[]) null).build();
+        assertEquals(0, result.getExcludeFieldNames().length);
+        assertNotNull(result.build());
     }
 
     @Test
@@ -692,21 +687,17 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     @Test
     void testGetExcludeFieldNamesWithNullValuesInExcludedFieldNames() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder = ReflectionDiffBuilder.<TypeTestClass>builder()
-                .setDiffBuilder(DiffBuilder.<TypeTestClass>builder()
-                        .setLeft(new TypeTestClass())
-                        .setRight(new TypeTestChildClass())
-                        .setStyle(SHORT_STYLE)
-                        .build())
-                .setExcludeFieldNames("charField", null)
+        final TypeTestClass first = new TypeTestClass();
+        first.charField = 'b';
+        final String[] names = { "intField", null, "charField", "intField" };
+        final ReflectionDiffBuilder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder()
+                .setDiffBuilder(first.diffBuilder(new TypeTestClass()))
+                .setExcludeFieldNames(names)
                 .build();
-        // @formatter:on
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(1, excludeFieldNames.length);
-        assertEquals("charField", excludeFieldNames[0]);
-        assertNotNull(reflectionDiffBuilder.build());
+        assertArrayEquals(new String[] { "intField", null, "charField", "intField" }, names);
+        names[2] = "other";
+        assertArrayEquals(new String[] { "charField", "intField", "intField" }, builder.getExcludeFieldNames());
+        assertEquals(0, builder.build().getNumberOfDiffs());
     }
 
     @Test

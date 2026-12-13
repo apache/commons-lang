@@ -19,15 +19,12 @@ package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.Objects;
 
 import org.apache.commons.lang3.ArraySorter;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
-import org.apache.commons.lang3.stream.Streams;
 
 /**
  * Assists in implementing {@link Object#toString()} methods using reflection.
@@ -97,35 +94,6 @@ import org.apache.commons.lang3.stream.Streams;
  * @since 2.0
  */
 public class ReflectionToStringBuilder extends ToStringBuilder {
-
-    /**
-     * Converts the given Collection into an array of Strings. The returned array does not contain {@code null}
-     * entries. Note that {@link Arrays#sort(Object[])} will throw an {@link NullPointerException} if an array element
-     * is {@code null}.
-     *
-     * @param collection
-     *            The collection to convert
-     * @return A new array of Strings.
-     */
-    static String[] toNoNullStringArray(final Collection<String> collection) {
-        if (collection == null) {
-            return ArrayUtils.EMPTY_STRING_ARRAY;
-        }
-        return toNoNullStringArray(collection.toArray());
-    }
-
-    /**
-     * Returns a new array of Strings without null elements. Internal method used to normalize exclude lists
-     * (arrays and collections). Note that {@link Arrays#sort(Object[])} will throw an {@link NullPointerException}
-     * if an array element is {@code null}.
-     *
-     * @param array
-     *            The array to check
-     * @return The given array or a new array without null.
-     */
-    static String[] toNoNullStringArray(final Object[] array) {
-        return Streams.nonNull(array).map(Objects::toString).toArray(String[]::new);
-    }
 
     /**
      * Builds a {@code toString} value using the default {@link ToStringStyle} through reflection.
@@ -593,13 +561,11 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
             // Reject static fields.
             return false;
         }
-        if (this.excludeFieldNames != null && Arrays.binarySearch(this.excludeFieldNames, field.getName()) >= 0) {
-            // Reject fields from the getExcludeFieldNames list.
+        if (containsFieldName(excludeFieldNames, field)) {
             return false;
         }
         if (ArrayUtils.isNotEmpty(includeFieldNames)) {
-            // Accept fields from the getIncludeFieldNames list. {@code null} or empty means all fields are included. All fields are included by default.
-            return Arrays.binarySearch(this.includeFieldNames, field.getName()) >= 0;
+            return containsFieldName(includeFieldNames, field);
         }
         return !field.isAnnotationPresent(ToStringExclude.class);
     }
@@ -754,12 +720,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return {@code this}
      */
     public ReflectionToStringBuilder setExcludeFieldNames(final String... excludeFieldNamesParam) {
-        if (excludeFieldNamesParam == null) {
-            this.excludeFieldNames = null;
-        } else {
-            // clone and remove nulls
-            this.excludeFieldNames = ArraySorter.sort(toNoNullStringArray(excludeFieldNamesParam));
-        }
+        this.excludeFieldNames = toSortedFieldNames(excludeFieldNamesParam);
         return this;
     }
 
@@ -783,12 +744,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     public ReflectionToStringBuilder setIncludeFieldNames(final String... includeFieldNamesParam) {
-        if (includeFieldNamesParam == null) {
-            this.includeFieldNames = null;
-        } else {
-            // clone and remove nulls
-            this.includeFieldNames = ArraySorter.sort(toNoNullStringArray(includeFieldNamesParam));
-        }
+        this.includeFieldNames = toSortedFieldNames(includeFieldNamesParam);
         return this;
     }
 
