@@ -76,6 +76,25 @@ import org.apache.commons.lang3.Strings;
 public abstract class ToStringStyle implements Serializable {
 
     /**
+     * Formats an array using a type-specific detail or summary method on the supplied style.
+     *
+     * @param <T> the array type.
+     */
+    @FunctionalInterface
+    private interface ArrayAppender<T> {
+
+        /**
+         * Appends the array to the buffer.
+         *
+         * @param style the style to use.
+         * @param buffer the buffer to populate.
+         * @param fieldName the field name.
+         * @param array the non-null array.
+         */
+        void append(ToStringStyle style, StringBuffer buffer, String fieldName, T array);
+    }
+
+    /**
      * Default {@link ToStringStyle}.
      *
      * <p>
@@ -150,66 +169,6 @@ public abstract class ToStringStyle implements Serializable {
         }
 
         @Override
-        public void append(final StringBuffer buffer, final String fieldName, final boolean[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final byte[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final char[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final double[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final float[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final int[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final long[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final Object value, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, value, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final Object[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
-        public void append(final StringBuffer buffer, final String fieldName, final short[] array, final Boolean fullDetail) {
-            checkAppendInput(fieldName, fullDetail);
-            super.append(buffer, fieldName, array, fullDetail);
-        }
-
-        @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final char value) {
             appendValueAsString(buffer, String.valueOf(value));
         }
@@ -280,7 +239,17 @@ public abstract class ToStringStyle implements Serializable {
 
         @Override
         protected void appendFieldStart(final StringBuffer buffer, final String fieldName) {
-            checkFieldName(fieldName);
+            appendFieldStart(buffer, fieldName, Boolean.TRUE);
+        }
+
+        @Override
+        void appendFieldStart(final StringBuffer buffer, final String fieldName, final Boolean fullDetail) {
+            if (fieldName == null) {
+                throw new UnsupportedOperationException("Field names are mandatory when using JsonToStringStyle");
+            }
+            if (!isFullDetail(fullDetail)) {
+                throw new UnsupportedOperationException("FullDetail must be true when using JsonToStringStyle");
+            }
             super.appendFieldStart(buffer, FIELD_NAME_QUOTE + escapeJson(fieldName) + FIELD_NAME_QUOTE);
         }
 
@@ -292,23 +261,6 @@ public abstract class ToStringStyle implements Serializable {
          */
         private void appendValueAsString(final StringBuffer buffer, final String value) {
             buffer.append('"').append(escapeJson(value)).append('"');
-        }
-
-        private void checkAppendInput(final String fieldName, final Boolean fullDetail) {
-            checkFieldName(fieldName);
-            checkIsFullDetail(fullDetail);
-        }
-
-        private void checkFieldName(final String fieldName) {
-            if (fieldName == null) {
-                throw new UnsupportedOperationException("Field names are mandatory when using JsonToStringStyle");
-            }
-        }
-
-        private void checkIsFullDetail(final Boolean fullDetail) {
-            if (!isFullDetail(fullDetail)) {
-                throw new UnsupportedOperationException("FullDetail must be true when using JsonToStringStyle");
-            }
         }
 
         private String escapeJson(final String input) {
@@ -1053,15 +1005,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final boolean[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1086,15 +1030,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final byte[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1119,15 +1055,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final char[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1152,15 +1080,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final double[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1185,15 +1105,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final float[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1218,15 +1130,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final int[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1251,15 +1155,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final long[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1271,7 +1167,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final Object value, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
+        appendFieldStart(buffer, fieldName, fullDetail);
         if (value == null) {
             appendNullText(buffer, fieldName);
         } else {
@@ -1289,15 +1185,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final Object[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
-        if (array == null) {
-            appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
-        } else {
-            appendSummary(buffer, fieldName, array);
-        }
-        appendFieldEnd(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1322,13 +1210,29 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final short[] array, final Boolean fullDetail) {
-        appendFieldStart(buffer, fieldName);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
+    }
+
+    /**
+     * Appends an array field using the formatting methods for its declared array type.
+     *
+     * @param <T> the array type.
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append, possibly {@code null}.
+     * @param fullDetail whether to show full detail, or {@code null} to use the style's default.
+     * @param detail the detail method for this array type.
+     * @param summary the summary method for this array type.
+     */
+    private <T> void appendArray(final StringBuffer buffer, final String fieldName, final T array, final Boolean fullDetail,
+            final ArrayAppender<T> detail, final ArrayAppender<T> summary) {
+        appendFieldStart(buffer, fieldName, fullDetail);
         if (array == null) {
             appendNullText(buffer, fieldName);
         } else if (isFullDetail(fullDetail)) {
-            appendDetail(buffer, fieldName, array);
+            detail.append(this, buffer, fieldName, array);
         } else {
-            appendSummary(buffer, fieldName, array);
+            summary.append(this, buffer, fieldName, array);
         }
         appendFieldEnd(buffer, fieldName);
     }
@@ -1765,6 +1669,17 @@ public abstract class ToStringStyle implements Serializable {
             buffer.append(fieldName);
             buffer.append(getFieldNameValueSeparator());
         }
+    }
+
+    /**
+     * Starts an object or array field, allowing styles to validate the detail request before writing to the buffer.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param fullDetail whether to show full detail, or {@code null} to use the style's default.
+     */
+    void appendFieldStart(final StringBuffer buffer, final String fieldName, final Boolean fullDetail) {
+        appendFieldStart(buffer, fieldName);
     }
 
     /**

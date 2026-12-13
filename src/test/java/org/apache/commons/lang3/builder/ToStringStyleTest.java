@@ -53,6 +53,37 @@ class ToStringStyleTest extends AbstractLangTest {
     }
 
     @Test
+    void testArrayFormattingOverrides() {
+        final ToStringStyle style = new ToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendDetail(final StringBuffer buffer, final String fieldName, final int[] array) {
+                buffer.append("detail");
+            }
+
+            @Override
+            protected void appendInternal(final StringBuffer buffer, final String fieldName, final Object value, final boolean detail) {
+                buffer.append("object");
+            }
+
+            @Override
+            protected void appendSummary(final StringBuffer buffer, final String fieldName, final int[] array) {
+                buffer.append("summary");
+            }
+        };
+        style.setDefaultFullDetail(false);
+        final StringBuffer buffer = new StringBuffer();
+        final int[] array = { 1 };
+        style.append(buffer, "a", array, true);
+        style.append(buffer, "b", array, false);
+        style.append(buffer, "c", array, null);
+        style.append(buffer, "d", (int[]) null, true);
+        style.append(buffer, "e", (Object) array, true);
+        assertEquals("a=detail,b=summary,c=summary,d=<null>,e=object,", buffer.toString());
+    }
+
+    @Test
     void testSetArrayEnd() {
         final ToStringStyle style = new ToStringStyleImpl();
         style.setArrayEnd(null);

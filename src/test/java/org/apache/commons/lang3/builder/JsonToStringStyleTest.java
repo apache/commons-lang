@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
 import org.junit.jupiter.api.AfterEach;
@@ -142,6 +143,19 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
 
     private final Integer base = Integer.valueOf(5);
 
+    /**
+     * Checks the typed array overload, including a null array, and the object overload.
+     *
+     * @param <T> the array type.
+     * @param array the test array.
+     * @param append the builder's append method for this array type.
+     */
+    private <T> void assertArrayRequiresFieldName(final T array, final Consumer<T> append) {
+        assertThrows(UnsupportedOperationException.class, () -> append.accept(array));
+        assertThrows(UnsupportedOperationException.class, () -> append.accept(null));
+        assertThrows(UnsupportedOperationException.class, () -> new ToStringBuilder(base).append((Object) array));
+    }
+
     @BeforeEach
     public void setUp() {
         ToStringBuilder.setDefaultStyle(ToStringStyle.JSON_STYLE);
@@ -230,22 +244,16 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
     void testBooleanArray() {
         final boolean[] array = { true, false };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"booleanArray\":[true,false]}", toStringBuilder.append("booleanArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
     void testByteArray() {
         final byte[] array = { 1, 2, -3, 4 };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"byteArray\":[1,2,-3,4]}", toStringBuilder.append("byteArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
@@ -259,11 +267,8 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
     void testCharArray() {
         final char[] array = { '1', '2', '3', '4' };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"charArray\":[\"1\",\"2\",\"3\",\"4\"]}", toStringBuilder.append("charArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
@@ -348,33 +353,24 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
     void testDoubleArray() {
         final double[] array = { 1, 2, -3, 4 };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"doubleArray\":[1.0,2.0,-3.0,4.0]}", toStringBuilder.append("doubleArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
     void testFloatArray() {
         final float[] array = { 1, 2, -3, 4 };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"floatArray\":[1.0,2.0,-3.0,4.0]}", toStringBuilder.append("floatArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
     void testIntArray() {
         final int[] array = { 1, 2, -3, 4 };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"intArray\":[1,2,-3,4]}", toStringBuilder.append("intArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
@@ -424,21 +420,16 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
     void testLongArray() {
         final long[] array = { 1, 2, -3, 4 };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"longArray\":[1,2,-3,4]}", toStringBuilder.append("longArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
     void testLongArrayArray() {
         final long[][] array = { { 1, 2 }, null, { 5 } };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[][]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
+        assertEquals("{\"matrix\":[[1,2],null,[5]]}", toStringBuilder.append("matrix", array).toString());
     }
 
     @Test
@@ -525,11 +516,8 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
     void testObjectArray() {
         final Object[] array = { null, base, new int[] { 3, 6 } };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"objectArray\":[null,5,[3,6]]}", toStringBuilder.append("objectArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
@@ -566,6 +554,16 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testRejectsSummaryBeforeAppending() {
+        final StringBuffer buffer = new StringBuffer("{");
+        final ToStringStyle style = ToStringStyle.JSON_STYLE;
+        assertThrows(UnsupportedOperationException.class, () -> style.append(buffer, "field", new int[] { 1 }, false));
+        assertThrows(UnsupportedOperationException.class, () -> style.append(buffer, "field", (Object[]) null, false));
+        assertThrows(UnsupportedOperationException.class, () -> style.append(buffer, "field", (Object) null, false));
+        assertEquals("{", buffer.toString());
+    }
+
+    @Test
     void testRootMap() {
         final Map<String, Object> map = new LinkedHashMap<>();
         map.put("k1", "v1");
@@ -579,11 +577,8 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
     void testShortArray() {
         final short[] array = { 1, 2, -3, 4 };
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append(array).toString());
+        assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"shortArray\":[1,2,-3,4]}", toStringBuilder.append("shortArray", array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((long[]) null).toString());
-        assertThrows(UnsupportedOperationException.class, () -> toStringBuilder.append((Object) array).toString());
     }
 
     @Test
