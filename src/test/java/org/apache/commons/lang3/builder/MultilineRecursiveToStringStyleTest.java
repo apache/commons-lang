@@ -18,6 +18,7 @@
 package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -57,6 +58,15 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
 
         Customer(final String name) {
             this.name = name;
+        }
+    }
+
+    private enum ThrowingValue {
+        INSTANCE;
+
+        @Override
+        public String toString() {
+            throw new IllegalStateException("Cannot format array element");
         }
     }
 
@@ -293,6 +303,16 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
                 + "    A" + LS
                 + "  }");
         assertEqualsIfAccessible(exp, toString(wa));
+    }
+
+    @Test
+    void testIndentationRestoredAfterNestedArrayFailure() {
+        final MultilineRecursiveToStringStyle style = new MultilineRecursiveToStringStyle();
+        final Object[][] failing = { { ThrowingValue.INSTANCE } };
+        assertThrows(IllegalStateException.class, () -> ReflectionToStringBuilder.toString(failing, style));
+
+        final String[] values = { "a", "b" };
+        assertEquals(toString(values), ReflectionToStringBuilder.toString(values, style));
     }
 
     @Test
