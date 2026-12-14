@@ -119,6 +119,30 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         // @formatter:on
     }
 
+    static Stream<Arguments> lastIndexOfAnyBut_withSurrogateChars() {
+        // @formatter:off
+        return Stream.of(
+            arguments(CharU20000 + CharU20001,    CharU20000, 2),
+            arguments(CharU20000 + CharU20001,    CharU20001, 0),
+            arguments(CharU20000 + CharU20001,    "abcd" + CharUSuppCharLow, 2),
+            arguments(CharU20000 + CharU20001,    "abcd" + CharUSuppCharHigh, 2),
+            arguments(CharU20000,                 CharU20000, -1),
+            arguments(CharU20000,                 CharU20001, 0),
+            arguments(CharUSuppCharHigh + "aaaa", CharUSuppCharHigh + "abcd", -1),
+            arguments(CharUSuppCharHigh + "baaa", CharUSuppCharHigh + "abcd", -1),
+            arguments(CharUSuppCharHigh + "aaaa", CharU20000 + "abcd", 0),
+            arguments("aaaa" + CharUSuppCharHigh, CharU20000 + "abcd", 4),
+            arguments(CharUSuppCharLow + "aaaa",  CharU20000 + "abcd", 0),
+            arguments("aaaa" + CharUSuppCharLow,  CharU20000 + "abcd", 4),
+            arguments(CharU20000 + "aaaa",        CharUSuppCharLow + "ab" + CharUSuppCharHigh + "cd", 0),
+            arguments(CharU20000 + "aaaa",        "abcd", 0),
+            arguments(CharU20000 + "aaaa",        "abcd" + CharUSuppCharHigh, 0),
+            arguments(CharU20000 + "aaaa",        "abcd" + CharUSuppCharLow, 0),
+            arguments("aaaa" + CharU20000,        CharU20000 + "abcd", -1)
+        );
+        // @formatter:on
+    }
+
     @Test
     void testCompare_StringString() {
         assertEquals(0, StringUtils.compare(null, null));
@@ -749,6 +773,58 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(-1, StringUtils.lastIndexOfAny("", new String[] {null}));
         assertEquals(-1, StringUtils.lastIndexOfAny(FOOBAR, new String[] {null}));
         assertEquals(-1, StringUtils.lastIndexOfAny(null, new String[] {null}));
+    }
+
+    @Test
+    void testLastIndexOfAnyBut_StringCharArray() {
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null, (char[]) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null, 'a', 'b'));
+
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("", (char[]) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(""));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("", 'a', 'b'));
+
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("zzabyycdxx", (char[]) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("zzabyycdxx"));
+        assertEquals(9, StringUtils.lastIndexOfAnyBut("zzabyycdxx", 'z', 'a'));
+        assertEquals(9, StringUtils.lastIndexOfAnyBut("zzabyycdxx", 'b', 'y'));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("aba", 'a', 'b'));
+        assertEquals(1, StringUtils.lastIndexOfAnyBut("ab", 'z'));
+        assertEquals(0, StringUtils.lastIndexOfAnyBut("ab", 'z', 'b'));
+        assertEquals(0, StringUtils.lastIndexOfAnyBut(new StringBuilder("caab"), 'a', 'b'));
+    }
+
+    @ParameterizedTest
+    @MethodSource("lastIndexOfAnyBut_withSurrogateChars")
+    void testLastIndexOfAnyBut_StringCharArrayWithSurrogateChars(final CharSequence seq, final String searchChars, final int expected) {
+        assertEquals(expected, StringUtils.lastIndexOfAnyBut(seq, searchChars.toCharArray()));
+    }
+
+    @Test
+    void testLastIndexOfAnyBut_StringString() {
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null, (String) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null, ""));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null, "ab"));
+
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("", (String) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("", ""));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("", "ab"));
+
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("zzabyycdxx", (String) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("zzabyycdxx", ""));
+        assertEquals(9, StringUtils.lastIndexOfAnyBut("zzabyycdxx", "za"));
+        assertEquals(9, StringUtils.lastIndexOfAnyBut("zzabyycdxx", "by"));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("aba", "ab"));
+        assertEquals(1, StringUtils.lastIndexOfAnyBut("ab", "z"));
+        assertEquals(0, StringUtils.lastIndexOfAnyBut("ab", "zb"));
+        assertEquals(0, StringUtils.lastIndexOfAnyBut(new StringBuilder("caab"), "ab"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("lastIndexOfAnyBut_withSurrogateChars")
+    void testLastIndexOfAnyBut_StringStringWithSurrogateChars(final CharSequence seq, final CharSequence searchChars, final int expected) {
+        assertEquals(expected, StringUtils.lastIndexOfAnyBut(seq, searchChars));
     }
 
     @Test
