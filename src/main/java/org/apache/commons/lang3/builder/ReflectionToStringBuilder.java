@@ -527,10 +527,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
             final T object, final ToStringStyle style, final StringBuffer buffer,
             final Class<? super T> reflectUpToClass, final boolean outputTransients, final boolean outputStatics,
             final boolean excludeNullValues) {
-        super(object, style, buffer);
-        setUpToClass(reflectUpToClass);
-        setAppendTransients(outputTransients);
-        setAppendStatics(outputStatics);
+        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics);
         setExcludeNullValues(excludeNullValues);
     }
 
