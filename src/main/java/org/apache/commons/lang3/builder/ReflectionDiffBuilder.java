@@ -17,11 +17,9 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.Objects;
 
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
 
 /**
@@ -218,12 +216,7 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     private boolean accept(final Field field) {
-        if (field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) != -1 || Modifier.isTransient(field.getModifiers())
-                || Modifier.isStatic(field.getModifiers()) || containsFieldName(excludeFieldNames, field)) {
-            // Rejected.
-            return false;
-        }
-        return !field.isAnnotationPresent(DiffExclude.class);
+        return acceptField(field, false) && !containsFieldName(excludeFieldNames, field) && !field.isAnnotationPresent(DiffExclude.class);
     }
 
     /**

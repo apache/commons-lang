@@ -123,6 +123,20 @@ public abstract class AbstractReflection {
     }
 
     /**
+     * Tests whether a field passes the modifier and name checks shared by comparison, equality, hashing, and diffing.
+     *
+     * @param field the field to test.
+     * @param useTransients whether to include transient fields.
+     * @return whether the field is eligible before checking exclusion lists and annotations.
+     */
+    static boolean acceptField(final Field field, final boolean useTransients) {
+        final int modifiers = field.getModifiers();
+        return !Modifier.isStatic(modifiers)
+                && (useTransients || !Modifier.isTransient(modifiers))
+                && field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) < 0;
+    }
+
+    /**
      * Tests whether a field passes the common filters for comparison, equality, and hashing.
      *
      * @param field the field to test.
@@ -131,12 +145,7 @@ public abstract class AbstractReflection {
      * @return whether the field is eligible before applying builder-specific annotations.
      */
     static boolean acceptField(final Field field, final boolean useTransients, final String[] excludeFields) {
-        final int modifiers = field.getModifiers();
-        final String name = field.getName();
-        return !Modifier.isStatic(modifiers)
-                && (useTransients || !Modifier.isTransient(modifiers))
-                && name.indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) < 0
-                && !ArrayUtils.contains(excludeFields, name);
+        return acceptField(field, useTransients) && !ArrayUtils.contains(excludeFields, field.getName());
     }
 
     /**
