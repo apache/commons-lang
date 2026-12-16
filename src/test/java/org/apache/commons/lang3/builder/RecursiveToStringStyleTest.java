@@ -250,6 +250,25 @@ class RecursiveToStringStyleTest extends AbstractLangTest {
                 new ToStringBuilder(base).append(new Object[] { null, base, new Boolean[] { true, false } }).toString());
     }
 
+    @Test
+    void testRepeatedValuesAcceptedByCustomStyle() {
+        final RecursiveToStringStyle style = new RecursiveToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected boolean accept(final Class<?> clazz) {
+                return true;
+            }
+
+            @Override
+            public void appendDetail(final StringBuffer buffer, final String fieldName, final Object value) {
+                buffer.append(value);
+            }
+        };
+        final Object[] values = { BigInteger.TEN, Boolean.TRUE, 'x' };
+        assertEquals(baseStr + "[{10,true,x},{10,true,x}]", new ToStringBuilder(base, style).append(values).append(values).toString());
+    }
+
     /**
      * A shared (acyclic) reference is detailed once per top-level call; the second occurrence
      * is rendered in the abbreviated {@code Object.toString()} format instead of re-traversed.

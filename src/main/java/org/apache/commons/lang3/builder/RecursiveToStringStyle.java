@@ -218,8 +218,7 @@ public class RecursiveToStringStyle extends ToStringStyle {
     protected void appendInternal(final StringBuffer buffer, final String fieldName, final Object value, final boolean detail) {
         final boolean owner = startStyleTraversal(buffer);
         try {
-            if (detail && value != null && accept(value.getClass())
-                    && !(value instanceof Number || value instanceof Boolean || value instanceof Character)) {
+            if (detail && value != null && accept(value.getClass()) && !isExcludedFromCycleDetection(value)) {
                 if (isVisited(value)) {
                     appendCyclicObject(buffer, fieldName, value);
                     return;

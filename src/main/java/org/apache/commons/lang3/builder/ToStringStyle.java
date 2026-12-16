@@ -695,7 +695,7 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
-     * Ends a direct recursive-style traversal.
+     * Ends the active traversal if the caller started it.
      *
      * @param owner whether the caller started the traversal.
      */
@@ -714,9 +714,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param clear whether the builder completed or an append failed.
      */
     static void endTraversal(final StringBuffer buffer, final Traversal traversal, final boolean owner, final boolean clear) {
-        if (owner) {
-            TRAVERSAL_ACTIVE.remove();
-        }
+        endStyleTraversal(owner);
         if (clear) {
             clearTraversal(buffer, traversal);
         }
@@ -777,6 +775,16 @@ public abstract class ToStringStyle implements Serializable {
             traversals.put(buffer, new WeakReference<>(traversal));
         }
         return traversal;
+    }
+
+    /**
+     * Tests whether the value's type is excluded from cycle detection.
+     *
+     * @param value the value to test.
+     * @return {@code true} for a {@link Number}, {@link Boolean}, or {@link Character}.
+     */
+    static boolean isExcludedFromCycleDetection(final Object value) {
+        return value instanceof Number || value instanceof Boolean || value instanceof Character;
     }
 
     /**
@@ -1732,7 +1740,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param detail    output detail or not.
      */
     protected void appendInternal(final StringBuffer buffer, final String fieldName, final Object value, final boolean detail) {
-        if (isRegistered(value) && !(value instanceof Number || value instanceof Boolean || value instanceof Character)) {
+        if (isRegistered(value) && !isExcludedFromCycleDetection(value)) {
             appendCyclicObject(buffer, fieldName, value);
             return;
         }
