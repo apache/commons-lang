@@ -1229,12 +1229,26 @@ public abstract class ToStringStyle implements Serializable {
         appendFieldStart(buffer, fieldName, fullDetail);
         if (array == null) {
             appendNullText(buffer, fieldName);
-        } else if (isFullDetail(fullDetail)) {
-            detail.append(this, buffer, fieldName, array);
         } else {
-            summary.append(this, buffer, fieldName, array);
+            appendArrayValue(buffer, fieldName, array, isFullDetail(fullDetail), detail, summary);
         }
         appendFieldEnd(buffer, fieldName);
+    }
+
+    /**
+     * Appends a non-null array at the resolved detail level without adding field delimiters.
+     *
+     * @param <T> the array type.
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     * @param fullDetail whether to show full detail.
+     * @param detail the detail method for this array type.
+     * @param summary the summary method for this array type.
+     */
+    private <T> void appendArrayValue(final StringBuffer buffer, final String fieldName, final T array, final boolean fullDetail,
+            final ArrayAppender<T> detail, final ArrayAppender<T> summary) {
+        (fullDetail ? detail : summary).append(this, buffer, fieldName, array);
     }
 
     /**
@@ -1737,59 +1751,23 @@ public abstract class ToStringStyle implements Serializable {
                     appendSummarySize(buffer, fieldName, ((Map<?, ?>) value).size());
                 }
             } else if (value instanceof long[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (long[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (long[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (long[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof int[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (int[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (int[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (int[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof short[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (short[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (short[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (short[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof byte[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (byte[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (byte[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (byte[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof char[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (char[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (char[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (char[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof double[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (double[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (double[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (double[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof float[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (float[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (float[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (float[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (value instanceof boolean[]) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (boolean[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (boolean[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (boolean[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (ObjectUtils.isArray(value)) {
-                if (detail) {
-                    appendDetail(buffer, fieldName, (Object[]) value);
-                } else {
-                    appendSummary(buffer, fieldName, (Object[]) value);
-                }
+                appendArrayValue(buffer, fieldName, (Object[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (detail) {
                 appendDetail(buffer, fieldName, value);
             } else {

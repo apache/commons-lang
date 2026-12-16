@@ -84,6 +84,23 @@ class ToStringStyleTest extends AbstractLangTest {
     }
 
     @Test
+    void testNestedArraySummaries() {
+        final ToStringStyle style = new ToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendSummary(final StringBuffer buffer, final String fieldName, final int[] array) {
+                buffer.append("ints=").append(array.length);
+            }
+        };
+        style.setArrayContentDetail(false);
+        final Object[] arrays = { new boolean[1], new byte[2], new char[3], new double[4], new float[5], new int[6], new long[7], new short[8], new String[9] };
+        final StringBuffer buffer = new StringBuffer();
+        style.append(buffer, "arrays", arrays, true);
+        assertEquals("arrays={<size=1>,<size=2>,<size=3>,<size=4>,<size=5>,ints=6,<size=7>,<size=8>,<size=9>},", buffer.toString());
+    }
+
+    @Test
     void testSetArrayEnd() {
         final ToStringStyle style = new ToStringStyleImpl();
         style.setArrayEnd(null);
