@@ -106,11 +106,13 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
 
     @Test
     void testNullFieldNamesClearFilters() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new JsonValue(null), ToStringStyle.JSON_STYLE)
-                .setIncludeFieldNames("other").setExcludeFieldNames("value");
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new JsonValue(null), ToStringStyle.JSON_STYLE);
+        assertNull(builder.getIncludeFieldNames());
+        assertNull(builder.getExcludeFieldNames());
+        builder.setIncludeFieldNames("other").setExcludeFieldNames("value");
         builder.setIncludeFieldNames((String[]) null).setExcludeFieldNames((String[]) null);
-        assertNull(builder.includeFieldNames);
-        assertNull(builder.excludeFieldNames);
+        assertNull(builder.getIncludeFieldNames());
+        assertNull(builder.getExcludeFieldNames());
         assertEquals("{\"value\":null}", builder.toString());
     }
 

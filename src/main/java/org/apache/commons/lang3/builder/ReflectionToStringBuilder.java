@@ -605,22 +605,22 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     }
 
     /**
-     * Gets the excludeFieldNames.
+     * Gets the field names to exclude.
      *
-     * @return The excludeFieldNames.
+     * @return A copy of the field names to exclude, or {@code null} if the filter is unset.
      */
     public String[] getExcludeFieldNames() {
-        return this.excludeFieldNames.clone();
+        return ArrayUtils.clone(excludeFieldNames);
     }
 
     /**
-     * Gets the includeFieldNames
+     * Gets the field names to include.
      *
-     * @return The includeFieldNames.
+     * @return A copy of the field names to include, or {@code null} if the filter is unset.
      * @since 3.13.0
      */
     public String[] getIncludeFieldNames() {
-        return this.includeFieldNames.clone();
+        return ArrayUtils.clone(includeFieldNames);
     }
 
     /**
