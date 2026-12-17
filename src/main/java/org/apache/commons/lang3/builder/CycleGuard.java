@@ -182,8 +182,7 @@ abstract class CycleGuard {
             }
             int index = 0;
             for (Object left; (left = path[index]) != null; index += 2) {
-                final Object right = path[index + 1];
-                if (left == lhs && right == rhs || left == rhs && right == lhs) {
+                if (isSamePair(left, path[index + 1], lhs, rhs)) {
                     return CYCLE;
                 }
             }
@@ -251,7 +250,7 @@ abstract class CycleGuard {
                 return false;
             }
             final PairKey other = (PairKey) obj;
-            return other.left == left && other.right == right || other.left == right && other.right == left;
+            return isSamePair(left, right, other.left, other.right);
         }
 
         @Override
@@ -274,6 +273,19 @@ abstract class CycleGuard {
      * Returned by {@code enter} for a level deeper than {@link #LEVELS}, tracked in the map.
      */
     private static final int DEEP = LEVELS;
+
+    /**
+     * Tests whether two pairs contain the same object references in either order.
+     *
+     * @param left1 the left object of the first pair.
+     * @param right1 the right object of the first pair.
+     * @param left2 the left object of the second pair.
+     * @param right2 the right object of the second pair.
+     * @return whether the pairs match by identity in either order.
+     */
+    private static boolean isSamePair(final Object left1, final Object right1, final Object left2, final Object right2) {
+        return left1 == left2 && right1 == right2 || left1 == right2 && right1 == left2;
+    }
 
     /**
      * Creates a guard for single objects.
