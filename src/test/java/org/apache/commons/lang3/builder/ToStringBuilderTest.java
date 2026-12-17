@@ -213,6 +213,17 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     // See LANG-1337 for more.
     private static final int ARRAYLIST_INITIAL_CAPACITY = 10;
 
+    /**
+     * Names an array by its runtime type for parameterized tests.
+     *
+     * @param array the array to format.
+     * @param expectedSuffix the expected output after the object identity.
+     * @return the named array and expected suffix.
+     */
+    private static Arguments arrayWithSuffix(final Object array, final String expectedSuffix) {
+        return Arguments.of(Named.of(array.getClass().getTypeName(), array), expectedSuffix);
+    }
+
     private static void assertReflectionToString(final String expected, final Object value) {
         assertEquals(expected, ToStringBuilder.reflectionToString(value));
         assertReflectionToString(expected, value, null);
@@ -225,34 +236,44 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         assertEquals(expected, ToStringBuilder.reflectionToString(value, style, false, null));
     }
 
-    private static Arguments reflectionArray(final Object array, final String expectedSuffix) {
-        return Arguments.of(Named.of(array.getClass().getTypeName(), array), expectedSuffix);
+    /**
+     * Supplies two-dimensional primitive arrays for both append and reflection tests.
+     *
+     * @return the arrays and their expected suffixes.
+     */
+    static Stream<Arguments> multidimensionalArrays() {
+        return Stream.of(
+                arrayWithSuffix(new boolean[][] { { true, false }, null, { false } }, "[{{true,false},<null>,{false}}]"),
+                arrayWithSuffix(new byte[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
+                arrayWithSuffix(new char[][] { { 'A', 'B' }, null, { 'p' } }, "[{{A,B},<null>,{p}}]"),
+                arrayWithSuffix(new double[][] { { 1.0, 2.29686 }, null, { Double.NaN } }, "[{{1.0,2.29686},<null>,{NaN}}]"),
+                arrayWithSuffix(new float[][] { { 1.0f, 2.29686f }, null, { Float.NaN } }, "[{{1.0,2.29686},<null>,{NaN}}]"),
+                arrayWithSuffix(new int[][] { {}, { 1 } }, "[{{},{1}}]"),
+                arrayWithSuffix(new int[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
+                arrayWithSuffix(new long[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
+                arrayWithSuffix(new short[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"));
     }
 
-    static Stream<Arguments> reflectionArrays() {
+    /**
+     * Supplies one-dimensional arrays for reflection tests.
+     *
+     * @return the arrays and their expected suffixes.
+     */
+    static Stream<Arguments> oneDimensionalArrays() {
         return Stream.of(
-                reflectionArray(new boolean[] { true, false, false }, "[{true,false,false}]"),
-                reflectionArray(new boolean[][] { { true, false }, null, { false } }, "[{{true,false},<null>,{false}}]"),
-                reflectionArray(new byte[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
-                reflectionArray(new byte[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
-                reflectionArray(new char[] { 'A', '2', '_', 'D' }, "[{A,2,_,D}]"),
-                reflectionArray(new char[][] { { 'A', 'B' }, null, { 'p' } }, "[{{A,B},<null>,{p}}]"),
-                reflectionArray(new double[] { 1.0, 2.9876, -3.00001, 4.3 }, "[{1.0,2.9876,-3.00001,4.3}]"),
-                reflectionArray(new double[][] { { 1.0, 2.29686 }, null, { Double.NaN } }, "[{{1.0,2.29686},<null>,{NaN}}]"),
-                reflectionArray(new float[] { 1.0f, 2.9876f, -3.00001f, 4.3f }, "[{1.0,2.9876,-3.00001,4.3}]"),
-                reflectionArray(new float[][] { { 1.0f, 2.29686f }, null, { Float.NaN } }, "[{{1.0,2.29686},<null>,{NaN}}]"),
-                reflectionArray(new int[0], "[{}]"),
-                reflectionArray(new int[] { 42 }, "[{42}]"),
-                reflectionArray(new int[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
-                reflectionArray(new int[][] { {}, { 1 } }, "[{{},{1}}]"),
-                reflectionArray(new int[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
-                reflectionArray(new long[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
-                reflectionArray(new long[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
-                reflectionArray(new short[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
-                reflectionArray(new short[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
-                reflectionArray(new Object[0], "[{}]"),
-                reflectionArray(new Object[] { null, null }, "[{<null>,<null>}]"),
-                reflectionArray(new Object[] { null, 5, new int[] { 3, 6 } }, "[{<null>,5,{3,6}}]"));
+                arrayWithSuffix(new boolean[] { true, false, false }, "[{true,false,false}]"),
+                arrayWithSuffix(new byte[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                arrayWithSuffix(new char[] { 'A', '2', '_', 'D' }, "[{A,2,_,D}]"),
+                arrayWithSuffix(new double[] { 1.0, 2.9876, -3.00001, 4.3 }, "[{1.0,2.9876,-3.00001,4.3}]"),
+                arrayWithSuffix(new float[] { 1.0f, 2.9876f, -3.00001f, 4.3f }, "[{1.0,2.9876,-3.00001,4.3}]"),
+                arrayWithSuffix(new int[0], "[{}]"),
+                arrayWithSuffix(new int[] { 42 }, "[{42}]"),
+                arrayWithSuffix(new int[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                arrayWithSuffix(new long[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                arrayWithSuffix(new short[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                arrayWithSuffix(new Object[0], "[{}]"),
+                arrayWithSuffix(new Object[] { null, null }, "[{<null>,<null>}]"),
+                arrayWithSuffix(new Object[] { null, 5, new int[] { 3, 6 } }, "[{<null>,5,{3,6}}]"));
     }
 
     private final Integer base = Integer.valueOf(5);
@@ -367,6 +388,14 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         assertAppendArray(array, "{1,2,-3,4}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
 
+    @ParameterizedTest(name = "{0} with suffix {1}")
+    @MethodSource("multidimensionalArrays")
+    void testAppendMultidimensionalArray(final Object[] array, final String expectedSuffix) {
+        final String expected = baseStr + expectedSuffix;
+        assertEquals(expected, new ToStringBuilder(base).append(array).toString());
+        assertEquals(expected, new ToStringBuilder(base).append((Object) array).toString());
+    }
+
     @Test
     void testAppendObjectArrayWithFieldName() {
         final Object[] array = { null, base, new int[] { 3, 6 } };
@@ -429,16 +458,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testBooleanArrayArray() {
-        boolean[][] array = { { true, false }, null, { false } };
-        assertEquals(baseStr + "[{{true,false},<null>,{false}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{true,false},<null>,{false}}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
     void testByte() {
         assertEquals(baseStr + "[3]", new ToStringBuilder(base).append((byte) 3).toString());
         assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", (byte) 3).toString());
@@ -456,16 +475,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testByteArrayArray() {
-        byte[][] array = { { 1, 2 }, null, { 5 } };
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
     void testChar() {
         assertEquals(baseStr + "[A]", new ToStringBuilder(base).append((char) 65).toString());
         assertEquals(baseStr + "[a=A]", new ToStringBuilder(base).append("a", (char) 65).toString());
@@ -477,16 +486,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         char[] array = { 'A', '2', '_', 'D' };
         assertEquals(baseStr + "[{A,2,_,D}]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[{A,2,_,D}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
-    void testCharArrayArray() {
-        char[][] array = { { 'A', 'B' }, null, { 'p' } };
-        assertEquals(baseStr + "[{{A,B},<null>,{p}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{A,B},<null>,{p}}]", new ToStringBuilder(base).append((Object) array).toString());
         array = null;
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
@@ -540,16 +539,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testDoubleArrayArray() {
-        double[][] array = { { 1.0, 2.29686 }, null, { Double.NaN } };
-        assertEquals(baseStr + "[{{1.0,2.29686},<null>,{NaN}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{1.0,2.29686},<null>,{NaN}}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
     void testFloat() {
         assertEquals(baseStr + "[3.2]", new ToStringBuilder(base).append((float) 3.2).toString());
         assertEquals(baseStr + "[a=3.2]", new ToStringBuilder(base).append("a", (float) 3.2).toString());
@@ -561,16 +550,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         float[] array = { 1.0f, 2.9876f, -3.00001f, 4.3f };
         assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
-    void testFloatArrayArray() {
-        float[][] array = { { 1.0f, 2.29686f }, null, { Float.NaN } };
-        assertEquals(baseStr + "[{{1.0,2.29686},<null>,{NaN}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{1.0,2.29686},<null>,{NaN}}]", new ToStringBuilder(base).append((Object) array).toString());
         array = null;
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
@@ -627,16 +606,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testIntArrayArray() {
-        int[][] array = { { 1, 2 }, null, { 5 } };
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
     void testLong() {
         assertEquals(baseStr + "[3]", new ToStringBuilder(base).append(3L).toString());
         assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", 3L).toString());
@@ -648,16 +617,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         long[] array = { 1, 2, -3, 4 };
         assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
-    void testLongArrayArray() {
-        long[][] array = { { 1, 2 }, null, { 5 } };
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append((Object) array).toString());
         array = null;
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
@@ -721,7 +680,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     @ParameterizedTest(name = "{0} with suffix {1}")
-    @MethodSource("reflectionArrays")
+    @MethodSource({ "oneDimensionalArrays", "multidimensionalArrays" })
     void testReflectionArray(final Object array, final String expectedSuffix) {
         assertReflectionToString(toBaseString(array) + expectedSuffix, array);
     }
@@ -924,16 +883,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         short[] array = { 1, 2, -3, 4 };
         assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
-    }
-
-    @Test
-    void testShortArrayArray() {
-        short[][] array = { { 1, 2 }, null, { 5 } };
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append((Object) array).toString());
         array = null;
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
