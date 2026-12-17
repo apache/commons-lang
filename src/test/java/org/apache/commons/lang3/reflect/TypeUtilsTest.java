@@ -231,6 +231,9 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         private static final long serialVersionUID = 1L;
     }
 
+    private static class Bound<T extends List<? extends Comparable<?>>> {
+    }
+
     private static class ClassWildcardTypes<T extends List, U, V extends List<String>, W extends U> {
         Class<ArrayValues<String>> arrayValues;
         Class<ArrayValues<U>> variableArrayValues;
@@ -2077,6 +2080,13 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertNullPointerException(() -> TypeUtils.typesSatisfyVariables(null));
     }
 
+    @Test
+    void testTypesSatisfyVariablesNestedWildcard() {
+        final TypeVariable<?> variable = Bound.class.getTypeParameters()[0];
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, strings)));
+    }
+
     @ParameterizedTest
     @MethodSource
     void testTypeToString(final Type type) {
@@ -2379,5 +2389,4 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertTrue(TypeUtils.equals(t, TypeUtils.wrap(t).getType()));
         assertEquals(String.class, TypeUtils.wrap(String.class).getType());
     }
-
 }
