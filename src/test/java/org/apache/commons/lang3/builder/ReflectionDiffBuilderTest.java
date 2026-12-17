@@ -36,8 +36,9 @@ import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.ClearSystemProperty;
 
 /**
- * Tests {@link ReflectionDiffBuilder}.
+ * Tests {@link ReflectionDiffBuilder} with default access to private fields unless a test explicitly disables it.
  */
+@ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
 class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     private static class AtomicIntegerWrapper {
@@ -342,6 +343,18 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
     }
 
     /**
+     * Checks the difference count using both the builder and the deprecated constructor.
+     *
+     * @param expected the expected number of differences.
+     * @param left the left object.
+     * @param right the right object.
+     */
+    private static void assertDiffCountForBothBuilders(final int expected, final TypeTestClass left, final TypeTestClass right) {
+        assertEquals(expected, left.diff(right).getNumberOfDiffs(), "Builder");
+        assertEquals(expected, left.diffDeprecated(right).getNumberOfDiffs(), "Deprecated constructor");
+    }
+
+    /**
      * Checks that the single difference retains the original wrapped objects.
      *
      * @param <T> the wrapper type.
@@ -417,13 +430,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
     void testArrayDifference() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.charArrayField = new char[] { 'c' };
-        final TypeTestClass secondObject = new TypeTestClass();
-        // Normal builder
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
-        // Deprecated constructor
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
@@ -431,19 +438,14 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         final TypeTestClass firstObject = new TypeTestClass();
         // 2.0 is not equal to 2.00, see BigDecimal#equals()
         firstObject.bigDecimal = BigDecimal.valueOf(200, 2);
-        final TypeTestClass secondObject = new TypeTestClass();
-        final DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
     void testBigIntegerDifference() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.bigInteger = BigInteger.valueOf(100);
-        final TypeTestClass secondObject = new TypeTestClass();
-
-        final DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
@@ -513,10 +515,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
     void testDifferenceInInherited_field() {
         final TypeTestChildClass firstObject = new TypeTestChildClass();
         firstObject.intField = 99;
-        final TypeTestChildClass secondObject = new TypeTestChildClass();
-
-        final DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestChildClass());
     }
 
     @Test
@@ -532,7 +531,6 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
      * Verifies that the diff skips private fields even though the nodes' {@code equals} method can read them.
      */
     @Test
-    @ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
     void testForceAccessibleFalseWithUnequalCyclicNodes() {
         final CycleDiffableNode first = newSelfReferentialNode("a");
         final CycleDiffableNode second = newSelfReferentialNode("b");
@@ -695,19 +693,14 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     @Test
     void testNoDifferences() {
-        final TypeTestClass firstObject = new TypeTestClass();
-        final TypeTestClass secondObject = new TypeTestClass();
-        assertEquals(0, firstObject.diff(secondObject).getNumberOfDiffs());
-        assertEquals(0, firstObject.diffDeprecated(secondObject).getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, new TypeTestClass(), new TypeTestClass());
     }
 
     @Test
     void testNoDifferencesDiffExcludeAnnotatedField() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.annotatedField = "b";
-        final TypeTestClass secondObject = new TypeTestClass();
-        assertEquals(0, firstObject.diff(secondObject).getNumberOfDiffs());
-        assertEquals(0, firstObject.diffDeprecated(secondObject).getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, new TypeTestClass());
     }
 
     @Test
@@ -715,43 +708,26 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.excludedField = "b";
         firstObject.annotatedField = "b";
-        final TypeTestClass secondObject = new TypeTestClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, new TypeTestClass());
     }
 
     @Test
     void testNoDifferencesExcludedField() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.excludedField = "b";
-        final TypeTestClass secondObject = new TypeTestClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, new TypeTestClass());
     }
 
     @Test
     void testNoDifferencesInheritance() {
-        final TypeTestChildClass firstObject = new TypeTestChildClass();
-        final TypeTestChildClass secondObject = new TypeTestChildClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, new TypeTestChildClass(), new TypeTestChildClass());
     }
 
     @Test
     void testPrimitiveDifference() {
         final TypeTestClass firstObject = new TypeTestClass();
         firstObject.charField = 'c';
-        final TypeTestClass secondObject = new TypeTestClass();
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(1, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(1, firstObject, new TypeTestClass());
     }
 
     @Test
@@ -772,10 +748,12 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         firstObject.transientField = "a";
         final TypeTestClass secondObject = new TypeTestClass();
         secondObject.transientField = "b";
-        DiffResult<TypeTestClass> list = firstObject.diff(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
-        list = firstObject.diffDeprecated(secondObject);
-        assertEquals(0, list.getNumberOfDiffs());
+        assertDiffCountForBothBuilders(0, firstObject, secondObject);
+
+        // equals() ignores transient fields. Change an excluded field so both builders inspect the fields.
+        firstObject.excludedField = "b";
+        assertNotEquals(firstObject, secondObject);
+        assertDiffCountForBothBuilders(0, firstObject, secondObject);
     }
 
 }
