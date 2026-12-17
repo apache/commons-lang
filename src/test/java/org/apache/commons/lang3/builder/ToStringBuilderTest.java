@@ -25,8 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests for {@link org.apache.commons.lang3.builder.ToStringBuilder}.
@@ -191,38 +196,54 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         }
     }
 
-    // Reflection Array tests
-
-    //
-    // Note on the following line of code repeated in the reflection array tests.
-    //
-    // assertReflectionArray("<null>", array);
-    //
-    // The expected value is not baseStr + "[<null>]" since array == null and is typed as Object.
-    // The null array does not carry array type information.
-    // If we added a primitive array type constructor and pile of associated methods,
-    // then type declaring type information could be carried forward. IMHO, null is null.
-    //
-    // Gary Gregory - 2003-03-12 - ggregory@seagullsw.com
-    //
-
     // See LANG-1337 for more.
     private static final int ARRAYLIST_INITIAL_CAPACITY = 10;
+
+    private static void assertReflectionToString(final String expected, final Object value) {
+        assertEquals(expected, ToStringBuilder.reflectionToString(value));
+        assertReflectionToString(expected, value, null);
+    }
+
+    private static void assertReflectionToString(final String expected, final Object value, final ToStringStyle style) {
+        assertEquals(expected, ToStringBuilder.reflectionToString(value, style));
+        assertEquals(expected, ToStringBuilder.reflectionToString(value, style, true));
+        assertEquals(expected, ToStringBuilder.reflectionToString(value, style, false));
+        assertEquals(expected, ToStringBuilder.reflectionToString(value, style, false, null));
+    }
+
+    private static Arguments reflectionArray(final Object array, final String expectedSuffix) {
+        return Arguments.of(Named.of(array.getClass().getTypeName(), array), expectedSuffix);
+    }
+
+    static Stream<Arguments> reflectionArrays() {
+        return Stream.of(
+                reflectionArray(new boolean[] { true, false, false }, "[{true,false,false}]"),
+                reflectionArray(new boolean[][] { { true, false }, null, { false } }, "[{{true,false},<null>,{false}}]"),
+                reflectionArray(new byte[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                reflectionArray(new byte[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
+                reflectionArray(new char[] { 'A', '2', '_', 'D' }, "[{A,2,_,D}]"),
+                reflectionArray(new char[][] { { 'A', 'B' }, null, { 'p' } }, "[{{A,B},<null>,{p}}]"),
+                reflectionArray(new double[] { 1.0, 2.9876, -3.00001, 4.3 }, "[{1.0,2.9876,-3.00001,4.3}]"),
+                reflectionArray(new double[][] { { 1.0, 2.29686 }, null, { Double.NaN } }, "[{{1.0,2.29686},<null>,{NaN}}]"),
+                reflectionArray(new float[] { 1.0f, 2.9876f, -3.00001f, 4.3f }, "[{1.0,2.9876,-3.00001,4.3}]"),
+                reflectionArray(new float[][] { { 1.0f, 2.29686f }, null, { Float.NaN } }, "[{{1.0,2.29686},<null>,{NaN}}]"),
+                reflectionArray(new int[0], "[{}]"),
+                reflectionArray(new int[] { 42 }, "[{42}]"),
+                reflectionArray(new int[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                reflectionArray(new int[][] { {}, { 1 } }, "[{{},{1}}]"),
+                reflectionArray(new int[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
+                reflectionArray(new long[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                reflectionArray(new long[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
+                reflectionArray(new short[] { 1, 2, -3, 4 }, "[{1,2,-3,4}]"),
+                reflectionArray(new short[][] { { 1, 2 }, null, { 5 } }, "[{{1,2},<null>,{5}}]"),
+                reflectionArray(new Object[0], "[{}]"),
+                reflectionArray(new Object[] { null, null }, "[{<null>,<null>}]"),
+                reflectionArray(new Object[] { null, 5, new int[] { 3, 6 } }, "[{<null>,5,{3,6}}]"));
+    }
 
     private final Integer base = Integer.valueOf(5);
 
     private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
-
-    public void assertReflectionArray(final String expected, final Object actual) {
-        if (actual == null) {
-            // Until ToStringBuilder supports null objects.
-            return;
-        }
-        assertEquals(expected, ToStringBuilder.reflectionToString(actual));
-        assertEquals(expected, ToStringBuilder.reflectionToString(actual, null));
-        assertEquals(expected, ToStringBuilder.reflectionToString(actual, null, true));
-        assertEquals(expected, ToStringBuilder.reflectionToString(actual, null, false));
-    }
 
     /**
      * Tests ReflectionToStringBuilder setUpToClass().
@@ -781,6 +802,12 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         assertEquals(expected, a.toString());
     }
 
+    @ParameterizedTest(name = "{0} with suffix {1}")
+    @MethodSource("reflectionArrays")
+    void testReflectionArray(final Object array, final String expectedSuffix) {
+        assertReflectionToString(toBaseString(array) + expectedSuffix, array);
+    }
+
     /**
      * Test a nasty combination of arrays and Objects pointing to each other. objects[0] -&gt; SimpleReflectionTestFixture[ o -&gt; objects ]
      */
@@ -829,6 +856,11 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         assertEquals(toBaseString(objectsLevel2) + "[{{" + toBaseString(objectsLevel2) + "}}]", ToStringBuilder.reflectionToString(objectsLevel2));
     }
 
+    @Test
+    void testReflectionArrayWithNoClassNameStyle() {
+        assertReflectionToString("[{42}]", new int[] { 42 }, ToStringStyle.NO_CLASS_NAME_STYLE);
+    }
+
     /**
      * Test wrapper for char boolean.
      */
@@ -841,43 +873,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         assertEqualsIfAccessible(toBaseString(b) + "[value=false]", ToStringBuilder.reflectionToString(b));
     }
 
-    @Test
-    void testReflectionBooleanArray() {
-        boolean[] array = { true, false, false };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{true,false,false}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionBooleanArrayArray() {
-        boolean[][] array = { { true, false }, null, { false } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{true,false},<null>,{false}}]", ToStringBuilder.reflectionToString(array));
-        assertEquals(baseString + "[{{true,false},<null>,{false}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionByteArray() {
-        byte[] array = { 1, 2, -3, 4 };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{1,2,-3,4}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionByteArrayArray() {
-        byte[][] array = { { 1, 2 }, null, { 5 } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{1,2},<null>,{5}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
     /**
      * Test wrapper for char primitive.
      */
@@ -885,60 +880,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     void testReflectionCharacter() {
         final Character c = 'A';
         assertEqualsIfAccessible(toBaseString(c) + "[value=A]", ToStringBuilder.reflectionToString(c));
-    }
-
-    @Test
-    void testReflectionCharArray() {
-        char[] array = { 'A', '2', '_', 'D' };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{A,2,_,D}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionCharArrayArray() {
-        char[][] array = { { 'A', 'B' }, null, { 'p' } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{A,B},<null>,{p}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionDoubleArray() {
-        double[] array = { 1.0, 2.9876, -3.00001, 4.3 };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{1.0,2.9876,-3.00001,4.3}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionDoubleArrayArray() {
-        double[][] array = { { 1.0, 2.29686 }, null, { Double.NaN } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{1.0,2.29686},<null>,{NaN}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionFloatArray() {
-        float[] array = { 1.0f, 2.9876f, -3.00001f, 4.3f };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{1.0,2.9876,-3.00001,4.3}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionFloatArrayArray() {
-        float[][] array = { { 1.0f, 2.29686f }, null, { Float.NaN } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{1.0,2.29686},<null>,{NaN}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
     }
 
     @Test
@@ -985,24 +926,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         }
     }
 
-    @Test
-    void testReflectionIntArray() {
-        int[] array = { 1, 2, -3, 4 };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{1,2,-3,4}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionIntArrayArray() {
-        int[][] array = { { 1, 2 }, null, { 5 } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{1,2},<null>,{5}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
     /**
      * Test wrapper for int primitive.
      */
@@ -1012,35 +935,9 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testReflectionLongArray() {
-        long[] array = { 1, 2, -3, 4 };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{1,2,-3,4}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionLongArrayArray() {
-        long[][] array = { { 1, 2 }, null, { 5 } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{1,2},<null>,{5}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
     void testReflectionNull() {
         assertEquals("<null>", ReflectionToStringBuilder.toString(null));
-    }
-
-    @Test
-    void testReflectionObjectArray() {
-        Object[] array = { null, base, new int[] { 3, 6 } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{<null>,5,{3,6}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
+        assertReflectionToString("<null>", null);
     }
 
     /**
@@ -1053,24 +950,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         a.b = b;
         b.a = a;
         assertEqualsIfAccessible(toBaseString(a) + "[b=" + toBaseString(b) + "[a=" + toBaseString(a) + "]]", a.toString());
-    }
-
-    @Test
-    void testReflectionShort2DArray() {
-        short[][] array = { { 1, 2 }, null, { 5 } };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{{1,2},<null>,{5}}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
-    }
-
-    @Test
-    void testReflectionShortArray() {
-        short[] array = { 1, 2, -3, 4 };
-        final String baseString = toBaseString(array);
-        assertEquals(baseString + "[{1,2,-3,4}]", ToStringBuilder.reflectionToString(array));
-        array = null;
-        assertReflectionArray("<null>", array);
     }
 
     /**
