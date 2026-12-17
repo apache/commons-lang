@@ -327,6 +327,22 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     /**
+     * Checks how an existing {@code toString()} result is appended on its own and before another field.
+     *
+     * @param append the method that appends the existing string.
+     */
+    private void assertAppendExistingToString(final BiFunction<ToStringBuilder, String, ToStringBuilder> append) {
+        final String emptyFields = "Integer@8888[]";
+        final String nullField = "Integer@8888[<null>]";
+        assertEquals(baseStr + "[]", append.apply(new ToStringBuilder(base), emptyFields).toString());
+        assertEquals(baseStr + "[<null>]", append.apply(new ToStringBuilder(base), nullField).toString());
+
+        assertEquals(baseStr + "[a=hello]", append.apply(new ToStringBuilder(base), emptyFields).append("a", "hello").toString());
+        assertEquals(baseStr + "[<null>,a=hello]", append.apply(new ToStringBuilder(base), nullField).append("a", "hello").toString());
+        assertEquals(baseStr + "[a=hello]", append.apply(new ToStringBuilder(base), null).append("a", "hello").toString());
+    }
+
+    /**
      * Tests ReflectionToStringBuilder setUpToClass().
      */
     @Test
@@ -430,22 +446,12 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testAppendSuper() {
-        assertEquals(baseStr + "[]", new ToStringBuilder(base).appendSuper("Integer@8888[]").toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).appendSuper("Integer@8888[<null>]").toString());
-
-        assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendSuper("Integer@8888[]").append("a", "hello").toString());
-        assertEquals(baseStr + "[<null>,a=hello]", new ToStringBuilder(base).appendSuper("Integer@8888[<null>]").append("a", "hello").toString());
-        assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendSuper(null).append("a", "hello").toString());
+        assertAppendExistingToString(ToStringBuilder::appendSuper);
     }
 
     @Test
     void testAppendToString() {
-        assertEquals(baseStr + "[]", new ToStringBuilder(base).appendToString("Integer@8888[]").toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).appendToString("Integer@8888[<null>]").toString());
-
-        assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendToString("Integer@8888[]").append("a", "hello").toString());
-        assertEquals(baseStr + "[<null>,a=hello]", new ToStringBuilder(base).appendToString("Integer@8888[<null>]").append("a", "hello").toString());
-        assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendToString(null).append("a", "hello").toString());
+        assertAppendExistingToString(ToStringBuilder::appendToString);
     }
 
     @Test
