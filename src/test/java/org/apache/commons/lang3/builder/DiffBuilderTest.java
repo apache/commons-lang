@@ -17,7 +17,6 @@
 package org.apache.commons.lang3.builder;
 
 import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -25,8 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.apache.commons.lang3.ArrayUtils;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -129,6 +132,41 @@ class DiffBuilderTest extends AbstractBuilderTest {
     private static final ToStringStyle SHORT_STYLE = ToStringStyle.SHORT_PREFIX_STYLE;
 
     /**
+     * Checks the array type and contents on both sides of a difference.
+     *
+     * @param <T> the component type of the reported array.
+     * @param type the expected array type.
+     * @param change the change to make to the right fixture.
+     * @param value reads the expected array, boxing primitive elements when needed.
+     */
+    private static <T> void assertArrayDiff(final Class<T[]> type, final Consumer<TypeTestClass> change, final Function<TypeTestClass, T[]> value) {
+        assertDiff(type, change, value, Assertions::assertArrayEquals);
+    }
+
+    /**
+     * Changes one field and checks the resulting difference when the field is accessible.
+     *
+     * @param <T> the type of the reported values.
+     * @param type the expected difference type.
+     * @param change the change to make to the right fixture.
+     * @param value reads the expected value from either fixture.
+     * @param assertValue compares the expected and actual values.
+     */
+    private static <T> void assertDiff(final Class<T> type, final Consumer<TypeTestClass> change, final Function<TypeTestClass, T> value,
+            final BiConsumer<T, T> assertValue) {
+        final TypeTestClass left = new TypeTestClass();
+        final TypeTestClass right = new TypeTestClass();
+        change.accept(right);
+        final DiffResult<TypeTestClass> result = left.diff(right);
+        if (assertSingleAccessibleDiff(result)) {
+            final Diff<?> diff = result.getDiffs().get(0);
+            assertEquals(type, diff.getType());
+            assertValue.accept(value.apply(left), type.cast(diff.getLeft()));
+            assertValue.accept(value.apply(right), type.cast(diff.getRight()));
+        }
+    }
+
+    /**
      * Checks that equal arrays produce no differences for every array overload.
      *
      * @param builder the builder to test.
@@ -150,7 +188,19 @@ class DiffBuilderTest extends AbstractBuilderTest {
         assertEquals(0, list.getNumberOfDiffs());
     }
 
-    private boolean assertSingleAccessibleDiff(final DiffResult<TypeTestClass> list) {
+    /**
+     * Checks the type and scalar values on both sides of a difference.
+     *
+     * @param <T> the type of the reported values.
+     * @param type the expected difference type.
+     * @param change the change to make to the right fixture.
+     * @param value reads the expected value from either fixture.
+     */
+    private static <T> void assertScalarDiff(final Class<T> type, final Consumer<TypeTestClass> change, final Function<TypeTestClass, T> value) {
+        assertDiff(type, change, value, Assertions::assertEquals);
+    }
+
+    private static boolean assertSingleAccessibleDiff(final DiffResult<TypeTestClass> list) {
         final boolean forceAccessible = isForceAccessible();
         assertEquals(forceAccessible ? 1 : 0, list.getNumberOfDiffs());
         return forceAccessible;
@@ -168,82 +218,32 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testBoolean() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.booleanField = false;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Boolean.class, diff.getType(), () -> diff.getType().getClass().toString());
-            assertEquals(Boolean.TRUE, diff.getLeft());
-            assertEquals(Boolean.FALSE, diff.getRight());
-        }
+        assertScalarDiff(Boolean.class, obj -> obj.booleanField = false, obj -> obj.booleanField);
     }
 
     @Test
     void testBooleanArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.booleanArrayField = new boolean[] { false, false };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.booleanArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.booleanArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Boolean[].class, obj -> obj.booleanArrayField = new boolean[] { false, false }, obj -> ArrayUtils.toObject(obj.booleanArrayField));
     }
 
     @Test
     void testByte() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.byteField = 0x01;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Byte.class, diff.getType(), () -> diff.getType().getClass().toString());
-            assertEquals(Byte.valueOf(class1.byteField), diff.getLeft());
-            assertEquals(Byte.valueOf(class2.byteField), diff.getRight());
-        }
+        assertScalarDiff(Byte.class, obj -> obj.byteField = 0x01, obj -> obj.byteField);
     }
 
     @Test
     void testByteArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.byteArrayField = new byte[] { 0x01, 0x02 };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.byteArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.byteArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Byte[].class, obj -> obj.byteArrayField = new byte[] { 0x01, 0x02 }, obj -> ArrayUtils.toObject(obj.byteArrayField));
     }
 
     @Test
     void testChar() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.charField = 'z';
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Character.valueOf(class1.charField), diff.getLeft());
-            assertEquals(Character.valueOf(class2.charField), diff.getRight());
-        }
+        assertScalarDiff(Character.class, obj -> obj.charField = 'z', obj -> obj.charField);
     }
 
     @Test
     void testCharArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.charArrayField = new char[] { 'f', 'o', 'o' };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.charArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.charArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Character[].class, obj -> obj.charArrayField = new char[] { 'f', 'o', 'o' }, obj -> ArrayUtils.toObject(obj.charArrayField));
     }
 
     @Test
@@ -292,106 +292,42 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testDouble() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.doubleField = 99.99;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Double.valueOf(class1.doubleField), diff.getLeft());
-            assertEquals(Double.valueOf(class2.doubleField), diff.getRight());
-        }
+        assertScalarDiff(Double.class, obj -> obj.doubleField = 99.99, obj -> obj.doubleField);
     }
 
     @Test
     void testDoubleArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.doubleArrayField = new double[] { 3.0, 2.9, 2.8 };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.doubleArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.doubleArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Double[].class, obj -> obj.doubleArrayField = new double[] { 3.0, 2.9, 2.8 }, obj -> ArrayUtils.toObject(obj.doubleArrayField));
     }
 
     @Test
     void testFloat() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.floatField = 99.99F;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Float.valueOf(class1.floatField), diff.getLeft());
-            assertEquals(Float.valueOf(class2.floatField), diff.getRight());
-        }
+        assertScalarDiff(Float.class, obj -> obj.floatField = 99.99F, obj -> obj.floatField);
     }
 
     @Test
     void testFloatArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.floatArrayField = new float[] { 3.0F, 2.9F, 2.8F };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.floatArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.floatArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Float[].class, obj -> obj.floatArrayField = new float[] { 3.0F, 2.9F, 2.8F }, obj -> ArrayUtils.toObject(obj.floatArrayField));
     }
 
     @Test
     void testInt() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.intField = 42;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Integer.valueOf(class1.intField), diff.getLeft());
-            assertEquals(Integer.valueOf(class2.intField), diff.getRight());
-        }
+        assertScalarDiff(Integer.class, obj -> obj.intField = 42, obj -> obj.intField);
     }
 
     @Test
     void testIntArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.intArrayField = new int[] { 3, 2, 1 };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.intArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.intArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Integer[].class, obj -> obj.intArrayField = new int[] { 3, 2, 1 }, obj -> ArrayUtils.toObject(obj.intArrayField));
     }
 
     @Test
     void testLong() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.longField = 42L;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Long.valueOf(class1.longField), diff.getLeft());
-            assertEquals(Long.valueOf(class2.longField), diff.getRight());
-        }
+        assertScalarDiff(Long.class, obj -> obj.longField = 42L, obj -> obj.longField);
     }
 
     @Test
     void testLongArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.longArrayField = new long[] { 3L, 2L, 1L };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.longArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.longArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Long[].class, obj -> obj.longArrayField = new long[] { 3L, 2L, 1L }, obj -> ArrayUtils.toObject(obj.longArrayField));
     }
 
     @Test
@@ -515,28 +451,12 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObject() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.objectField = "Some string";
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(class1.objectField, diff.getLeft());
-            assertEquals(class2.objectField, diff.getRight());
-        }
+        assertScalarDiff(Object.class, obj -> obj.objectField = "Some string", obj -> obj.objectField);
     }
 
     @Test
     void testObjectArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.objectArrayField = new Object[] { "string", 1, 2 };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(class1.objectArrayField, (Object[]) diff.getLeft());
-            assertArrayEquals(class2.objectArrayField, (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Object[].class, obj -> obj.objectArrayField = new Object[] { "string", 1, 2 }, obj -> obj.objectArrayField);
     }
 
     @Test
@@ -616,28 +536,12 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testShort() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.shortField = 42;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertEquals(Short.valueOf(class1.shortField), diff.getLeft());
-            assertEquals(Short.valueOf(class2.shortField), diff.getRight());
-        }
+        assertScalarDiff(Short.class, obj -> obj.shortField = 42, obj -> obj.shortField);
     }
 
     @Test
     void testShortArray() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.shortArrayField = new short[] { 3, 2, 1 };
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
-            assertArrayEquals(ArrayUtils.toObject(class1.shortArrayField), (Object[]) diff.getLeft());
-            assertArrayEquals(ArrayUtils.toObject(class2.shortArrayField), (Object[]) diff.getRight());
-        }
+        assertArrayDiff(Short[].class, obj -> obj.shortArrayField = new short[] { 3, 2, 1 }, obj -> ArrayUtils.toObject(obj.shortArrayField));
     }
 
     @Test
