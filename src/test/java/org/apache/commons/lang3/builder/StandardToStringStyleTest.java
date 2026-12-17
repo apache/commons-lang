@@ -23,16 +23,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.Collections;
 
-import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests {@link ToStringStyle}.
  */
-class StandardToStringStyleTest extends AbstractLangTest {
+class StandardToStringStyleTest extends AbstractDefaultStyleTest {
 
     private static final StandardToStringStyle STYLE = new StandardToStringStyle();
     static {
@@ -48,8 +45,6 @@ class StandardToStringStyleTest extends AbstractLangTest {
         STYLE.setSummaryObjectEndText("%");
         STYLE.setUseClassName(true);
         STYLE.setUseFieldNames(true);
-        STYLE.setUseClassName(true);
-        STYLE.setUseFieldNames(true);
         STYLE.setDefaultFullDetail(true);
         STYLE.setArrayContentDetail(true);
         STYLE.setFieldNameValueSeparator("=");
@@ -59,14 +54,9 @@ class StandardToStringStyleTest extends AbstractLangTest {
 
     private final String baseStr = "Integer";
 
-    @BeforeEach
-    public void setUp() {
-        ToStringBuilder.setDefaultStyle(STYLE);
-    }
-
-    @AfterEach
-    public void tearDown() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.DEFAULT_STYLE);
+    @Override
+    ToStringStyle getStyle() {
+        return STYLE;
     }
 
     @Test

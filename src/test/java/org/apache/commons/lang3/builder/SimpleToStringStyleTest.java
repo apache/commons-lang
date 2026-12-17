@@ -21,27 +21,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.Arrays;
 import java.util.Collections;
 
-import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests {@link SimpleToStringStyleTest}.
  */
-class SimpleToStringStyleTest extends AbstractLangTest {
+class SimpleToStringStyleTest extends AbstractDefaultStyleTest {
 
     private final Integer base = Integer.valueOf(5);
 
-    @BeforeEach
-    public void setUp() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.SIMPLE_STYLE);
-    }
-
-    @AfterEach
-    public void tearDown() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.DEFAULT_STYLE);
+    @Override
+    ToStringStyle getStyle() {
+        return ToStringStyle.SIMPLE_STYLE;
     }
 
     @Test

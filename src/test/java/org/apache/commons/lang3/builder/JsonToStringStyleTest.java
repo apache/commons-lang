@@ -32,8 +32,6 @@ import java.util.function.Consumer;
 import java.util.jar.Attributes;
 
 import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,7 +39,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Tests {@link JsonToStringStyleTest}.
  */
-class JsonToStringStyleTest extends AbstractBuilderTest {
+class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     static class AcademyClass {
         Teacher teacher;
@@ -159,14 +157,9 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
         assertThrows(UnsupportedOperationException.class, () -> new ToStringBuilder(base).append((Object) array));
     }
 
-    @BeforeEach
-    public void setUp() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.JSON_STYLE);
-    }
-
-    @AfterEach
-    public void tearDown() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.DEFAULT_STYLE);
+    @Override
+    ToStringStyle getStyle() {
+        return ToStringStyle.JSON_STYLE;
     }
 
     @Test

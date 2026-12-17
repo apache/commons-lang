@@ -32,6 +32,8 @@ import java.util.stream.Stream;
 import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -554,13 +556,14 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    @ResourceLock(Resources.GLOBAL)
     void testGetSetDefault() {
+        final ToStringStyle previousStyle = ToStringBuilder.getDefaultStyle();
         try {
             ToStringBuilder.setDefaultStyle(ToStringStyle.NO_FIELD_NAMES_STYLE);
             assertSame(ToStringStyle.NO_FIELD_NAMES_STYLE, ToStringBuilder.getDefaultStyle());
         } finally {
-            // reset for other tests
-            ToStringBuilder.setDefaultStyle(ToStringStyle.DEFAULT_STYLE);
+            ToStringBuilder.setDefaultStyle(previousStyle);
         }
     }
 

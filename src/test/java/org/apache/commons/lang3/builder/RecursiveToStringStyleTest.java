@@ -29,7 +29,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.apache.commons.lang3.mutable.MutableByte;
 import org.apache.commons.lang3.mutable.MutableDouble;
@@ -37,14 +36,12 @@ import org.apache.commons.lang3.mutable.MutableFloat;
 import org.apache.commons.lang3.mutable.MutableInt;
 import org.apache.commons.lang3.mutable.MutableLong;
 import org.apache.commons.lang3.mutable.MutableShort;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests {@link RecursiveToStringStyleTest}.
  */
-class RecursiveToStringStyleTest extends AbstractLangTest {
+class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
 
     static class Job {
 
@@ -81,14 +78,9 @@ class RecursiveToStringStyleTest extends AbstractLangTest {
 
     private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
 
-    @BeforeEach
-    public void setUp() {
-        ToStringBuilder.setDefaultStyle(new RecursiveToStringStyle());
-    }
-
-    @AfterEach
-    public void tearDown() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.DEFAULT_STYLE);
+    @Override
+    ToStringStyle getStyle() {
+        return new RecursiveToStringStyle();
     }
 
     @Test

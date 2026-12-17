@@ -21,15 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.Arrays;
 import java.util.Collections;
 
-import org.apache.commons.lang3.AbstractLangTest;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests styles that differ only in the prefix before the field list.
  */
-abstract class AbstractToStringStyleTest extends AbstractLangTest {
+abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     /**
      * The object formatted by the shared tests.
@@ -50,14 +47,9 @@ abstract class AbstractToStringStyleTest extends AbstractLangTest {
         this.prefix = prefix;
     }
 
-    @BeforeEach
-    public void setUp() {
-        ToStringBuilder.setDefaultStyle(style);
-    }
-
-    @AfterEach
-    public void tearDown() {
-        ToStringBuilder.setDefaultStyle(ToStringStyle.DEFAULT_STYLE);
+    @Override
+    ToStringStyle getStyle() {
+        return style;
     }
 
     @Test
