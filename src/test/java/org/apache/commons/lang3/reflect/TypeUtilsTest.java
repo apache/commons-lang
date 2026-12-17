@@ -375,6 +375,46 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         List<?> wildcardList;
     }
 
+    /**
+     * Holds the types of the javac comparison tests; each case's expectation is whether javac compiles {@code To x = from;}.
+     */
+    private static class JavacAssignabilityTypes<N extends Number, T, L extends List<String>> {
+        N numberVariable;
+        T variable;
+        L listVariable;
+        List rawList;
+        ArrayList rawArrayList;
+        List<String> strings;
+        List<Integer> integers;
+        List<Number> numbers;
+        List<Object> objects;
+        List<N> numberVariables;
+        List<T> variables;
+        List<?> unknowns;
+        List<? extends Number> extendsNumber;
+        List<? extends N> extendsNumberVariable;
+        List<? super N> superNumberVariable;
+        ArrayList<String> stringArrayList;
+        Collection<String> stringCollection;
+        Iterable<String> stringIterable;
+        List<List> rawLists;
+        List<ArrayList> rawArrayLists;
+        List<? extends List> extendsRawLists;
+        List<List<String>> stringLists;
+        List<? extends List<String>> extendsStringLists;
+        List<? extends List<? extends Number>> extendsNumberLists;
+        N[] numberVariableArray;
+        T[] variableArray;
+        List<String>[] stringListArray;
+        List<?>[] unknownListArray;
+        List[] rawListArray;
+        Comparable<String>[] comparableArray;
+        Object[] objectArray;
+        Object object;
+        Cloneable cloneable;
+        Serializable serializable;
+    }
+
     static class LexOrdering<T> extends MyOrdering<Iterable<T>> implements Serializable {
         private static final long serialVersionUID = 1L;
     }
@@ -504,6 +544,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
     public static Comparable<?> wildcardComparable;
 
+    private static void assertJavacAssignability(final String fromField, final String toField, final boolean expected) throws NoSuchFieldException {
+        final Type from = JavacAssignabilityTypes.class.getDeclaredField(fromField).getGenericType();
+        final Type to = JavacAssignabilityTypes.class.getDeclaredField(toField).getGenericType();
+        assertEquals(expected, TypeUtils.isAssignable(from, to), () -> from + " -> " + to);
+    }
+
     public static <G extends Comparable<G>> G stub() {
         return null;
     }
@@ -589,6 +635,41 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("unboundedVariable", "superUnboundedVariable", true),
                 Arguments.of("dependentVariable", "extendsUnboundedVariable", true),
                 Arguments.of("unboundedVariable", "superDependentVariable", true));
+    }
+
+    static Stream<Arguments> testIsAssignable_GenericArrayToArrayInterfaces() {
+        return Stream.of(
+                Arguments.of("stringListArray", "cloneable", true),
+                Arguments.of("stringListArray", "serializable", true),
+                Arguments.of("unknownListArray", "cloneable", true),
+                Arguments.of("unknownListArray", "serializable", true),
+                Arguments.of("comparableArray", "cloneable", true),
+                Arguments.of("comparableArray", "serializable", true),
+                Arguments.of("numberVariableArray", "cloneable", true),
+                Arguments.of("numberVariableArray", "serializable", true),
+                Arguments.of("variableArray", "cloneable", true),
+                Arguments.of("variableArray", "serializable", true),
+                Arguments.of("variableArray", "object", true),
+                Arguments.of("variableArray", "objectArray", true),
+                Arguments.of("numberVariable", "cloneable", false),
+                Arguments.of("variable", "serializable", false),
+                Arguments.of("strings", "cloneable", false));
+    }
+
+    static Stream<Arguments> testIsAssignable_RawTypeArguments() {
+        return Stream.of(
+                Arguments.of("rawLists", "extendsStringLists", false),
+                Arguments.of("rawLists", "extendsNumberLists", false),
+                Arguments.of("extendsRawLists", "extendsStringLists", false),
+                Arguments.of("rawArrayLists", "extendsStringLists", false),
+                Arguments.of("rawLists", "extendsRawLists", true),
+                Arguments.of("rawArrayLists", "extendsRawLists", true),
+                Arguments.of("stringLists", "extendsRawLists", true),
+                Arguments.of("stringLists", "extendsStringLists", true),
+                Arguments.of("rawList", "stringLists", true),
+                Arguments.of("rawList", "strings", true),
+                Arguments.of("rawArrayList", "strings", true),
+                Arguments.of("rawListArray", "stringListArray", true));
     }
 
     static Stream<Arguments> testNormalizeUpperBoundsEquivalentTypes() throws NoSuchFieldException {
@@ -1342,6 +1423,19 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type from = ClassWildcardTypes.class.getDeclaredField(fromField).getGenericType();
         final Type to = ClassWildcardTypes.class.getDeclaredField(toField).getGenericType();
         assertEquals(expected, TypeUtils.isAssignable(from, to), () -> from + " -> " + to);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}: {2}")
+    @MethodSource
+    void testIsAssignable_GenericArrayToArrayInterfaces(final String fromField, final String toField, final boolean expected)
+            throws NoSuchFieldException {
+        assertJavacAssignability(fromField, toField, expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}: {2}")
+    @MethodSource
+    void testIsAssignable_RawTypeArguments(final String fromField, final String toField, final boolean expected) throws NoSuchFieldException {
+        assertJavacAssignability(fromField, toField, expected);
     }
 
     @Test
