@@ -17,148 +17,101 @@
 
 package org.apache.commons.lang3.builder;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+/**
+ * Tests how {@link ReflectionToStringBuilder} handles null and inaccessible fields.
+ */
 class ReflectionToStringBuilderExcludeNullValuesTest extends AbstractBuilderTest {
 
     static class TestFixture {
-        @SuppressWarnings("unused")
+
+        /**
+         * Checks whether the output includes a field, treating inaccessible values as null.
+         */
+        private static void assertField(final String name, final Object value, final boolean excludeNullValues, final String actual) {
+            final boolean hasValue = isForceAccessible() && value != null;
+            assertEquals(!excludeNullValues || hasValue, actual.contains(name), () -> name + " in " + actual);
+        }
+
         private final Integer testIntegerField;
-        @SuppressWarnings("unused")
         private final String testStringField;
 
-        TestFixture(final Integer a, final String b) {
-            this.testIntegerField = a;
-            this.testStringField = b;
+        TestFixture(final Integer integer, final String string) {
+            this.testIntegerField = integer;
+            this.testStringField = string;
+        }
+
+        /**
+         * Reads the option before rendering, then lets {@code toString()} unregister the fixture before any assertions run.
+         */
+        void assertFields(final boolean excludeNullValues, final ReflectionToStringBuilder builder) {
+            final boolean actualExcludeNullValues = builder.isExcludeNullValues();
+            final String actual = builder.toString();
+            assertEquals(excludeNullValues, actualExcludeNullValues);
+            assertFields(excludeNullValues, actual);
+        }
+
+        /**
+         * Checks both field names independently of the output order.
+         */
+        void assertFields(final boolean excludeNullValues, final String actual) {
+            assertField("testIntegerField", testIntegerField, excludeNullValues, actual);
+            assertField("testStringField", testStringField, excludeNullValues, actual);
         }
     }
 
-    private static final String INTEGER_FIELD_NAME = "testIntegerField";
-    private static final String STRING_FIELD_NAME = "testStringField";
-    private final TestFixture BOTH_NON_NULL = new TestFixture(0, "str");
-    private final TestFixture FIRST_NULL = new TestFixture(null, "str");
-    private final TestFixture SECOND_NULL = new TestFixture(0, null);
-    private final TestFixture BOTH_NULL = new TestFixture(null, null);
+    /**
+     * Supplies all four combinations of field values with null exclusion both disabled and enabled.
+     */
+    static Stream<Arguments> fieldValues() {
+        return Stream.of(false, true).flatMap(excludeNullValues -> Stream.of(
+                Arguments.of(0, "str", excludeNullValues),
+                Arguments.of(null, "str", excludeNullValues),
+                Arguments.of(0, null, excludeNullValues),
+                Arguments.of(null, null, excludeNullValues)));
+    }
 
-    @Test
-    void test_ConstructorOption() {
-        ReflectionToStringBuilder builder = new ReflectionToStringBuilder(BOTH_NON_NULL, null, null, null, false, false, true);
-        assertTrue(builder.isExcludeNullValues());
-        String toString = builder.toString();
-        assertTrueIfAccessible(toString.contains(INTEGER_FIELD_NAME));
-        assertTrueIfAccessible(toString.contains(STRING_FIELD_NAME));
-
-        builder = new ReflectionToStringBuilder(FIRST_NULL, null, null, null, false, false, true);
-        toString = builder.toString();
-        assertFalse(toString.contains(INTEGER_FIELD_NAME));
-        assertTrueIfAccessible(toString.contains(STRING_FIELD_NAME));
-
-        builder = new ReflectionToStringBuilder(SECOND_NULL, null, null, null, false, false, true);
-        toString = builder.toString();
-        assertTrueIfAccessible(toString.contains(INTEGER_FIELD_NAME));
-        assertFalse(toString.contains(STRING_FIELD_NAME));
-
-        builder = new ReflectionToStringBuilder(BOTH_NULL, null, null, null, false, false, true);
-        toString = builder.toString();
-        assertFalse(toString.contains(INTEGER_FIELD_NAME));
-        assertFalse(toString.contains(STRING_FIELD_NAME));
+    @ParameterizedTest
+    @MethodSource("fieldValues")
+    void testConstructor(final Integer integer, final String string, final boolean excludeNullValues) {
+        final TestFixture fixture = new TestFixture(integer, string);
+        fixture.assertFields(excludeNullValues, new ReflectionToStringBuilder(fixture, null, null, null, false, false, excludeNullValues));
     }
 
     @Test
-    void test_ConstructorOption_ExcludeNull() {
-        ReflectionToStringBuilder builder = new ReflectionToStringBuilder(BOTH_NULL, null, null, null, false, false, false);
-        builder.setExcludeNullValues(true);
-        assertTrue(builder.isExcludeNullValues());
-        String toString = builder.toString();
-        assertFalse(toString.contains(STRING_FIELD_NAME));
-        assertFalse(toString.contains(INTEGER_FIELD_NAME));
-
-        builder = new ReflectionToStringBuilder(BOTH_NULL, null, null, null, false, false, true);
-        toString = builder.toString();
-        assertFalse(toString.contains(STRING_FIELD_NAME));
-        assertFalse(toString.contains(INTEGER_FIELD_NAME));
-
-        final ReflectionToStringBuilder oldBuilder = new ReflectionToStringBuilder(BOTH_NULL);
-        oldBuilder.setExcludeNullValues(true);
-        assertTrue(oldBuilder.isExcludeNullValues());
-        toString = oldBuilder.toString();
-        assertFalse(toString.contains(STRING_FIELD_NAME));
-        assertFalse(toString.contains(INTEGER_FIELD_NAME));
+    void testConstructorsIncludeNullValuesByDefault() {
+        final TestFixture fixture = new TestFixture(null, null);
+        fixture.assertFields(false, new ReflectionToStringBuilder(fixture));
+        fixture.assertFields(false, new ReflectionToStringBuilder(fixture, null));
+        fixture.assertFields(false, new ReflectionToStringBuilder(fixture, null, null));
+        fixture.assertFields(false, new ReflectionToStringBuilder(fixture, null, null, null, false, false));
     }
 
-    @Test
-    void test_ConstructorOptionNormal() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(BOTH_NULL, null, null, null, false, false, false);
-        assertFalse(builder.isExcludeNullValues());
-        String toString = builder.toString();
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
+    @ParameterizedTest
+    @MethodSource("fieldValues")
+    void testSetExcludeNullValues(final Integer integer, final String string, final boolean excludeNullValues) {
+        final TestFixture fixture = new TestFixture(integer, string);
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(fixture, null, null, null, false, false, !excludeNullValues);
+        builder.setExcludeNullValues(excludeNullValues);
+        fixture.assertFields(excludeNullValues, builder);
 
-        //regression test older constructors
-        ReflectionToStringBuilder oldBuilder = new ReflectionToStringBuilder(BOTH_NULL);
-        toString = oldBuilder.toString();
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
-
-        oldBuilder = new ReflectionToStringBuilder(BOTH_NULL, null, null, null, false, false);
-        toString = oldBuilder.toString();
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
-
-        oldBuilder = new ReflectionToStringBuilder(BOTH_NULL, null, null);
-        toString = oldBuilder.toString();
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
+        final ReflectionToStringBuilder defaultBuilder = new ReflectionToStringBuilder(fixture);
+        defaultBuilder.setExcludeNullValues(excludeNullValues);
+        fixture.assertFields(excludeNullValues, defaultBuilder);
     }
 
-    @Test
-    void test_excludeNull() {
-
-        //test normal case
-        String toString = ReflectionToStringBuilder.toString(BOTH_NON_NULL, null, false, false, true, null);
-        assertTrueIfAccessible(toString.contains(INTEGER_FIELD_NAME));
-        assertTrueIfAccessible(toString.contains(STRING_FIELD_NAME));
-
-        //make one null
-        toString = ReflectionToStringBuilder.toString(FIRST_NULL, null, false, false, true, null);
-        assertFalse(toString.contains(INTEGER_FIELD_NAME));
-        assertTrueIfAccessible(toString.contains(STRING_FIELD_NAME));
-
-        //other one null
-        toString = ReflectionToStringBuilder.toString(SECOND_NULL, null, false, false, true, null);
-        assertTrueIfAccessible(toString.contains(INTEGER_FIELD_NAME));
-        assertFalse(toString.contains(STRING_FIELD_NAME));
-
-        //both null
-        toString = ReflectionToStringBuilder.toString(BOTH_NULL, null, false, false, true, null);
-        assertFalse(toString.contains(INTEGER_FIELD_NAME));
-        assertFalse(toString.contains(STRING_FIELD_NAME));
+    @ParameterizedTest
+    @MethodSource("fieldValues")
+    void testStaticToString(final Integer integer, final String string, final boolean excludeNullValues) {
+        final TestFixture fixture = new TestFixture(integer, string);
+        fixture.assertFields(excludeNullValues, ReflectionToStringBuilder.toString(fixture, null, false, false, excludeNullValues, null));
     }
-
-    @Test
-    void test_NonExclude() {
-        //normal case=
-        String toString = ReflectionToStringBuilder.toString(BOTH_NON_NULL, null, false, false, false, null);
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-
-        //make one null
-        toString = ReflectionToStringBuilder.toString(FIRST_NULL, null, false, false, false, null);
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-
-        //other one null
-        toString = ReflectionToStringBuilder.toString(SECOND_NULL, null, false, false, false, null);
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-
-        //make the both null
-        toString = ReflectionToStringBuilder.toString(BOTH_NULL, null, false, false, false, null);
-        assertTrue(toString.contains(INTEGER_FIELD_NAME));
-        assertTrue(toString.contains(STRING_FIELD_NAME));
-    }
-
 }
