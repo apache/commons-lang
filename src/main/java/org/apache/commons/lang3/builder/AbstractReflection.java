@@ -218,27 +218,16 @@ public abstract class AbstractReflection {
      * @see SecurityManager#checkPermission
      */
     public static boolean setAccessible(final boolean forceAccessible, final AccessibleObject accessibleObject) {
-        return accessibleObject != null && (accessibleObject.isAccessible() || forceAccessible && setAccessibleTrue(accessibleObject));
-    }
-
-    /**
-     * Sets the accessible object as accessible by calling {@link AccessibleObject#setAccessible(boolean) AccessibleObject#setAccessible(true)}.
-     * <p>
-     * Callers must ensure {@code accessibleObject} is non-null before calling this method.
-     * </p>
-     *
-     * @param accessibleObject The accessible object to set; must be non-null.
-     * @return {@code true} if {@code accessibleObject} is accessible after this call; {@code false} otherwise.
-     * @throws SecurityException Thrown if the request is denied.
-     * @see AccessibleObject#setAccessible(boolean)
-     * @see SecurityManager#checkPermission
-     */
-    private static boolean setAccessibleTrue(final AccessibleObject accessibleObject) {
-        // Test isAccessible() to avoid the permission check.
-        if (!accessibleObject.isAccessible()) {
-            accessibleObject.setAccessible(true);
+        if (accessibleObject == null) {
+            return false;
         }
-        return accessibleObject.isAccessible();
+        // Avoid a permission check when the flag is already set.
+        final boolean accessible = accessibleObject.isAccessible();
+        if (forceAccessible && !accessible) {
+            accessibleObject.setAccessible(true);
+            return accessibleObject.isAccessible();
+        }
+        return accessible;
     }
 
     /**
