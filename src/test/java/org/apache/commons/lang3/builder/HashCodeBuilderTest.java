@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
+import java.util.function.BiFunction;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
@@ -244,6 +245,42 @@ class HashCodeBuilderTest extends AbstractLangTest {
     private static final int CONSTANT = 37;
 
     /**
+     * Checks the hash of a two-element array using both its typed append method and {@link HashCodeBuilder#append(Object)}.
+     *
+     * @param <T> the array type.
+     * @param array the array to hash.
+     * @param firstHash the hash contribution of the first element.
+     * @param secondHash the hash contribution of the second element.
+     * @param append the typed append method.
+     */
+    private static <T> void assertArrayHashCode(final T array, final int firstHash, final int secondHash,
+            final BiFunction<HashCodeBuilder, T, HashCodeBuilder> append) {
+        final int expected = (INITIAL * CONSTANT + firstHash) * CONSTANT + secondHash;
+        assertEquals(expected, append.apply(new HashCodeBuilder(INITIAL, CONSTANT), array).toHashCode(), "Typed array append");
+        assertEquals(expected, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) array).toHashCode(), "append(Object)");
+    }
+
+    /**
+     * Checks a null array and two-element arrays with zero, one, and two elements set.
+     *
+     * @param <T> the array type.
+     * @param defaults the array with both elements at their default value.
+     * @param firstSet the array with only the first element set.
+     * @param bothSet the array with both elements set.
+     * @param defaultHash the hash contribution of a default element.
+     * @param firstHash the hash contribution of the first element when set.
+     * @param secondHash the hash contribution of the second element when set.
+     * @param append the typed append method.
+     */
+    private static <T> void assertArrayHashCodes(final T defaults, final T firstSet, final T bothSet,
+            final int defaultHash, final int firstHash, final int secondHash, final BiFunction<HashCodeBuilder, T, HashCodeBuilder> append) {
+        assertEquals(INITIAL * CONSTANT, append.apply(new HashCodeBuilder(INITIAL, CONSTANT), null).toHashCode());
+        assertArrayHashCode(defaults, defaultHash, defaultHash, append);
+        assertArrayHashCode(firstSet, firstHash, defaultHash, append);
+        assertArrayHashCode(bothSet, firstHash, secondHash, append);
+    }
+
+    /**
      * Checks the initial value and the running hash after successive appends.
      *
      * @param initial the expected initial value.
@@ -318,23 +355,7 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testBooleanArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((boolean[]) null).toHashCode());
-        final boolean[] obj = new boolean[2];
-        assertEquals((INITIAL * CONSTANT + 1) * CONSTANT + 1, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = true;
-        assertEquals((INITIAL * CONSTANT + 0) * CONSTANT + 1, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = false;
-        assertEquals((INITIAL * CONSTANT + 0) * CONSTANT + 1, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testBooleanArrayAsObject() {
-        final boolean[] obj = new boolean[2];
-        assertEquals((INITIAL * CONSTANT + 1) * CONSTANT + 1, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = true;
-        assertEquals((INITIAL * CONSTANT + 0) * CONSTANT + 1, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = false;
-        assertEquals((INITIAL * CONSTANT + 0) * CONSTANT + 1, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        assertArrayHashCodes(new boolean[2], new boolean[] { true, false }, new boolean[] { true, true }, 1, 0, 0, HashCodeBuilder::append);
     }
 
     @Test
@@ -412,23 +433,7 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testByteArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((byte[]) null).toHashCode());
-        final byte[] obj = new byte[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = (byte) 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = (byte) 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testByteArrayAsObject() {
-        final byte[] obj = new byte[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = (byte) 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = (byte) 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        assertArrayHashCodes(new byte[2], new byte[] { 5, 0 }, new byte[] { 5, 6 }, 0, 5, 6, HashCodeBuilder::append);
     }
 
     @Test
@@ -439,23 +444,7 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testCharArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((char[]) null).toHashCode());
-        final char[] obj = new char[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = (char) 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = (char) 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testCharArrayAsObject() {
-        final char[] obj = new char[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = (char) 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = (char) 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        assertArrayHashCodes(new char[2], new char[] { 5, 0 }, new char[] { 5, 6 }, 0, 5, 6, HashCodeBuilder::append);
     }
 
     @Test
@@ -488,31 +477,10 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testDoubleArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((double[]) null).toHashCode());
-        final double[] obj = new double[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = 5.4d;
-        final long l1 = Double.doubleToLongBits(5.4d);
-        final int h1 = (int) (l1 ^ l1 >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = 6.3d;
-        final long l2 = Double.doubleToLongBits(6.3d);
-        final int h2 = (int) (l2 ^ l2 >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT + h2, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testDoubleArrayAsObject() {
-        final double[] obj = new double[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = 5.4d;
-        final long l1 = Double.doubleToLongBits(5.4d);
-        final int h1 = (int) (l1 ^ l1 >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = 6.3d;
-        final long l2 = Double.doubleToLongBits(6.3d);
-        final int h2 = (int) (l2 ^ l2 >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT + h2, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        final double first = 5.4d;
+        final double second = 6.3d;
+        assertArrayHashCodes(new double[2], new double[] { first, 0 }, new double[] { first, second },
+                0, Double.hashCode(first), Double.hashCode(second), HashCodeBuilder::append);
     }
 
     @Test
@@ -537,27 +505,10 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testFloatArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((float[]) null).toHashCode());
-        final float[] obj = new float[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = 5.4f;
-        final int h1 = Float.floatToIntBits(5.4f);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = 6.3f;
-        final int h2 = Float.floatToIntBits(6.3f);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT + h2, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testFloatArrayAsObject() {
-        final float[] obj = new float[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = 5.4f;
-        final int h1 = Float.floatToIntBits(5.4f);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = 6.3f;
-        final int h2 = Float.floatToIntBits(6.3f);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT + h2, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        final float first = 5.4f;
+        final float second = 6.3f;
+        assertArrayHashCodes(new float[2], new float[] { first, 0 }, new float[] { first, second },
+                0, Float.hashCode(first), Float.hashCode(second), HashCodeBuilder::append);
     }
 
     @Test
@@ -568,23 +519,7 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testIntArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((int[]) null).toHashCode());
-        final int[] obj = new int[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testIntArrayAsObject() {
-        final int[] obj = new int[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        assertArrayHashCodes(new int[2], new int[] { 5, 0 }, new int[] { 5, 6 }, 0, 5, 6, HashCodeBuilder::append);
     }
 
     @Test
@@ -596,27 +531,10 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testLongArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((long[]) null).toHashCode());
-        final long[] obj = new long[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = 5L;
-        final int h1 = (int) (5L ^ 5L >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = 6L;
-        final int h2 = (int) (6L ^ 6L >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT + h2, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testLongArrayAsObject() {
-        final long[] obj = new long[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = 5L;
-        final int h1 = (int) (5L ^ 5L >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = 6L;
-        final int h2 = (int) (6L ^ 6L >> 32);
-        assertEquals((INITIAL * CONSTANT + h1) * CONSTANT + h2, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        final long first = 5L;
+        final long second = 6L;
+        assertArrayHashCodes(new long[2], new long[] { first, 0 }, new long[] { first, second },
+                0, Long.hashCode(first), Long.hashCode(second), HashCodeBuilder::append);
     }
 
     @Test
@@ -629,25 +547,10 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testObjectArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object[]) null).toHashCode());
-        final Object[] obj = new Object[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = new Object();
-        assertEquals((INITIAL * CONSTANT + obj[0].hashCode()) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = new Object();
-        assertEquals((INITIAL * CONSTANT + obj[0].hashCode()) * CONSTANT + obj[1].hashCode(), new HashCodeBuilder(INITIAL, CONSTANT).append(obj)
-                .toHashCode());
-    }
-
-    @Test
-    void testObjectArrayAsObject() {
-        final Object[] obj = new Object[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = new Object();
-        assertEquals((INITIAL * CONSTANT + obj[0].hashCode()) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = new Object();
-        assertEquals((INITIAL * CONSTANT + obj[0].hashCode()) * CONSTANT + obj[1].hashCode(), new HashCodeBuilder(INITIAL, CONSTANT).append(
-                (Object) obj).toHashCode());
+        final Object first = new Object();
+        final Object second = new Object();
+        assertArrayHashCodes(new Object[2], new Object[] { first, null }, new Object[] { first, second },
+                0, first.hashCode(), second.hashCode(), HashCodeBuilder::append);
     }
 
     @Test
@@ -810,23 +713,7 @@ class HashCodeBuilderTest extends AbstractLangTest {
 
     @Test
     void testShortArray() {
-        assertEquals(INITIAL * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((short[]) null).toHashCode());
-        final short[] obj = new short[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[0] = (short) 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-        obj[1] = (short) 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append(obj).toHashCode());
-    }
-
-    @Test
-    void testShortArrayAsObject() {
-        final short[] obj = new short[2];
-        assertEquals(INITIAL * CONSTANT * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[0] = (short) 5;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
-        obj[1] = (short) 6;
-        assertEquals((INITIAL * CONSTANT + 5) * CONSTANT + 6, new HashCodeBuilder(INITIAL, CONSTANT).append((Object) obj).toHashCode());
+        assertArrayHashCodes(new short[2], new short[] { 5, 0 }, new short[] { 5, 6 }, 0, 5, 6, HashCodeBuilder::append);
     }
 
     @Test
