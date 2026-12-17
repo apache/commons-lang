@@ -18,6 +18,7 @@
 package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -55,8 +56,9 @@ class ReflectionToStringBuilderExcludeTest extends AbstractBuilderTest {
     }
 
     @Test
-    void test_toStringExcludeArray() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), SECRET_FIELD);
+    void test_toStringExcludeArrayWithFieldNameAndNulls() {
+        final String[] excludeFieldNames = { null, SECRET_FIELD, null };
+        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), excludeFieldNames);
         validateSecretFieldAbsent(toString);
     }
 
@@ -136,7 +138,8 @@ class ReflectionToStringBuilderExcludeTest extends AbstractBuilderTest {
     }
 
     private void validateSecretFieldAbsent(final String toString) {
-        assertEquals(ArrayUtils.INDEX_NOT_FOUND, toString.indexOf(SECRET_VALUE));
+        assertFalse(toString.contains(SECRET_FIELD));
+        assertFalse(toString.contains(SECRET_VALUE));
         validateNonSecretField(toString);
     }
 
