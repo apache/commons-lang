@@ -19,6 +19,7 @@ package org.apache.commons.lang3.builder;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -32,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
+import org.junitpioneer.jupiter.ClearSystemProperty;
 
 /**
  * Tests {@link ReflectionDiffBuilder}.
@@ -59,14 +61,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         @Override
         public DiffResult<CycleDiffableNode> diff(final CycleDiffableNode obj) {
-            return ReflectionDiffBuilder.<CycleDiffableNode>builder()
-                    .setDiffBuilder(DiffBuilder.<CycleDiffableNode>builder()
-                            .setLeft(this)
-                            .setRight(obj)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                            .build())
-                    .build()
-                    .build();
+            return cycleDiffBuilder(this, obj).build().build();
         }
 
         @Override
@@ -198,14 +193,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         @Override
         public DiffResult<MutualDiffableNode> diff(final MutualDiffableNode obj) {
-            return ReflectionDiffBuilder.<MutualDiffableNode>builder()
-                    .setDiffBuilder(DiffBuilder.<MutualDiffableNode>builder()
-                            .setLeft(this)
-                            .setRight(obj)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                            .build())
-                    .build()
-                    .build();
+            return cycleDiffBuilder(this, obj).build().build();
         }
 
         @Override
@@ -231,14 +219,7 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
         @Override
         public DiffResult<NodeDiffable> diff(final NodeDiffable obj) {
-            return ReflectionDiffBuilder.<NodeDiffable>builder()
-                    .setDiffBuilder(DiffBuilder.<NodeDiffable>builder()
-                            .setLeft(this)
-                            .setRight(obj)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                            .build())
-                    .build()
-                    .build();
+            return cycleDiffBuilder(this, obj).build().build();
         }
 
         @Override
@@ -333,6 +314,75 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     private static final ToStringStyle SHORT_STYLE = ToStringStyle.SHORT_PREFIX_STYLE;
 
+    /**
+     * Checks the difference count and verifies that the cycle guard released all references.
+     *
+     * @param expected the expected number of differences.
+     * @param result the result of comparing the nodes.
+     */
+    private static void assertCycleDiff(final int expected, final DiffResult<?> result) {
+        assertEquals(expected, result.getNumberOfDiffs());
+        assertEquals(0, ReflectionDiffBuilder.getCycleGuard().countReferences(), "Cycle guard must be empty after diff");
+    }
+
+    /**
+     * Configures a reflection diff for the cycle tests.
+     *
+     * @param <T> the node type.
+     * @param left the left node.
+     * @param right the right node.
+     * @return the configured builder.
+     */
+    private static <T> ReflectionDiffBuilder.Builder<T> cycleDiffBuilder(final T left, final T right) {
+        return ReflectionDiffBuilder.<T>builder()
+                .setDiffBuilder(DiffBuilder.<T>builder().setLeft(left).setRight(right).setStyle(SHORT_STYLE).build());
+    }
+
+    /**
+     * Creates two nodes that point to each other.
+     *
+     * @param name the first node's name.
+     * @param otherName the second node's name.
+     * @return the first node.
+     */
+    private static MutualDiffableNode newMutualCycle(final String name, final String otherName) {
+        final MutualDiffableNode first = new MutualDiffableNode(name);
+        final MutualDiffableNode second = new MutualDiffableNode(otherName);
+        first.other = second;
+        second.other = first;
+        return first;
+    }
+
+    /**
+     * Creates a node that points to itself.
+     *
+     * @param value the node's value.
+     * @return the self-referential node.
+     */
+    private static CycleDiffableNode newSelfReferentialNode(final String value) {
+        final CycleDiffableNode node = new CycleDiffableNode(value);
+        node.self = node;
+        return node;
+    }
+
+    /**
+     * Creates a three-node cycle in the given order.
+     *
+     * @param firstId the first node's ID.
+     * @param secondId the second node's ID.
+     * @param thirdId the third node's ID.
+     * @return the first node.
+     */
+    private static NodeDiffable newThreeNodeCycle(final String firstId, final String secondId, final String thirdId) {
+        final NodeDiffable first = new NodeDiffable(firstId);
+        final NodeDiffable second = new NodeDiffable(secondId);
+        final NodeDiffable third = new NodeDiffable(thirdId);
+        first.next = second;
+        second.next = third;
+        third.next = first;
+        return first;
+    }
+
     @Test
     void testArrayDifference() {
         final TypeTestClass firstObject = new TypeTestClass();
@@ -381,127 +431,52 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     @Test
     void testCycleAsymmetric() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = first;
-        second.self = null;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(1, result.getNumberOfDiffs());
+        final DiffResult<CycleDiffableNode> result = newSelfReferentialNode("a").diff(new CycleDiffableNode("a"));
+        assertCycleDiff(1, result);
         assertEquals("self", result.getDiffs().get(0).getFieldName());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
     }
 
     @Test
     void testCycleMutuallyReferential() {
-        final MutualDiffableNode a = new MutualDiffableNode("node");
-        final MutualDiffableNode b = new MutualDiffableNode("node");
-        a.other = b;
-        b.other = a;
-
-        final MutualDiffableNode c = new MutualDiffableNode("node");
-        final MutualDiffableNode d = new MutualDiffableNode("node");
-        c.other = d;
-        d.other = c;
-
-        final DiffResult<MutualDiffableNode> result = a.diff(c);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        final MutualDiffableNode first = newMutualCycle("node", "node");
+        final MutualDiffableNode second = newMutualCycle("node", "node");
+        assertCycleDiff(0, first.diff(second));
     }
 
     @Test
     void testCycleMutuallyReferentialWithDifference() {
-        final MutualDiffableNode a = new MutualDiffableNode("nodeA");
-        final MutualDiffableNode b = new MutualDiffableNode("nodeB");
-        a.other = b;
-        b.other = a;
-
-        final MutualDiffableNode c = new MutualDiffableNode("nodeA");
-        final MutualDiffableNode d = new MutualDiffableNode("nodeChanged");
-        c.other = d;
-        d.other = c;
-
-        final DiffResult<MutualDiffableNode> result = a.diff(c);
-        assertEquals(1, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        final MutualDiffableNode first = newMutualCycle("nodeA", "nodeB");
+        final MutualDiffableNode second = newMutualCycle("nodeA", "nodeChanged");
+        assertCycleDiff(1, first.diff(second));
     }
 
     @Test
     void testCycleSelfReferential() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = first;
-        second.self = second;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        assertCycleDiff(0, newSelfReferentialNode("a").diff(newSelfReferentialNode("a")));
     }
 
     @Test
     void testCycleSelfReferentialWithDifference() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("b");
-        first.self = first;
-        second.self = second;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(2, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        assertCycleDiff(2, newSelfReferentialNode("a").diff(newSelfReferentialNode("b")));
     }
 
     @Test
     void testCycleThreeNode() {
-        final NodeDiffable a1 = new NodeDiffable("a");
-        final NodeDiffable b1 = new NodeDiffable("b");
-        final NodeDiffable c1 = new NodeDiffable("c");
-        a1.next = b1;
-        b1.next = c1;
-        c1.next = a1;
-
-        final NodeDiffable a2 = new NodeDiffable("a");
-        final NodeDiffable b2 = new NodeDiffable("b");
-        final NodeDiffable c2 = new NodeDiffable("c");
-        a2.next = b2;
-        b2.next = c2;
-        c2.next = a2;
-
-        final DiffResult<NodeDiffable> result = a1.diff(a2);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        final NodeDiffable first = newThreeNodeCycle("a", "b", "c");
+        final NodeDiffable second = newThreeNodeCycle("a", "b", "c");
+        assertCycleDiff(0, first.diff(second));
     }
 
     @Test
     void testCycleThreeNodeWithDifference() {
-        final NodeDiffable a1 = new NodeDiffable("a");
-        final NodeDiffable b1 = new NodeDiffable("b");
-        final NodeDiffable c1 = new NodeDiffable("c");
-        a1.next = b1;
-        b1.next = c1;
-        c1.next = a1;
-
-        final NodeDiffable a2 = new NodeDiffable("a");
-        final NodeDiffable b2 = new NodeDiffable("b");
-        final NodeDiffable c2 = new NodeDiffable("changed");
-        a2.next = b2;
-        b2.next = c2;
-        c2.next = a2;
-
-        final DiffResult<NodeDiffable> result = a1.diff(a2);
-        assertEquals(1, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        final NodeDiffable first = newThreeNodeCycle("a", "b", "c");
+        final NodeDiffable second = newThreeNodeCycle("a", "b", "changed");
+        assertCycleDiff(1, first.diff(second));
     }
 
     @Test
     void testCycleWithNullReference() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = null;
-        second.self = null;
-
-        final DiffResult<CycleDiffableNode> result = first.diff(second);
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        assertCycleDiff(0, new CycleDiffableNode("a").diff(new CycleDiffableNode("a")));
     }
 
     @Test
@@ -516,24 +491,23 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
 
     @Test
     void testForceAccessibleFalseWithCycle() {
-        final CycleDiffableNode first = new CycleDiffableNode("a");
-        final CycleDiffableNode second = new CycleDiffableNode("a");
-        first.self = first;
-        second.self = second;
-
-        final ReflectionDiffBuilder.Builder<CycleDiffableNode> builder = ReflectionDiffBuilder.<CycleDiffableNode>builder()
-                .setDiffBuilder(DiffBuilder.<CycleDiffableNode>builder()
-                        .setLeft(first)
-                        .setRight(second)
-                        .setStyle(ToStringStyle.SHORT_PREFIX_STYLE)
-                        .build())
-                .setForceAccessible(false);
-        final ReflectionDiffBuilder<CycleDiffableNode> diffBuilder = builder.get();
+        final ReflectionDiffBuilder<CycleDiffableNode> diffBuilder = cycleDiffBuilder(newSelfReferentialNode("a"), newSelfReferentialNode("a"))
+                .setForceAccessible(false).get();
         assertNotNull(diffBuilder);
         assertFalse(diffBuilder.isForceAccessible());
-        final DiffResult<CycleDiffableNode> result = diffBuilder.build();
-        assertEquals(0, result.getNumberOfDiffs());
-        assertTrue(ReflectionDiffBuilder.getCycleGuard().countReferences() == 0, "Registry must be empty after diff");
+        assertCycleDiff(0, diffBuilder.build());
+    }
+
+    /**
+     * Verifies that the diff skips private fields even though the nodes' {@code equals} method can read them.
+     */
+    @Test
+    @ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
+    void testForceAccessibleFalseWithUnequalCyclicNodes() {
+        final CycleDiffableNode first = newSelfReferentialNode("a");
+        final CycleDiffableNode second = newSelfReferentialNode("b");
+        assertNotEquals(first, second);
+        assertCycleDiff(0, cycleDiffBuilder(first, second).setForceAccessible(false).build().build());
     }
 
     /*
