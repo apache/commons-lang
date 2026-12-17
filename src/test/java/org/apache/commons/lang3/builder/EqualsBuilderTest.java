@@ -19,7 +19,6 @@ package org.apache.commons.lang3.builder;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Array;
@@ -420,6 +419,27 @@ class EqualsBuilderTest extends AbstractBuilderTest {
         assertTrue(append.apply(new EqualsBuilder(), null, null).isEquals());
     }
 
+    /**
+     * Checks equality and the effect of a subsequent equal pair through the selected append overload.
+     *
+     * @param <T> the scalar type.
+     * @param append the operation that selects the append overload.
+     * @param values the pairwise unequal values to compare.
+     */
+    @SafeVarargs
+    private static <T> void assertScalarEquality(final TriFunction<EqualsBuilder, T, T, EqualsBuilder> append, final T... values) {
+        for (int i = 0; i < values.length; i++) {
+            final T left = values[i];
+            for (int j = 0; j < values.length; j++) {
+                final T right = values[j];
+                final EqualsBuilder builder = append.apply(new EqualsBuilder(), left, right);
+                assertEquals(i == j, builder.isEquals(), () -> "Comparing " + formatScalar(left) + " to " + formatScalar(right));
+                assertEquals(i == j, append.apply(builder, left, left).isEquals(),
+                        () -> "Appending an equal pair after comparing " + formatScalar(left) + " to " + formatScalar(right));
+            }
+        }
+    }
+
     @Test
     void testAccessors() {
         final EqualsBuilder equalsBuilder = new EqualsBuilder();
@@ -469,42 +489,22 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testBigDecimal() {
-        testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(2));
-        testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(1.0));
-        testBigDecimalNotEq(BigDecimal.valueOf(1), BigDecimal.valueOf(1.00));
-        // 2.0 is not equal to 2.00, see BigDecimal#equals()
-        testBigDecimalNotEq(BigDecimal.valueOf(20, 1), BigDecimal.valueOf(200, 2));
-    }
-
-    private void testBigDecimalNotEq(final BigDecimal o1, final BigDecimal o2) {
-        assertNotEquals(o1, o2);
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.NaN, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY).isEquals());
+        // Preserve the scale of each decimal, including trailing zeros.
+        final BigDecimal oneWithScaleTwo = new BigDecimal("1.00");
+        assertTrue(new EqualsBuilder().append(oneWithScaleTwo, BigDecimal.valueOf(100, 2)).isEquals());
+        assertScalarEquality(EqualsBuilder::append, BigDecimal.ONE, new BigDecimal("1.0"), oneWithScaleTwo,
+                BigDecimal.valueOf(2), new BigDecimal("2.0"), new BigDecimal("2.00"), Double.NaN);
     }
 
     @Test
     void testBigInteger() {
-        final BigInteger o1 = BigInteger.valueOf(1);
-        final BigInteger o2 = BigInteger.valueOf(2);
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.NaN, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY).isEquals());
+        assertTrue(new EqualsBuilder().append(BigInteger.ONE, new BigInteger("1")).isEquals());
+        assertScalarEquality(EqualsBuilder::append, BigInteger.ONE, BigInteger.valueOf(2), Double.NaN);
     }
 
     @Test
     void testBoolean() {
-        final boolean o1 = true;
-        final boolean o2 = false;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.booleanValue(), right.booleanValue()), true, false);
     }
 
     @Test
@@ -515,11 +515,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testByte() {
-        final byte o1 = 1;
-        final byte o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.byteValue(), right.byteValue()), (byte) 1, (byte) 2);
     }
 
     @Test
@@ -530,11 +526,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testChar() {
-        final char o1 = 1;
-        final char o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.charValue(), right.charValue()), (char) 1, (char) 2);
     }
 
     @Test
@@ -587,14 +579,8 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testDouble() {
-        final double o1 = 1;
-        final double o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.NaN, Double.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.doubleValue(), right.doubleValue()),
+                1.0, 2.0, -0.0, 0.0, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NaN);
     }
 
     @Test
@@ -605,14 +591,8 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testFloat() {
-        final float o1 = 1;
-        final float o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, Float.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Float.NaN, Float.NaN).isEquals());
-        assertTrue(new EqualsBuilder().append(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.floatValue(), right.floatValue()),
+                1.0f, 2.0f, -0.0f, 0.0f, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NaN);
     }
 
     @Test
@@ -623,11 +603,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testInt() {
-        final int o1 = 1;
-        final int o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.intValue(), right.intValue()), 1, 2);
     }
 
     @Test
@@ -638,11 +614,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testLong() {
-        final long o1 = 1L;
-        final long o2 = 2L;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.longValue(), right.longValue()), 1L, 2L);
     }
 
     @Test
@@ -1143,11 +1115,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testShort() {
-        final short o1 = 1;
-        final short o2 = 2;
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).append(o1, o1).isEquals());
+        assertScalarEquality((builder, left, right) -> builder.append(left.shortValue(), right.shortValue()), (short) 1, (short) 2);
     }
 
     @Test

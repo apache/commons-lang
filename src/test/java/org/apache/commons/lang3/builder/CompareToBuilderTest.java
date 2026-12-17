@@ -29,7 +29,6 @@ import java.net.URLClassLoader;
 import java.util.Comparator;
 import java.util.Objects;
 
-import org.apache.commons.lang3.CharUtils;
 import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -206,16 +205,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
                 assertEquals(Integer.compare(i, j), Integer.signum(comparison), () -> "Comparing " + formatScalar(left) + " to " + formatScalar(right));
             }
         }
-    }
-
-    /**
-     * Formats comparison operands so control characters are visible in assertion failures.
-     *
-     * @param value the boxed primitive value.
-     * @return the value to display.
-     */
-    private static String formatScalar(final Object value) {
-        return value instanceof Character ? CharUtils.unicodeEscaped((Character) value) : value.toString();
     }
 
     @Test

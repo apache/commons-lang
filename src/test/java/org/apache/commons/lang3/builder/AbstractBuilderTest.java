@@ -25,6 +25,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
+import org.apache.commons.lang3.CharUtils;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.provider.Arguments;
 
@@ -74,6 +75,16 @@ class AbstractBuilderTest extends AbstractLangTest {
 
     protected static void assertTrueIfAccessible(final boolean test, final Supplier<String> messageSupplier) {
         assertEquals(isForceAccessible(), test, messageSupplier);
+    }
+
+    /**
+     * Formats comparison operands so control characters are visible in assertion failures.
+     *
+     * @param value the scalar value.
+     * @return the value to display.
+     */
+    static String formatScalar(final Object value) {
+        return value instanceof Character ? CharUtils.unicodeEscaped((Character) value) : value.toString();
     }
 
     /**
