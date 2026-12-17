@@ -22,11 +22,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +39,16 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Tests for {@link org.apache.commons.lang3.builder.ToStringBuilder}.
  */
 class ToStringBuilderTest extends AbstractBuilderTest {
+
+    /**
+     * Appends an array with an explicit detail level.
+     *
+     * @param <T> the array type.
+     */
+    @FunctionalInterface
+    private interface ArrayDetailAppender<T> {
+        ToStringBuilder append(ToStringBuilder builder, String fieldName, T array, boolean fullDetail);
+    }
 
     /**
      * Test fixture for ReflectionToStringBuilder.toString() for statics.
@@ -196,6 +208,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         }
     }
 
+    private static final String[] ARRAY_FIELD_NAMES = { "values", "length", null };
+
     // See LANG-1337 for more.
     private static final int ARRAYLIST_INITIAL_CAPACITY = 10;
 
@@ -246,6 +260,32 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
 
     /**
+     * Checks array formatting through the same typed overloads for both populated and null arrays.
+     *
+     * @param <T> the array type.
+     * @param array the array to format.
+     * @param expected the formatted array contents.
+     * @param fieldNames the field names to test, including {@code null} for an unnamed field.
+     * @param append the append method using the default detail level.
+     * @param appendWithDetail the append method taking an explicit detail level.
+     */
+    private <T> void assertAppendArray(final T array, final String expected, final String[] fieldNames,
+            final TriFunction<ToStringBuilder, String, T, ToStringBuilder> append, final ArrayDetailAppender<T> appendWithDetail) {
+        final String summary = "<size=" + Array.getLength(array) + ">";
+        for (final String fieldName : fieldNames) {
+            final String prefix = baseStr + "[" + (fieldName == null ? "" : fieldName + "=");
+            final String detail = prefix + expected + "]";
+            final String nullValue = prefix + "<null>]";
+            assertEquals(detail, append.apply(new ToStringBuilder(base), fieldName, array).toString());
+            assertEquals(detail, appendWithDetail.append(new ToStringBuilder(base), fieldName, array, true).toString());
+            assertEquals(prefix + summary + "]", appendWithDetail.append(new ToStringBuilder(base), fieldName, array, false).toString());
+            assertEquals(nullValue, append.apply(new ToStringBuilder(base), fieldName, null).toString());
+            assertEquals(nullValue, appendWithDetail.append(new ToStringBuilder(base), fieldName, null, true).toString());
+            assertEquals(nullValue, appendWithDetail.append(new ToStringBuilder(base), fieldName, null, false).toString());
+        }
+    }
+
+    /**
      * Tests ReflectionToStringBuilder setUpToClass().
      */
     @Test
@@ -288,177 +328,55 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     @Test
     void testAppendBooleanArrayWithFieldName() {
         final boolean[] array = { true, false, false };
-        assertEquals(baseStr + "[flags={true,false,false}]", new ToStringBuilder(base).append("flags", array).toString());
-        assertEquals(baseStr + "[flags=<null>]", new ToStringBuilder(base).append("flags", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{true,false,false}]", new ToStringBuilder(base).append(null, array).toString());
+        assertAppendArray(array, "{true,false,false}", new String[] { "flags", "length", null }, ToStringBuilder::append, ToStringBuilder::append);
     }
-
-    @Test
-    void testAppendBooleanArrayWithFieldNameAndFullDetail() {
-        final boolean[] array = { true, false, false };
-        assertEquals(baseStr + "[flags={true,false,false}]", new ToStringBuilder(base).append("flags", array, true).toString());
-        assertEquals(baseStr + "[length=<size=3>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[flags=<null>]", new ToStringBuilder(base).append("flags", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=3>]", new ToStringBuilder(base).append(null, array, false).toString());
-    }
-
-    // Reflection Array tests
 
     @Test
     void testAppendByteArrayWithFieldName() {
         final byte[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(null, array).toString());
-    }
-
-    @Test
-    void testAppendByteArrayWithFieldNameAndFullDetail() {
-        final byte[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array, true).toString());
-        assertEquals(baseStr + "[length=<size=4>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=4>]", new ToStringBuilder(base).append(null, array, false).toString());
+        assertAppendArray(array, "{1,2,-3,4}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testAppendCharArrayWithFieldName() {
         final char[] array = { 'A', '2', '_', 'D' };
-        assertEquals(baseStr + "[chars={A,2,_,D}]", new ToStringBuilder(base).append("chars", array).toString());
-        assertEquals(baseStr + "[letters={A,2,_,D}]", new ToStringBuilder(base).append("letters", array).toString());
-        assertEquals(baseStr + "[flags=<null>]", new ToStringBuilder(base).append("flags", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{A,2,_,D}]", new ToStringBuilder(base).append(null, array).toString());
-    }
-
-    @Test
-    void testAppendCharArrayWithFieldNameAndFullDetail() {
-        final char[] array = { 'A', '2', '_', 'D' };
-        assertEquals(baseStr + "[chars={A,2,_,D}]", new ToStringBuilder(base).append("chars", array, true).toString());
-        assertEquals(baseStr + "[letters=<size=4>]", new ToStringBuilder(base).append("letters", array, false).toString());
-        assertEquals(baseStr + "[flags=<null>]", new ToStringBuilder(base).append("flags", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=4>]", new ToStringBuilder(base).append(null, array, false).toString());
+        assertAppendArray(array, "{A,2,_,D}", new String[] { "chars", "letters", "flags", null }, ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testAppendDoubleArrayWithFieldName() {
         final double[] array = { 1.0, 2.9876, -3.00001, 4.3 };
-        assertEquals(baseStr + "[values={1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append("values", array).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append(null, array).toString());
-    }
-
-    @Test
-    void testAppendDoubleArrayWithFieldNameAndFullDetail() {
-        final double[] array = { 1.0, 2.9876, -3.00001, 4.3 };
-        assertEquals(baseStr + "[values={1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append("values", array, true).toString());
-        assertEquals(baseStr + "[length=<size=4>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=4>]", new ToStringBuilder(base).append(null, array, false).toString());
+        assertAppendArray(array, "{1.0,2.9876,-3.00001,4.3}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testAppendFloatArrayWithFieldName() {
         final float[] array = { 1.0f, 2.9876f, -3.00001f, 4.3f };
-        assertEquals(baseStr + "[values={1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append("values", array).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append(null, array).toString());
-    }
-
-    @Test
-    void testAppendFloatArrayWithFieldNameAndFullDetail() {
-        final float[] array = { 1.0f, 2.9876f, -3.00001f, 4.3f };
-        assertEquals(baseStr + "[values={1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append("values", array, true).toString());
-        assertEquals(baseStr + "[length=<size=4>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=4>]", new ToStringBuilder(base).append(null, array, false).toString());
+        assertAppendArray(array, "{1.0,2.9876,-3.00001,4.3}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testAppendIntArrayWithFieldName() {
         final int[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(null, array).toString());
-    }
-
-    @Test
-    void testAppendIntArrayWithFieldNameAndFullDetail() {
-        final int[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array, true).toString());
-        assertEquals(baseStr + "[length=<size=4>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=4>]", new ToStringBuilder(base).append(null, array, false).toString());
+        assertAppendArray(array, "{1,2,-3,4}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testAppendLongArrayWithFieldName() {
         final long[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(null, array).toString());
-    }
-
-    @Test
-    void testAppendLongArrayWithFieldNameAndFullDetail() {
-        final long[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array, true).toString());
-        assertEquals(baseStr + "[length=<size=4>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=4>]", new ToStringBuilder(base).append(null, array, false).toString());
+        assertAppendArray(array, "{1,2,-3,4}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testAppendObjectArrayWithFieldName() {
         final Object[] array = { null, base, new int[] { 3, 6 } };
-        assertEquals(baseStr + "[values={<null>,5,{3,6}}]", new ToStringBuilder(base).append("values", array).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(null, array).toString());
+        assertAppendArray(array, "{<null>,5,{3,6}}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
-
-    @Test
-    void testAppendObjectArrayWithFieldNameAndFullDetail() {
-        final Object[] array = { null, base, new int[] { 3, 6 } };
-        assertEquals(baseStr + "[values={<null>,5,{3,6}}]", new ToStringBuilder(base).append("values", array, true).toString());
-        assertEquals(baseStr + "[length=<size=3>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=3>]", new ToStringBuilder(base).append(null, array, false).toString());
-    }
-
-    // Reflection cycle tests
 
     @Test
     void testAppendShortArrayWithFieldName() {
         final short[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(null, array).toString());
-    }
-
-    @Test
-    void testAppendShortArrayWithFieldNameAndFullDetail() {
-        final short[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[values={1,2,-3,4}]", new ToStringBuilder(base).append("values", array, true).toString());
-        assertEquals(baseStr + "[length=<size=4>]", new ToStringBuilder(base).append("length", array, false).toString());
-        assertEquals(baseStr + "[values=<null>]", new ToStringBuilder(base).append("values", (boolean[]) null, true).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(null, (boolean[]) null, false).toString());
-        assertEquals(baseStr + "[<size=4>]", new ToStringBuilder(base).append(null, array, false).toString());
+        assertAppendArray(array, "{1,2,-3,4}", ARRAY_FIELD_NAMES, ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
