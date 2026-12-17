@@ -1164,7 +1164,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
         assertFalse(new EqualsBuilder().appendSuper(false).append(o1, o1).isEquals());
         assertFalse(new EqualsBuilder().appendSuper(true).append(o1, o2).isEquals());
         assertFalse(new EqualsBuilder().appendSuper(false).append(o1, o2).isEquals());
-        assertFalse(new EqualsBuilder().appendSuper(false).append(o1, o2).isEquals());
+        assertFalse(new EqualsBuilder().append(o1, o2).appendSuper(true).isEquals());
         assertFalse(new EqualsBuilder().append(o1, o2).appendSuper(false).isEquals());
     }
 
