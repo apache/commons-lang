@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 class NoFieldNamesToStringStyleTest extends AbstractDefaultStyleTest {
 
     private final Integer base = Integer.valueOf(5);
-    private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
+    private final String baseStr = expectedIdentity(base);
 
     @Override
     ToStringStyle getStyle() {
@@ -139,7 +139,7 @@ class NoFieldNamesToStringStyleTest extends AbstractDefaultStyleTest {
         p.name = "Ron Paul";
         p.age = 72;
         p.smoker = false;
-        final String baseStr = p.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(p));
+        final String baseStr = expectedIdentity(p);
         assertEquals(baseStr + "[Ron Paul,72,false]", new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
     }
 

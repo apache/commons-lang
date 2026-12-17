@@ -78,6 +78,16 @@ class AbstractBuilderTest extends AbstractLangTest {
     }
 
     /**
+     * Builds the expected identity string independently of the production formatter.
+     *
+     * @param object the object being formatted.
+     * @return the class name, {@code @}, and hexadecimal identity hash code.
+     */
+    static String expectedIdentity(final Object object) {
+        return object.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(object));
+    }
+
+    /**
      * Formats comparison operands so control characters are visible in assertion failures.
      *
      * @param value the scalar value.

@@ -76,7 +76,7 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
 
     private final Integer base = Integer.valueOf(5);
 
-    private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
+    private final String baseStr = expectedIdentity(base);
 
     @Override
     ToStringStyle getStyle() {
@@ -195,7 +195,7 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", i3).append("b", i4).toString());
         assertEquals(baseStr + "[a=<Integer>]", new ToStringBuilder(base).append("a", i3, false).toString());
         assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", emptyList, false).toString());
-        assertEquals(baseStr + "[a=java.util.ArrayList@" + Integer.toHexString(System.identityHashCode(emptyList)) + "{}]",
+        assertEquals(baseStr + "[a=" + expectedIdentity(emptyList) + "{}]",
                 new ToStringBuilder(base).append("a", emptyList, true).toString());
         assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", new HashMap<>(), false).toString());
         assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", new HashMap<>(), true).toString());
@@ -221,8 +221,8 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         p.smoker = false;
         p.job = new Job();
         p.job.title = "Manager";
-        final String baseStr = p.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(p));
-        final String jobStr = p.job.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(p.job));
+        final String baseStr = expectedIdentity(p);
+        final String jobStr = expectedIdentity(p.job);
         final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(p, new RecursiveToStringStyle());
         final String expected = baseStr + (builder.isForceAccessible() ? "[age=33,job=" + jobStr + "[title=Manager],name=John Doe,smoker=false]"
                 : "[age=<null>,job=<null>,name=<null>,smoker=<null>]");
@@ -268,7 +268,7 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testSharedReferenceDetailedOnce() {
         final ArrayList<Object> shared = new ArrayList<>(Collections.singletonList("x"));
-        final String sharedStr = "java.util.ArrayList@" + Integer.toHexString(System.identityHashCode(shared));
+        final String sharedStr = expectedIdentity(shared);
         assertEquals(baseStr + "[a=" + sharedStr + "{x},b=" + sharedStr + "]",
                 new ToStringBuilder(base).append("a", shared, true).append("b", shared, true).toString());
     }

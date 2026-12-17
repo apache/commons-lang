@@ -19,15 +19,13 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.apache.commons.lang3.AbstractLangTest;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests that nested reflection calls preserve visited objects until the enclosing output is complete.
  */
-class ReflectionToStringBuilderNestedTraversalTest extends AbstractLangTest {
+class ReflectionToStringBuilderNestedTraversalTest extends AbstractBuilderTest {
 
     private static final class Holder {
 
@@ -49,7 +47,7 @@ class ReflectionToStringBuilderNestedTraversalTest extends AbstractLangTest {
         // Expect "child=java.lang.Object@<id>[]" in the first holder and "child=java.lang.Object@<id>" in the second.
         // The empty brackets are the detailed rendering of an Object with no fields. The second occurrence
         // must use only the identity because the same child has already been visited in this outer output.
-        final String childField = "child=" + ObjectUtils.identityToString(shared);
+        final String childField = "child=" + expectedIdentity(shared);
         assertEquals(2, StringUtils.countMatches(output, childField), output);
         assertEquals(1, StringUtils.countMatches(output, childField + "[]"), output);
     }

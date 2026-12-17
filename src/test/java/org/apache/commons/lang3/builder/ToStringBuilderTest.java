@@ -281,7 +281,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     private final Integer base = Integer.valueOf(5);
 
-    private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
+    private final String baseStr = expectedIdentity(base);
 
     /**
      * Checks populated and null arrays through the typed append method and {@link ToStringBuilder#append(Object)}.
@@ -354,9 +354,9 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         final Boolean objectToAppend2 = Boolean.TRUE;
         final Object objectToAppend3 = new Object();
 
-        assertEquals(baseStr + "[" + toBaseString(objectToAppend1) + "]", new ToStringBuilder(base).appendAsObjectToString(objectToAppend1).toString());
-        assertEquals(baseStr + "[" + toBaseString(objectToAppend2) + "]", new ToStringBuilder(base).appendAsObjectToString(objectToAppend2).toString());
-        assertEquals(baseStr + "[" + toBaseString(objectToAppend3) + "]", new ToStringBuilder(base).appendAsObjectToString(objectToAppend3).toString());
+        assertEquals(baseStr + "[" + expectedIdentity(objectToAppend1) + "]", new ToStringBuilder(base).appendAsObjectToString(objectToAppend1).toString());
+        assertEquals(baseStr + "[" + expectedIdentity(objectToAppend2) + "]", new ToStringBuilder(base).appendAsObjectToString(objectToAppend2).toString());
+        assertEquals(baseStr + "[" + expectedIdentity(objectToAppend3) + "]", new ToStringBuilder(base).appendAsObjectToString(objectToAppend3).toString());
     }
 
     @Test
@@ -573,16 +573,16 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     @Test
     void testInheritedReflectionStatics() {
         final InheritedReflectionStaticFieldsFixture instance1 = new InheritedReflectionStaticFieldsFixture();
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt2=67890,staticString2=staticString2]",
+        assertEqualsIfAccessible(expectedIdentity(instance1) + "[staticInt2=67890,staticString2=staticString2]",
                 ReflectionToStringBuilder.toString(instance1, null, false, true, InheritedReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt2=67890,staticString2=staticString2,staticInt=12345,staticString=staticString]",
+        assertEqualsIfAccessible(expectedIdentity(instance1) + "[staticInt2=67890,staticString2=staticString2,staticInt=12345,staticString=staticString]",
                 ReflectionToStringBuilder.toString(instance1, null, false, true, SimpleReflectionStaticFieldsFixture.class));
     }
 
     @Test
     void testInnerClassReflection() {
         final Outer outer = new Outer();
-        assertEqualsIfAccessible(toBaseString(outer) + "[inner=" + toBaseString(outer.inner) + "[]]", outer.toString());
+        assertEqualsIfAccessible(expectedIdentity(outer) + "[inner=" + expectedIdentity(outer.inner) + "[]]", outer.toString());
     }
 
     @Test
@@ -660,14 +660,14 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         a.obj = b;
         b.obj = a;
 
-        final String expected = toBaseString(a) + "[" + toBaseString(b) + "[" + toBaseString(a) + "]]";
+        final String expected = expectedIdentity(a) + "[" + expectedIdentity(b) + "[" + expectedIdentity(a) + "]]";
         assertEquals(expected, a.toString());
     }
 
     @ParameterizedTest(name = "{0} with suffix {1}")
     @MethodSource({ "oneDimensionalArrays", "multidimensionalArrays" })
     void testReflectionArray(final Object array, final String expectedSuffix) {
-        assertReflectionToString(toBaseString(array) + expectedSuffix, array);
+        assertReflectionToString(expectedIdentity(array) + expectedSuffix, array);
     }
 
     /**
@@ -678,9 +678,9 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         final Object[] objects = new Object[1];
         final SimpleReflectionTestFixture simple = new SimpleReflectionTestFixture(objects);
         objects[0] = simple;
-        assertEqualsIfAccessible(toBaseString(objects) + "[{" + toBaseString(simple) + "[o=" + toBaseString(objects) + "]}]",
+        assertEqualsIfAccessible(expectedIdentity(objects) + "[{" + expectedIdentity(simple) + "[o=" + expectedIdentity(objects) + "]}]",
                 ToStringBuilder.reflectionToString(objects));
-        assertEqualsIfAccessible(toBaseString(simple) + "[o={" + toBaseString(simple) + "}]", ToStringBuilder.reflectionToString(simple));
+        assertEqualsIfAccessible(expectedIdentity(simple) + "[o={" + expectedIdentity(simple) + "}]", ToStringBuilder.reflectionToString(simple));
     }
 
     @Test
@@ -690,7 +690,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         objects[0][1] = objects;
         objects[1][0] = objects;
         objects[1][1] = objects;
-        final String basicToString = toBaseString(objects);
+        final String basicToString = expectedIdentity(objects);
         assertEquals(basicToString + "[{{" + basicToString + "," + basicToString + "},{" + basicToString + "," + basicToString + "}}]",
                 ToStringBuilder.reflectionToString(objects));
     }
@@ -702,7 +702,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     void testReflectionArrayCycle() {
         final Object[] objects = new Object[1];
         objects[0] = objects;
-        assertEquals(toBaseString(objects) + "[{" + toBaseString(objects) + "}]", ToStringBuilder.reflectionToString(objects));
+        assertEquals(expectedIdentity(objects) + "[{" + expectedIdentity(objects) + "}]", ToStringBuilder.reflectionToString(objects));
     }
 
     /**
@@ -714,8 +714,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         final Object[] objectsLevel2 = new Object[1];
         objects[0] = objectsLevel2;
         objectsLevel2[0] = objects;
-        assertEquals(toBaseString(objects) + "[{{" + toBaseString(objects) + "}}]", ToStringBuilder.reflectionToString(objects));
-        assertEquals(toBaseString(objectsLevel2) + "[{{" + toBaseString(objectsLevel2) + "}}]", ToStringBuilder.reflectionToString(objectsLevel2));
+        assertEquals(expectedIdentity(objects) + "[{{" + expectedIdentity(objects) + "}}]", ToStringBuilder.reflectionToString(objects));
+        assertEquals(expectedIdentity(objectsLevel2) + "[{{" + expectedIdentity(objectsLevel2) + "}}]", ToStringBuilder.reflectionToString(objectsLevel2));
     }
 
     @Test
@@ -730,9 +730,9 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     void testReflectionBoolean() {
         Boolean b;
         b = Boolean.TRUE;
-        assertEqualsIfAccessible(toBaseString(b) + "[value=true]", ToStringBuilder.reflectionToString(b));
+        assertEqualsIfAccessible(expectedIdentity(b) + "[value=true]", ToStringBuilder.reflectionToString(b));
         b = Boolean.FALSE;
-        assertEqualsIfAccessible(toBaseString(b) + "[value=false]", ToStringBuilder.reflectionToString(b));
+        assertEqualsIfAccessible(expectedIdentity(b) + "[value=false]", ToStringBuilder.reflectionToString(b));
     }
 
     /**
@@ -741,13 +741,13 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     @Test
     void testReflectionCharacter() {
         final Character c = 'A';
-        assertEqualsIfAccessible(toBaseString(c) + "[value=A]", ToStringBuilder.reflectionToString(c));
+        assertEqualsIfAccessible(expectedIdentity(c) + "[value=A]", ToStringBuilder.reflectionToString(c));
     }
 
     @Test
     void testReflectionHierarchy() {
         final ReflectionTestFixtureA baseA = new ReflectionTestFixtureA();
-        String baseString = toBaseString(baseA);
+        String baseString = expectedIdentity(baseA);
         assertEqualsIfAccessible(baseString + "[a=a]", ToStringBuilder.reflectionToString(baseA));
         assertEqualsIfAccessible(baseString + "[a=a]", ToStringBuilder.reflectionToString(baseA, null));
         assertEqualsIfAccessible(baseString + "[a=a]", ToStringBuilder.reflectionToString(baseA, null, false));
@@ -756,7 +756,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         assertEqualsIfAccessible(baseString + "[a=a]", ToStringBuilder.reflectionToString(baseA, null, false, Object.class));
         assertEqualsIfAccessible(baseString + "[a=a]", ToStringBuilder.reflectionToString(baseA, null, false, ReflectionTestFixtureA.class));
         final ReflectionTestFixtureB baseB = new ReflectionTestFixtureB();
-        baseString = toBaseString(baseB);
+        baseString = expectedIdentity(baseB);
         assertEqualsIfAccessible(baseString + "[b=b,a=a]", ToStringBuilder.reflectionToString(baseB));
         assertEqualsIfAccessible(baseString + "[b=b,a=a]", ToStringBuilder.reflectionToString(baseB, null));
         assertEqualsIfAccessible(baseString + "[b=b,a=a]", ToStringBuilder.reflectionToString(baseB, null, false));
@@ -772,7 +772,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     void testReflectionHierarchyArrayList() {
         // LANG-1337 without this, the generated string can differ depending on the JVM version/vendor
         final List<Object> list = new ArrayList<>(ARRAYLIST_INITIAL_CAPACITY);
-        final String baseString = toBaseString(list);
+        final String baseString = expectedIdentity(list);
         final String expectedWithTransients = baseString + "[elementData="
                 + accessibleString("{<null>,<null>,<null>,<null>,<null>,<null>,<null>,<null>,<null>,<null>}") + ",size=" + accessibleString("0") + ",modCount="
                 + accessibleString("0") + "]";
@@ -810,7 +810,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         final ReflectionTestCycleB b = new ReflectionTestCycleB();
         a.b = b;
         b.a = a;
-        assertEqualsIfAccessible(toBaseString(a) + "[b=" + toBaseString(b) + "[a=" + toBaseString(a) + "]]", a.toString());
+        assertEqualsIfAccessible(expectedIdentity(a) + "[b=" + expectedIdentity(b) + "[a=" + expectedIdentity(a) + "]]", a.toString());
     }
 
     /**
@@ -819,9 +819,9 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     @Test
     void testReflectionStatics() {
         final ReflectionStaticFieldsFixture instance1 = new ReflectionStaticFieldsFixture();
-        assertEqualsIfAccessible(toBaseString(instance1) + "[instanceInt=67890,instanceString=instanceString,staticInt=12345,staticString=staticString]",
+        assertEqualsIfAccessible(expectedIdentity(instance1) + "[instanceInt=67890,instanceString=instanceString,staticInt=12345,staticString=staticString]",
                 ReflectionToStringBuilder.toString(instance1, null, false, true, ReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1)
+        assertEqualsIfAccessible(expectedIdentity(instance1)
                 + "[instanceInt=67890,instanceString=instanceString,staticInt=12345,staticString=staticString,staticTransientInt=54321,staticTransientString=staticTransientString,transientInt=98765,transientString=transientString]",
                 ReflectionToStringBuilder.toString(instance1, null, true, true, ReflectionStaticFieldsFixture.class));
     }
@@ -833,7 +833,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     @Test
     void testSelfInstanceTwoVarsReflectionObjectCycle() {
         final SelfInstanceTwoVarsReflectionTestFixture test = new SelfInstanceTwoVarsReflectionTestFixture();
-        assertEqualsIfAccessible(toBaseString(test) + "[otherType=" + test.getOtherType().toString() + ",typeIsSelf=" + toBaseString(test) + "]",
+        assertEqualsIfAccessible(expectedIdentity(test) + "[otherType=" + test.getOtherType().toString() + ",typeIsSelf=" + expectedIdentity(test) + "]",
                 test.toString());
     }
 
@@ -843,7 +843,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     @Test
     void testSelfInstanceVarReflectionObjectCycle() {
         final SelfInstanceVarReflectionTestFixture test = new SelfInstanceVarReflectionTestFixture();
-        assertEqualsIfAccessible(toBaseString(test) + "[typeIsSelf=" + toBaseString(test) + "]", test.toString());
+        assertEqualsIfAccessible(expectedIdentity(test) + "[typeIsSelf=" + expectedIdentity(test) + "]", test.toString());
     }
 
     @Test
@@ -871,26 +871,16 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     void testSimpleReflectionObjectCycle() {
         final SimpleReflectionTestFixture simple = new SimpleReflectionTestFixture();
         simple.o = simple;
-        assertEqualsIfAccessible(toBaseString(simple) + "[o=" + toBaseString(simple) + "]", simple.toString());
+        assertEqualsIfAccessible(expectedIdentity(simple) + "[o=" + expectedIdentity(simple) + "]", simple.toString());
     }
 
     @Test
     void testSimpleReflectionStatics() {
         final SimpleReflectionStaticFieldsFixture instance1 = new SimpleReflectionStaticFieldsFixture();
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt=12345,staticString=staticString]",
+        assertEqualsIfAccessible(expectedIdentity(instance1) + "[staticInt=12345,staticString=staticString]",
                 ReflectionToStringBuilder.toString(instance1, null, false, true, SimpleReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt=12345,staticString=staticString]",
+        assertEqualsIfAccessible(expectedIdentity(instance1) + "[staticInt=12345,staticString=staticString]",
                 ReflectionToStringBuilder.toString(instance1, null, true, true, SimpleReflectionStaticFieldsFixture.class));
-    }
-
-    /**
-     * Create the same toString() as Object.toString().
-     *
-     * @param o The object to create the string for.
-     * @return A String in the Object.toString format.
-     */
-    private String toBaseString(final Object o) {
-        return o.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(o));
     }
 
 }

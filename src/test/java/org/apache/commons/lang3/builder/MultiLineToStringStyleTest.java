@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 class MultiLineToStringStyleTest extends AbstractDefaultStyleTest {
 
     private final Integer base = Integer.valueOf(5);
-    private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
+    private final String baseStr = expectedIdentity(base);
 
     @Override
     ToStringStyle getStyle() {
@@ -139,7 +139,7 @@ class MultiLineToStringStyleTest extends AbstractDefaultStyleTest {
         p.name = "Jane Doe";
         p.age = 25;
         p.smoker = true;
-        final String baseStr = p.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(p));
+        final String baseStr = expectedIdentity(p);
         assertEquals(baseStr + "[" + System.lineSeparator() + "  name=Jane Doe" + System.lineSeparator() + "  age=25" + System.lineSeparator() + "  smoker=true" + System.lineSeparator() + "]", new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
     }
 

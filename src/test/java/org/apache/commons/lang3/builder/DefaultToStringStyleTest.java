@@ -26,18 +26,8 @@ import org.junit.jupiter.api.Test;
  */
 class DefaultToStringStyleTest extends AbstractToStringStyleTest {
 
-    /**
-     * Builds the expected prefix independently of the style's identity formatting.
-     *
-     * @param object the object being formatted.
-     * @return the class name and hexadecimal identity hash code.
-     */
-    private static String expectedPrefix(final Object object) {
-        return object.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(object));
-    }
-
     DefaultToStringStyleTest() {
-        super(ToStringStyle.DEFAULT_STYLE, expectedPrefix(BASE));
+        super(ToStringStyle.DEFAULT_STYLE, expectedIdentity(BASE));
     }
 
     @Test
@@ -46,7 +36,7 @@ class DefaultToStringStyleTest extends AbstractToStringStyleTest {
         p.name = "John Doe";
         p.age = 33;
         p.smoker = false;
-        assertEquals(expectedPrefix(p) + "[name=John Doe,age=33,smoker=false]",
+        assertEquals(expectedIdentity(p) + "[name=John Doe,age=33,smoker=false]",
                 new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
     }
 }

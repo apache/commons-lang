@@ -30,8 +30,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
-import org.apache.commons.lang3.AbstractLangTest;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +40,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * Tests visited-object ownership across builder traversals.
  */
-class ToStringBuilderTraversalTest extends AbstractLangTest {
+class ToStringBuilderTraversalTest extends AbstractBuilderTest {
 
     private static final class FailingStyle extends RecursiveToStringStyle {
 
@@ -98,7 +96,7 @@ class ToStringBuilderTraversalTest extends AbstractLangTest {
     }
 
     private static String identityDetailPrefix(final Object object) {
-        return ObjectUtils.identityToString(object) + "[";
+        return expectedIdentity(object) + "[";
     }
 
     static Stream<Consumer<ToStringBuilder>> primitiveAppenders() {

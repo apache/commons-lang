@@ -162,10 +162,6 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
         assertArray(wa, WithArraysTestType.FLOAT, "1.0", "2.0");
     }
 
-    private String getClassPrefix(final Object object) {
-        return object.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(object));
-    }
-
     /**
      * Gets the expected string representation for the given WithArrays instance.
      * @param wa                 Instance
@@ -174,7 +170,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
      * @return expected toString
      */
     private String getExpectedToString(final WithArrays wa, final WithArraysTestType arrayType, final String expectedArrayValue) {
-        return getClassPrefix(wa)
+        return expectedIdentity(wa)
                 + BASE_WITH_ARRAYS_TO_STRING
                 .replace("#" + arrayType + "#", expectedArrayValue)
                 .replaceAll("#[A-Z]+#", "<null>");
@@ -201,14 +197,14 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
         final Transaction tx2 = new Transaction("2014.10.15", 50);
         acc.transactions.add(tx1);
         acc.transactions.add(tx2);
-        final String expected = getClassPrefix(acc) + "[" + LS
+        final String expected = expectedIdentity(acc) + "[" + LS
                         + "  owner=<null>," + LS
-                        + "  transactions=" + getClassPrefix(acc.transactions) + "{" + LS
-                        + "    " + getClassPrefix(tx1) + "[" + LS
+                        + "  transactions=" + expectedIdentity(acc.transactions) + "{" + LS
+                        + "    " + expectedIdentity(tx1) + "[" + LS
                         + "      amount=100.0," + LS
                         + "      date=2014.10.14" + LS
                         + "    ]," + LS
-                        + "    " + getClassPrefix(tx2) + "[" + LS
+                        + "    " + expectedIdentity(tx2) + "[" + LS
                         + "      amount=50.0," + LS
                         + "      date=2014.10.15" + LS
                         + "    ]" + LS
@@ -222,9 +218,9 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
         final Customer customer = new Customer("Douglas Adams");
         final Bank bank = new Bank("ASF Bank");
         customer.bank = bank;
-        final String exp = getClassPrefix(customer) + "[" + LS
+        final String exp = expectedIdentity(customer) + "[" + LS
                    + "  accounts=<null>," + LS
-                   + "  bank=" + getClassPrefix(bank) + "[" + LS
+                   + "  bank=" + expectedIdentity(bank) + "[" + LS
                    + "    name=ASF Bank" + LS
                    + "  ]," + LS
                    + "  name=Douglas Adams" + LS
@@ -249,7 +245,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
     @Test
     public void simpleObject() {
         final Transaction tx = new Transaction("2014.10.15", 100);
-        final String expected = getClassPrefix(tx) + "[" + LS
+        final String expected = expectedIdentity(tx) + "[" + LS
                         + "  amount=100.0," + LS
                         + "  date=2014.10.15" + LS
                         + "]";
@@ -296,7 +292,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
     void testLANG1319() {
         final String[] stringArray = {"1", "2"};
 
-        final String exp = getClassPrefix(stringArray) + "[" + LS
+        final String exp = expectedIdentity(stringArray) + "[" + LS
                 + "  {" + LS
                 + "    1," + LS
                 + "    2" + LS
@@ -310,7 +306,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
         final WithMap wm = new WithMap();
         wm.map = new LinkedHashMap<>();
         wm.map.put(null, "b");
-        final String exp = getClassPrefix(wm) + "[" + LS
+        final String exp = expectedIdentity(wm) + "[" + LS
                 + "  map=" + accessibleString("{null=b}") + LS
                 + "]";
         assertEquals(exp, toString(wm));
@@ -322,7 +318,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
         wm.map = new LinkedHashMap<>();
         wm.map.put("a", null);
         wm.map.put("c", "d");
-        final String exp = getClassPrefix(wm) + "[" + LS
+        final String exp = expectedIdentity(wm) + "[" + LS
                 + "  map=" + accessibleString("{a=null," + LS + "   c=d}") + LS
                 + "]";
         assertEquals(exp, toString(wm));
