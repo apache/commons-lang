@@ -194,10 +194,19 @@ public class RecursiveToStringStyle extends ToStringStyle {
         appendDetail(buffer, fieldName, coll.toArray());
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>
+     * If {@code value} is {@code null}, appends the literal {@code "null"}.
+     * </p>
+     *
+     * @param value The value to add to the {@code toString}, may be {@code null}.
+     */
     @Override
     public void appendDetail(final StringBuffer buffer, final String fieldName, final Object value) {
         if (value != null && accept(value.getClass())) {
-            buffer.append(ReflectionToStringBuilder.toString(value, this));
+            appendRecursiveDetail(buffer, value);
         } else {
             super.appendDetail(buffer, fieldName, value);
         }
@@ -233,5 +242,15 @@ public class RecursiveToStringStyle extends ToStringStyle {
         } finally {
             endStyleTraversal(owner);
         }
+    }
+
+    /**
+     * Appends a value accepted for recursive formatting by {@link #accept(Class)}.
+     *
+     * @param buffer The buffer to populate.
+     * @param value The accepted value.
+     */
+    void appendRecursiveDetail(final StringBuffer buffer, final Object value) {
+        buffer.append(ReflectionToStringBuilder.toString(value, this));
     }
 }

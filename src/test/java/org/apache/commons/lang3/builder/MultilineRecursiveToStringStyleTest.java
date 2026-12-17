@@ -306,6 +306,25 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testAppendDetailCallsAcceptOnceForRejectedValue() {
+        final class CountingStyle extends MultilineRecursiveToStringStyle {
+            private static final long serialVersionUID = 1L;
+            private int calls;
+
+            @Override
+            protected boolean accept(final Class<?> clazz) {
+                return ++calls > 1;
+            }
+        }
+        final CountingStyle style = new CountingStyle();
+        final StringBuffer buffer = new StringBuffer();
+        final Object value = new Object();
+        style.appendDetail(buffer, "field", value);
+        assertEquals(value.toString(), buffer.toString());
+        assertEquals(1, style.calls);
+    }
+
+    @Test
     void testIndentationRestoredAfterNestedArrayFailure() {
         final MultilineRecursiveToStringStyle style = new MultilineRecursiveToStringStyle();
         final Object[][] failing = { { ThrowingValue.INSTANCE } };

@@ -120,24 +120,6 @@ public class MultilineRecursiveToStringStyle extends RecursiveToStringStyle {
         withIndent(() -> super.appendDetail(buffer, fieldName, array));
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>
-     * If {@code value} is {@code null}, appends the literal {@code "null"}.
-     * </p>
-     *
-     * @param value The value to add to the {@code toString}, may be {@code null}.
-     */
-    @Override
-    public void appendDetail(final StringBuffer buffer, final String fieldName, final Object value) {
-        if (value != null && accept(value.getClass())) {
-            withIndent(() -> buffer.append(ReflectionToStringBuilder.toString(value, this)));
-        } else {
-            super.appendDetail(buffer, fieldName, value);
-        }
-    }
-
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
         withIndent(() -> super.appendDetail(buffer, fieldName, array));
@@ -146,6 +128,11 @@ public class MultilineRecursiveToStringStyle extends RecursiveToStringStyle {
     @Override
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final short[] array) {
         withIndent(() -> super.appendDetail(buffer, fieldName, array));
+    }
+
+    @Override
+    void appendRecursiveDetail(final StringBuffer buffer, final Object value) {
+        withIndent(() -> super.appendRecursiveDetail(buffer, value));
     }
 
     @Override
