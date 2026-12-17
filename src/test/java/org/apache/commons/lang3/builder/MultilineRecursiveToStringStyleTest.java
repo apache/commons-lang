@@ -114,70 +114,52 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
             + "  stringArray=#STRING#" + LS
             + "]";
 
+    /**
+     * Checks the multiline representation of a fixture with one populated array field.
+     *
+     * @param wa the fixture to format.
+     * @param arrayType the populated array field.
+     * @param elements the expected string representation of each element.
+     */
+    private void assertArray(final WithArrays wa, final WithArraysTestType arrayType, final String... elements) {
+        final String indent = LS + "    ";
+        final String expectedArray = "{" + indent + String.join("," + indent, elements) + LS + "  }";
+        assertEqualsIfAccessible(getExpectedToString(wa, arrayType, expectedArray), toString(wa));
+    }
+
     @Test
     public void boolArray() {
         final WithArrays wa = new WithArrays();
         wa.boolArray = new boolean[] { true, false, true };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.BOOLEAN,
-                "{" + LS
-                + "    true," + LS
-                + "    false," + LS
-                + "    true" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.BOOLEAN, "true", "false", "true");
     }
 
     @Test
     public void byteArray() {
         final WithArrays wa = new WithArrays();
         wa.byteArray = new byte[] { 1, 2 };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.BYTE,
-                "{" + LS
-                + "    1," + LS
-                + "    2" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.BYTE, "1", "2");
     }
 
     @Test
     public void charArray() {
         final WithArrays wa = new WithArrays();
         wa.charArray = new char[] { 'a', 'A' };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.CHAR,
-                "{" + LS
-                + "    a," + LS
-                + "    A" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.CHAR, "a", "A");
     }
 
     @Test
     public void doubleArray() {
         final WithArrays wa = new WithArrays();
         wa.doubleArray = new double[] { 1, 2 };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.DOUBLE,
-                "{" + LS
-                + "    1.0," + LS
-                + "    2.0" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.DOUBLE, "1.0", "2.0");
     }
 
     @Test
     public void floatArray() {
         final WithArrays wa = new WithArrays();
         wa.floatArray = new float[] { 1f, 2f };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.FLOAT,
-                "{" + LS
-                + "    1.0," + LS
-                + "    2.0" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.FLOAT, "1.0", "2.0");
     }
 
     private String getClassPrefix(final Object object) {
@@ -202,26 +184,14 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
     public void intArray() {
         final WithArrays wa = new WithArrays();
         wa.intArray = new int[] { 1, 2 };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.INT,
-                "{" + LS
-                + "    1," + LS
-                + "    2" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.INT, "1", "2");
     }
 
     @Test
     public void longArray() {
         final WithArrays wa = new WithArrays();
         wa.longArray = new long[] { 1L, 2L };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.LONG,
-                "{" + LS
-                + "    1," + LS
-                + "    2" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.LONG, "1", "2");
     }
 
     @Test
@@ -273,13 +243,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
     public void shortArray() {
         final WithArrays wa = new WithArrays();
         wa.shortArray = new short[] { 1, 2 };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.SHORT,
-                "{" + LS
-                + "    1," + LS
-                + "    2" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.SHORT, "1", "2");
     }
 
     @Test
@@ -296,13 +260,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
     public void stringArray() {
         final WithArrays wa = new WithArrays();
         wa.stringArray = new String[] { "a", "A" };
-        final String exp = getExpectedToString(
-                wa, WithArraysTestType.STRING,
-                "{" + LS
-                + "    a," + LS
-                + "    A" + LS
-                + "  }");
-        assertEqualsIfAccessible(exp, toString(wa));
+        assertArray(wa, WithArraysTestType.STRING, "a", "A");
     }
 
     @Test
