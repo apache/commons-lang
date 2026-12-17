@@ -1147,7 +1147,6 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
         return ToStringStyle.startTraversal(traversal);
     }
 
-
     /**
      * Returns the built {@code toString}.
      *
@@ -1157,23 +1156,32 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      * </p>
      *
      * <p>
-     * If the object is {@code null}, return the style's {@code nullText}
+     * If the object is {@code null}, this method appends the style's null text to the buffer.
      * </p>
      *
-     * @return The String {@code toString}
+     * @return The contents of the completed buffer.
      */
     @Override
     public String toString() {
         final boolean owner = startTraversal();
         try {
-            if (getObject() == null) {
-                getStringBuffer().append(getStyle().getNullText());
-            } else {
-                style.appendEnd(getStringBuffer(), getObject());
-            }
-            return getStringBuffer().toString();
+            return toStringInTraversal();
         } finally {
             endTraversal(owner);
         }
+    }
+
+    /**
+     * Completes the output within the caller's active traversal.
+     *
+     * @return The contents of the completed buffer.
+     */
+    final String toStringInTraversal() {
+        if (getObject() == null) {
+            getStringBuffer().append(getStyle().getNullText());
+        } else {
+            style.appendEnd(getStringBuffer(), getObject());
+        }
+        return getStringBuffer().toString();
     }
 }

@@ -775,7 +775,11 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     /**
      * Gets the String built by this builder.
      *
-     * @return The built string
+     * <p>
+     * If the object is {@code null}, this method returns the style's null text without modifying the buffer.
+     * </p>
+     *
+     * @return The built string.
      */
     @Override
     public String toString() {
@@ -791,7 +795,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
                 // Consult the overridable limit only when there is a superclass to visit.
                 clazz = clazz == Object.class ? null : nextSuperclass(clazz, getUpToClass());
             } while (clazz != null);
-            return super.toString();
+            return toStringInTraversal();
         } catch (final RuntimeException | Error ex) {
             // A failure while reading or rendering a field can prevent appendEnd() from unregistering the object.
             ToStringStyle.unregister(getObject());

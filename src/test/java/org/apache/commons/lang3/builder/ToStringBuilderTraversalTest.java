@@ -558,6 +558,15 @@ class ToStringBuilderTraversalTest extends AbstractLangTest {
     }
 
     @Test
+    void testNullCompletionWithExistingBuffer() {
+        final StringBuffer buffer = new StringBuffer("prefix");
+        assertEquals("<null>", new ReflectionToStringBuilder(null, ToStringStyle.DEFAULT_STYLE, buffer).toString());
+        assertEquals("prefix", buffer.toString());
+        assertEquals("prefix<null>", new ToStringBuilder(null, ToStringStyle.DEFAULT_STYLE, buffer).toString());
+        assertEquals("prefix<null>", buffer.toString());
+    }
+
+    @Test
     void testNullReflectionCompletionReleasesEarlierAppends() {
         final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(null, new RecursiveToStringStyle());
         builder.append(new Object[] { new Object() });
