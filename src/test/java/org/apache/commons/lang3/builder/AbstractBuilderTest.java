@@ -22,8 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
+import org.junit.jupiter.api.Named;
+import org.junit.jupiter.params.provider.Arguments;
 
 /**
  * Helps test this package.
@@ -38,6 +41,19 @@ class AbstractBuilderTest extends AbstractLangTest {
      */
     protected static String accessibleString(final String string) {
         return isForceAccessible() ? string : "<null>";
+    }
+
+    /**
+     * Creates two independent equal arrays so the test can change one of them.
+     *
+     * @param factory creates a fresh array, including fresh rows for a multidimensional array.
+     * @param longer an array with more elements or longer rows.
+     * @param greater a larger value for the last element.
+     * @return the arguments named by array type.
+     */
+    private static Arguments arrayArguments(final Supplier<?> factory, final Object longer, final Object greater) {
+        final Object array = factory.get();
+        return Arguments.of(Named.of(array.getClass().getTypeName(), array), factory.get(), longer, greater);
     }
 
     protected static void assertEqualsIfAccessible(final Object expected, final Object actual) {
@@ -67,5 +83,40 @@ class AbstractBuilderTest extends AbstractLangTest {
      */
     protected static boolean isForceAccessible() {
         return AbstractReflection.getForceAccessible();
+    }
+
+    /**
+     * Supplies pairs of equal two-dimensional arrays whose last element starts at the primitive default value.
+     *
+     * @return the array comparison cases.
+     */
+    static Stream<Arguments> multidimensionalPrimitiveArrays() {
+        return Stream.of(
+                arrayArguments(() -> new boolean[][] { { false, true }, { true, false } },
+                        new boolean[][] { { false, true, false }, { true, false, false } }, true),
+                arrayArguments(() -> new byte[][] { { 1, 2 }, { 2, 0 } }, new byte[][] { { 1, 2, 0 }, { 2, 0, 100 } }, (byte) 127),
+                arrayArguments(() -> new char[][] { { 1, 2 }, { 2, 0 } }, new char[][] { { 1, 2, 0 }, { 2, 0, 100 } }, (char) 200),
+                arrayArguments(() -> new double[][] { { 1, 2 }, { 2, 0 } }, new double[][] { { 1, 2, 0 }, { 2, 0, 100 } }, 127d),
+                arrayArguments(() -> new float[][] { { 1, 2 }, { 2, 0 } }, new float[][] { { 1, 2, 0 }, { 2, 0, 100 } }, 127f),
+                arrayArguments(() -> new int[][] { { 1, 2 }, { 2, 0 } }, new int[][] { { 1, 2, 0 }, { 2, 0, 100 } }, 200),
+                arrayArguments(() -> new long[][] { { 1, 2 }, { 2, 0 } }, new long[][] { { 1, 2, 0 }, { 2, 0, 100 } }, 200L),
+                arrayArguments(() -> new short[][] { { 1, 2 }, { 2, 0 } }, new short[][] { { 1, 2, 0 }, { 2, 0, 100 } }, (short) 200));
+    }
+
+    /**
+     * Supplies primitive arrays for testing the object overloads.
+     *
+     * @return the array comparison cases.
+     */
+    static Stream<Arguments> primitiveArrays() {
+        return Stream.of(
+                arrayArguments(() -> new boolean[] { true, false }, new boolean[] { true, false, true }, true),
+                arrayArguments(() -> new byte[] { 5, 6 }, new byte[] { 5, 6, 7 }, (byte) 7),
+                arrayArguments(() -> new char[] { 5, 6 }, new char[] { 5, 6, 7 }, (char) 7),
+                arrayArguments(() -> new double[] { 5, 6 }, new double[] { 5, 6, 7 }, 7d),
+                arrayArguments(() -> new float[] { 5, 6 }, new float[] { 5, 6, 7 }, 7f),
+                arrayArguments(() -> new int[] { 5, 6 }, new int[] { 5, 6, 7 }, 7),
+                arrayArguments(() -> new long[] { 5, 6 }, new long[] { 5, 6, 7 }, 7L),
+                arrayArguments(() -> new short[] { 5, 6 }, new short[] { 5, 6, 7 }, (short) 7));
     }
 }

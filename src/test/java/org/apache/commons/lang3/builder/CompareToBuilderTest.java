@@ -21,10 +21,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Array;
 import java.math.BigInteger;
 import java.util.Objects;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests {@link CompareToBuilder}.
@@ -244,31 +247,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testBooleanArrayHiddenByObject() {
-        final boolean[] array1 = new boolean[2];
-        array1[0] = true;
-        array1[1] = false;
-        final boolean[] array2 = new boolean[2];
-        array2[0] = true;
-        array2[1] = false;
-        final boolean[] array3 = new boolean[3];
-        array3[0] = true;
-        array3[1] = false;
-        array3[2] = true;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = true;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
-    }
-
-    @Test
     void testByte() {
         final byte o1 = 1;
         final byte o2 = 2;
@@ -309,31 +287,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testByteArrayHiddenByObject() {
-        final byte[] array1 = new byte[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final byte[] array2 = new byte[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final byte[] array3 = new byte[3];
-        array3[0] = 5;
-        array3[1] = 6;
-        array3[2] = 7;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = 7;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
-    }
-
-    @Test
     void testChar() {
         final char o1 = 1;
         final char o2 = 2;
@@ -371,31 +324,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertTrue(new CompareToBuilder().append(obj1, null).toComparison() > 0);
         assertEquals(0, new CompareToBuilder().append((char[]) null, null).toComparison());
         assertTrue(new CompareToBuilder().append(null, obj1).toComparison() < 0);
-    }
-
-    @Test
-    void testCharArrayHiddenByObject() {
-        final char[] array1 = new char[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final char[] array2 = new char[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final char[] array3 = new char[3];
-        array3[0] = 5;
-        array3[1] = 6;
-        array3[2] = 7;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = 7;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
     }
 
     /**
@@ -476,31 +404,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testDoubleArrayHiddenByObject() {
-        final double[] array1 = new double[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final double[] array2 = new double[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final double[] array3 = new double[3];
-        array3[0] = 5;
-        array3[1] = 6;
-        array3[2] = 7;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = 7;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
-    }
-
-    @Test
     void testFloat() {
         final float o1 = 1;
         final float o2 = 2;
@@ -549,31 +452,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testFloatArrayHiddenByObject() {
-        final float[] array1 = new float[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final float[] array2 = new float[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final float[] array3 = new float[3];
-        array3[0] = 5;
-        array3[1] = 6;
-        array3[2] = 7;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = 7;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
-    }
-
-    @Test
     void testInt() {
         final int o1 = 1;
         final int o2 = 2;
@@ -611,31 +489,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertTrue(new CompareToBuilder().append(obj1, null).toComparison() > 0);
         assertEquals(0, new CompareToBuilder().append((int[]) null, null).toComparison());
         assertTrue(new CompareToBuilder().append(null, obj1).toComparison() < 0);
-    }
-
-    @Test
-    void testIntArrayHiddenByObject() {
-        final int[] array1 = new int[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final int[] array2 = new int[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final int[] array3 = new int[3];
-        array3[0] = 5;
-        array3[1] = 6;
-        array3[2] = 7;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = 7;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
     }
 
     @Test
@@ -679,31 +532,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testLongArrayHiddenByObject() {
-        final long[] array1 = new long[2];
-        array1[0] = 5L;
-        array1[1] = 6L;
-        final long[] array2 = new long[2];
-        array2[0] = 5L;
-        array2[1] = 6L;
-        final long[] array3 = new long[3];
-        array3[0] = 5L;
-        array3[1] = 6L;
-        array3[2] = 7L;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = 7;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
-    }
-
-    @Test
     void testMixedArray() {
         final Object[] array1 = new Object[2];
         final Object[] array2 = new Object[2];
@@ -729,196 +557,17 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
     }
 
-    @Test
-    void testMultiBooleanArray() {
-        final boolean[][] array1 = new boolean[2][2];
-        final boolean[][] array2 = new boolean[2][2];
-        final boolean[][] array3 = new boolean[2][3];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = i == 1 ^ j == 1;
-                array2[i][j] = i == 1 ^ j == 1;
-                array3[i][j] = i == 1 ^ j == 1;
-            }
-        }
-        array3[1][2] = false;
-        array3[1][2] = false;
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("multidimensionalPrimitiveArrays")
+    void testMultidimensionalPrimitiveArray(final Object[] array, final Object[] equal, final Object[] longer, final Object greater) {
+        assertEquals(0, new CompareToBuilder().append(array, array).toComparison());
+        assertEquals(0, new CompareToBuilder().append(array, equal).toComparison());
+        assertTrue(new CompareToBuilder().append(array, longer).toComparison() < 0);
+        assertTrue(new CompareToBuilder().append(longer, array).toComparison() > 0);
 
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = true;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
-    }
-
-    @Test
-    void testMultiByteArray() {
-        final byte[][] array1 = new byte[2][2];
-        final byte[][] array2 = new byte[2][2];
-        final byte[][] array3 = new byte[2][3];
-        for (byte i = 0; i < array1.length; ++i) {
-            for (byte j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (byte) ((i + 1) * (j + 1));
-                array2[i][j] = (byte) ((i + 1) * (j + 1));
-                array3[i][j] = (byte) ((i + 1) * (j + 1));
-            }
-        }
-        array3[1][2] = 100;
-        array3[1][2] = 100;
-
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = 127;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
-    }
-
-    @Test
-    void testMultiCharArray() {
-        final char[][] array1 = new char[2][2];
-        final char[][] array2 = new char[2][2];
-        final char[][] array3 = new char[2][3];
-        for (short i = 0; i < array1.length; ++i) {
-            for (short j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (char) ((i + 1) * (j + 1));
-                array2[i][j] = (char) ((i + 1) * (j + 1));
-                array3[i][j] = (char) ((i + 1) * (j + 1));
-            }
-        }
-        array3[1][2] = 100;
-        array3[1][2] = 100;
-
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = 200;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
-    }
-
-    @Test
-    void testMultiDoubleArray() {
-        final double[][] array1 = new double[2][2];
-        final double[][] array2 = new double[2][2];
-        final double[][] array3 = new double[2][3];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-                array3[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        array3[1][2] = 100;
-        array3[1][2] = 100;
-
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = 127;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
-    }
-
-    @Test
-    void testMultiFloatArray() {
-        final float[][] array1 = new float[2][2];
-        final float[][] array2 = new float[2][2];
-        final float[][] array3 = new float[2][3];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-                array3[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        array3[1][2] = 100;
-        array3[1][2] = 100;
-
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = 127;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
-    }
-
-    @Test
-    void testMultiIntArray() {
-        final int[][] array1 = new int[2][2];
-        final int[][] array2 = new int[2][2];
-        final int[][] array3 = new int[2][3];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-                array3[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        array3[1][2] = 100;
-        array3[1][2] = 100;
-
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = 200;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
-    }
-
-    @Test
-    void testMultiLongArray() {
-        final long[][] array1 = new long[2][2];
-        final long[][] array2 = new long[2][2];
-        final long[][] array3 = new long[2][3];
-        for (int i = 0; i < array1.length; ++i) {
-            for (int j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-                array3[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        array3[1][2] = 100;
-        array3[1][2] = 100;
-
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = 200;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
-    }
-
-    @Test
-    void testMultiShortArray() {
-        final short[][] array1 = new short[2][2];
-        final short[][] array2 = new short[2][2];
-        final short[][] array3 = new short[2][3];
-        for (short i = 0; i < array1.length; ++i) {
-            for (short j = 0; j < array1[0].length; j++) {
-                array1[i][j] = (short) ((i + 1) * (j + 1));
-                array2[i][j] = (short) ((i + 1) * (j + 1));
-                array3[i][j] = (short) ((i + 1) * (j + 1));
-            }
-        }
-        array3[1][2] = 100;
-        array3[1][2] = 100;
-
-        assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(array1, array2).toComparison());
-        assertTrue(new CompareToBuilder().append(array1, array3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(array3, array1).toComparison() > 0);
-        array1[1][1] = 200;
-        assertTrue(new CompareToBuilder().append(array1, array2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(array2, array1).toComparison() < 0);
+        Array.set(array[1], 1, greater);
+        assertTrue(new CompareToBuilder().append(array, equal).toComparison() > 0);
+        assertTrue(new CompareToBuilder().append(equal, array).toComparison() < 0);
     }
 
     @Test
@@ -1053,6 +702,19 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertThrows(ClassCastException.class, () -> new CompareToBuilder().append(o1, o2));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("primitiveArrays")
+    void testPrimitiveArrayHiddenByObject(final Object array, final Object equal, final Object longer, final Object greater) {
+        assertEquals(0, new CompareToBuilder().append(array, array).toComparison());
+        assertEquals(0, new CompareToBuilder().append(array, equal).toComparison());
+        assertTrue(new CompareToBuilder().append(array, longer).toComparison() < 0);
+        assertTrue(new CompareToBuilder().append(longer, array).toComparison() > 0);
+
+        Array.set(array, 1, greater);
+        assertTrue(new CompareToBuilder().append(array, equal).toComparison() > 0);
+        assertTrue(new CompareToBuilder().append(equal, array).toComparison() < 0);
+    }
+
     @Test
     void testRaggedArray() {
         final long[][] array1 = new long[2][];
@@ -1068,7 +730,6 @@ class CompareToBuilderTest extends AbstractBuilderTest {
                 array3[i][j] = (i + 1) * (j + 1);
             }
         }
-        array3[1][2] = 100;
         array3[1][2] = 100;
 
         assertEquals(0, new CompareToBuilder().append(array1, array1).toComparison());
@@ -1211,29 +872,4 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertTrue(new CompareToBuilder().append(null, obj1).toComparison() < 0);
     }
 
-    @Test
-    void testShortArrayHiddenByObject() {
-        final short[] array1 = new short[2];
-        array1[0] = 5;
-        array1[1] = 6;
-        final short[] array2 = new short[2];
-        array2[0] = 5;
-        array2[1] = 6;
-        final short[] array3 = new short[3];
-        array3[0] = 5;
-        array3[1] = 6;
-        array3[2] = 7;
-        final Object obj1 = array1;
-        final Object obj2 = array2;
-        final Object obj3 = array3;
-        assertEquals(0, new CompareToBuilder().append(obj1, obj1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(obj1, obj2).toComparison());
-        assertTrue(new CompareToBuilder().append(obj1, obj3).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(obj3, obj1).toComparison() > 0);
-
-        array1[1] = 7;
-        assertTrue(new CompareToBuilder().append(obj1, obj2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(obj2, obj1).toComparison() < 0);
-    }
-
- }
+}
