@@ -175,44 +175,44 @@ public abstract class ToStringStyle implements Serializable {
 
         @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final Collection<?> coll) {
-            if (coll != null && !coll.isEmpty()) {
-                buffer.append(getArrayStart());
-                int i = 0;
-                for (final Object item : coll) {
-                    appendDetail(buffer, fieldName, i++, item);
-                }
-                buffer.append(getArrayEnd());
+            if (coll == null) {
+                appendNullText(buffer, fieldName);
                 return;
             }
-            buffer.append(coll);
+            buffer.append(getArrayStart());
+            int i = 0;
+            for (final Object item : coll) {
+                appendDetail(buffer, fieldName, i++, item);
+            }
+            buffer.append(getArrayEnd());
         }
 
         @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final Map<?, ?> map) {
-            if (map != null && !map.isEmpty()) {
-                buffer.append(getContentStart());
-                boolean firstItem = true;
-                for (final Entry<?, ?> entry : map.entrySet()) {
-                    final String keyStr = Objects.toString(entry.getKey(), null);
-                    if (keyStr != null) {
-                        if (firstItem) {
-                            firstItem = false;
-                        } else {
-                            appendFieldEnd(buffer, keyStr);
-                        }
-                        appendFieldStart(buffer, keyStr);
-                        final Object value = entry.getValue();
-                        if (value == null) {
-                            appendNullText(buffer, keyStr);
-                        } else {
-                            appendInternal(buffer, keyStr, value, true);
-                        }
-                    }
-                }
-                buffer.append(getContentEnd());
+            if (map == null) {
+                appendNullText(buffer, fieldName);
                 return;
             }
-            buffer.append(map);
+            buffer.append(getContentStart());
+            boolean firstItem = true;
+            for (final Entry<?, ?> entry : map.entrySet()) {
+                final String keyStr = Objects.toString(entry.getKey(), null);
+                if (keyStr != null) {
+                    if (firstItem) {
+                        firstItem = false;
+                    } else {
+                        appendFieldEnd(buffer, keyStr);
+                    }
+                    appendFieldStart(buffer, keyStr);
+                    final Object value = entry.getValue();
+                    if (value == null) {
+                        appendNullText(buffer, keyStr);
+                    } else {
+                        appendInternal(buffer, keyStr, value, true);
+                    }
+                }
+            }
+            buffer.append(getContentEnd());
         }
 
         @Override

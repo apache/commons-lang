@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.jar.Attributes;
 
 import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
 import org.junit.jupiter.api.AfterEach;
@@ -357,6 +358,24 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
         assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"doubleArray\":[1.0,2.0,-3.0,4.0]}", toStringBuilder.append("doubleArray", array).toString());
+    }
+
+    @Test
+    void testEmptyCollectionIgnoresToString() {
+        final List<String> items = new ArrayList<String>() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String toString() {
+                throw new AssertionError("Unexpected call to the collection's toString()");
+            }
+        };
+        assertEquals("{\"items\":[]}", new ToStringBuilder(base).append("items", items).toString());
+    }
+
+    @Test
+    void testEmptyMapIgnoresToString() {
+        assertEquals("{\"attributes\":{}}", new ToStringBuilder(base).append("attributes", new Attributes()).toString());
     }
 
     @Test
