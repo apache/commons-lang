@@ -343,7 +343,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return The toString value.
      */
     public static String toStringExclude(final Object object, final Collection<String> excludeFieldNames) {
-        return toStringExclude(object, toNoNullStringArray(excludeFieldNames));
+        return toStringFieldNames(object, null, toSortedFieldNames(excludeFieldNames));
     }
 
     /**
@@ -360,6 +360,21 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     }
 
     /**
+     * Uses the sorted copies prepared from collections without copying and filtering them again.
+     *
+     * @param object the object to format.
+     * @param sortedIncludeFieldNames the sorted names to include, or {@code null}.
+     * @param sortedExcludeFieldNames the sorted names to exclude, or {@code null}.
+     * @return the formatted object.
+     */
+    private static String toStringFieldNames(final Object object, final String[] sortedIncludeFieldNames, final String[] sortedExcludeFieldNames) {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(object);
+        builder.includeFieldNames = sortedIncludeFieldNames;
+        builder.excludeFieldNames = sortedExcludeFieldNames;
+        return builder.toString();
+    }
+
+    /**
      * Builds a String for a toString method including the given field names.
      *
      * @param object
@@ -370,7 +385,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     public static String toStringInclude(final Object object, final Collection<String> includeFieldNames) {
-        return toStringInclude(object, toNoNullStringArray(includeFieldNames));
+        return toStringFieldNames(object, toSortedFieldNames(includeFieldNames), null);
     }
 
     /**

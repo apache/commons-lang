@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
@@ -94,6 +95,15 @@ class ReflectionToStringBuilderExcludeTest extends AbstractBuilderTest {
         excludeList.add(null);
         final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), excludeList);
         validateSecretFieldPresent(toString);
+    }
+
+    @Test
+    void test_toStringExcludeCollectionWithUnsortedFieldNames() {
+        final TestFixture fixture = new TestFixture();
+        final List<String> original = Arrays.asList(NOT_SECRET_FIELD, null, NOT_SECRET_FIELD, SECRET_FIELD);
+        final List<String> excludeList = new ArrayList<>(original);
+        assertEquals(new ToStringBuilder(fixture).toString(), ReflectionToStringBuilder.toStringExclude(fixture, excludeList));
+        assertEquals(original, excludeList);
     }
 
     @Test

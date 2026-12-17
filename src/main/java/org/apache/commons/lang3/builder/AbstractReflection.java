@@ -252,13 +252,23 @@ public abstract class AbstractReflection {
     }
 
     /**
-     * Converts non-null elements to strings in array order.
+     * Converts elements to strings in array order and omits null results.
      *
      * @param array the elements to convert.
      * @return a new array of strings.
      */
     static String[] toNoNullStringArray(final Object[] array) {
-        return Streams.nonNull(array).map(Objects::toString).toArray(String[]::new);
+        return Streams.of(array).map(element -> Objects.toString(element, null)).filter(Objects::nonNull).toArray(String[]::new);
+    }
+
+    /**
+     * Copies and sorts the non-null field names for binary search.
+     *
+     * @param fieldNames the field names, possibly {@code null}.
+     * @return a sorted copy, or an empty array for a null collection.
+     */
+    static String[] toSortedFieldNames(final Collection<String> fieldNames) {
+        return ArraySorter.sort(toNoNullStringArray(fieldNames));
     }
 
     /**

@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
@@ -116,6 +117,14 @@ class ReflectionToStringBuilderIncludeTest extends AbstractBuilderTest {
     }
 
     @Test
+    void test_toStringIncludeCollectionWithUnsortedFieldNames() {
+        final List<String> original = Arrays.asList(FIELDS[3], null, FIELDS[3], FIELDS[0]);
+        final List<String> includeList = new ArrayList<>(original);
+        validateIncludeFieldsPresent(ReflectionToStringBuilder.toStringInclude(new TestFeature(), includeList), FIELDS_TO_SHOW, FIELDS_VALUES_TO_SHOW);
+        assertEquals(original, includeList);
+    }
+
+    @Test
     void test_toStringIncludeEmptyArray() {
         final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature(), ArrayUtils.EMPTY_STRING_ARRAY);
         validateAllFieldsPresent(toString);
@@ -149,6 +158,23 @@ class ReflectionToStringBuilderIncludeTest extends AbstractBuilderTest {
     void test_toStringIncludeWithoutInformingFields() {
         final String toString = ReflectionToStringBuilder.toStringInclude(new TestFeature());
         validateAllFieldsPresent(toString);
+    }
+
+    @Test
+    void test_toStringLegacyCollectionWithNullToString() {
+        final List<?> legacyNames = Arrays.asList(new StringBuilder(SINGLE_FIELD_TO_SHOW), new Object() {
+            @Override
+            public String toString() {
+                return null;
+            }
+        });
+        @SuppressWarnings("unchecked")
+        final List<String> fieldNames = (List<String>) legacyNames;
+        final TestFeature feature = new TestFeature();
+        assertEquals(ReflectionToStringBuilder.toStringInclude(feature, SINGLE_FIELD_TO_SHOW), ReflectionToStringBuilder.toStringInclude(feature, fieldNames));
+        assertEquals(ReflectionToStringBuilder.toStringExclude(feature, SINGLE_FIELD_TO_SHOW), ReflectionToStringBuilder.toStringExclude(feature, fieldNames));
+        final List<String> nullNameOnly = fieldNames.subList(1, 2);
+        validateAllFieldsPresent(ReflectionToStringBuilder.toStringInclude(feature, nullNameOnly));
     }
 
     @Test
