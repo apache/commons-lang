@@ -186,25 +186,25 @@ class ReflectionToStringBuilderIncludeTest extends AbstractBuilderTest {
     }
 
     @Test
-    void test_toStringSetIncludeWithArrayWithMultipleNullFields() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
-        builder.setExcludeFieldNames(FIELDS[1], FIELDS[4]);
-        builder.setIncludeFieldNames(null, null, null);
-        final String toString = builder.toString();
-        validateIncludeFieldsPresent(toString, new String[]{FIELDS[0], FIELDS[2], FIELDS[3]}, new String[]{VALUES[0], VALUES[2], VALUES[3]});
+    void test_toStringSetIncludeWithMultipleNullFields() {
+        validateClearingIncludeFields(null, null, null);
     }
 
     @Test
-    void test_toStringSetIncludeWithMultipleNullFields() {
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
-        builder.setExcludeFieldNames(FIELDS[1], FIELDS[4]);
-        builder.setIncludeFieldNames(null, null, null);
-        final String toString = builder.toString();
-        validateIncludeFieldsPresent(toString, new String[]{FIELDS[0], FIELDS[2], FIELDS[3]}, new String[]{VALUES[0], VALUES[2], VALUES[3]});
+    void test_toStringSetIncludeWithNullArray() {
+        validateClearingIncludeFields((String[]) null);
     }
 
     private void validateAllFieldsPresent(final String toString) {
         validateIncludeFieldsPresent(toString, FIELDS, VALUES);
+    }
+
+    private void validateClearingIncludeFields(final String... fieldNames) {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new TestFeature());
+        builder.setExcludeFieldNames(FIELDS[1], FIELDS[4]);
+        builder.setIncludeFieldNames(FIELDS_TO_SHOW);
+        builder.setIncludeFieldNames(fieldNames);
+        validateIncludeFieldsPresent(builder.toString(), new String[] { FIELDS[0], FIELDS[2], FIELDS[3] }, new String[] { VALUES[0], VALUES[2], VALUES[3] });
     }
 
     private void validateIncludeFieldsPresent(final String toString, final String[] fieldsToShow, final String[] valuesToShow) {
