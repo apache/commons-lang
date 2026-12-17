@@ -22,7 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
 import java.math.BigInteger;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.Comparator;
 import java.util.Objects;
 
@@ -35,6 +38,20 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Tests {@link CompareToBuilder}.
  */
 class CompareToBuilderTest extends AbstractBuilderTest {
+
+    /**
+     * Declares a field whose type the test class loader hides.
+     */
+    public static class ParentWithOptionalField {
+        public TestObject optional;
+    }
+
+    /**
+     * Declares a public field that can decide the comparison before the superclass is inspected.
+     */
+    public static final class RankedChild extends ParentWithOptionalField {
+        public int rank;
+    }
 
     static class TestObject implements Comparable<TestObject> {
         private int a;
@@ -642,6 +659,30 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         final TestObject o1 = new TestObject(4);
         final Object o2 = new Object();
         assertThrows(ClassCastException.class, () -> CompareToBuilder.reflectionCompare(o1, o2));
+    }
+
+    @Test
+    void testReflectionCompareSkipsSuperclassAfterDifference() throws Exception {
+        final URL[] urls = { getClass().getProtectionDomain().getCodeSource().getLocation() };
+        try (URLClassLoader loader = new URLClassLoader(urls, null) {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (TestObject.class.getName().equals(name)) {
+                    throw new ClassNotFoundException(name);
+                }
+                return super.findClass(name);
+            }
+        }) {
+            final Class<?> child = loader.loadClass(RankedChild.class.getName());
+            final Constructor<?> constructor = child.getConstructor();
+            final Object left = constructor.newInstance();
+            final Object right = constructor.newInstance();
+            // Equal ranks require inspecting the superclass, whose field type is unavailable.
+            assertThrows(NoClassDefFoundError.class, () -> CompareToBuilder.reflectionCompare(left, right));
+            child.getField("rank").setInt(right, 1);
+            assertTrue(CompareToBuilder.reflectionCompare(left, right) < 0);
+            assertTrue(CompareToBuilder.reflectionCompare(right, left) > 0);
+        }
     }
 
     @Test
