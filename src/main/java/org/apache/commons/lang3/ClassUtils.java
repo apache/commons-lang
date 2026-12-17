@@ -245,6 +245,49 @@ public class ClassUtils {
     }
 
     /**
+     * Computes the class name minus the package name from a {@link Class}, see {@link #getShortClassName(Class)}.
+     *
+     * @param cls The class to get the short name for, not null.
+     * @return The class name without the package name.
+     */
+    private static String computeShortClassName(final Class<?> cls) {
+        final String className = cls.getName();
+        // Use the name directly when there are no dollar signs to disambiguate.
+        if (className.indexOf(INNER_CLASS_SEPARATOR_CHAR) < 0) {
+            return getShortClassName(className);
+        }
+        int dim = 0;
+        Class<?> c = cls;
+        while (c.isArray()) {
+            dim++;
+            c = c.getComponentType();
+        }
+        String base;
+        // c.isAnonymousClass() / isLocalClass() and the getDeclaringClass() chain
+        // can both throw NoClassDefFoundError when the enclosing class is
+        // missing from the classpath, so the try/catch wraps the whole block.
+        try {
+            final Deque<String> parts = new ArrayDeque<>();
+            Class<?> x = c;
+            // An anonymous or local class anywhere in the chain stops the walk: it has no declaring
+            // class, so the chain cannot recover its enclosing context. Use the name-based form for
+            // that enclosure only, which keeps the context and the compiler ordinals ($13, $10Named, and so on),
+            // and keep the simple names of the member classes below it, which may contain '$'.
+            while (x != null && !x.isAnonymousClass() && !x.isLocalClass()) {
+                parts.push(x.getSimpleName());
+                x = x.getDeclaringClass();
+            }
+            if (x != null) {
+                parts.push(getShortClassName(x.getName()));
+            }
+            base = String.join(".", parts);
+        } catch (final NoClassDefFoundError ignored) {
+            base = getShortClassName(c.getName());
+        }
+        return base + StringUtils.repeat("[]", dim);
+    }
+
+    /**
      * Given a {@link List} of {@link Class} objects, this method converts them into class names.
      *
      * <p>
@@ -667,6 +710,7 @@ public class ClassUtils {
         return getClass(classLoader, className, initialize, true);
     }
 
+
     /**
      * Gets a class using the shared implementation of {@link #getClass(ClassLoader, String, boolean)} and
      * {@link #getClassStrict(ClassLoader, String, boolean)}.
@@ -697,7 +741,6 @@ public class ClassUtils {
         } while (lastDotIndex != -1);
         throw new ClassNotFoundException(className);
     }
-
 
     /**
      * Gets the (initialized) class represented by {@code className} using the current thread's context class loader.
@@ -1195,49 +1238,6 @@ public class ClassUtils {
             return StringUtils.EMPTY;
         }
         return CLASS_VALUE_AVAILABLE ? ShortClassNameCache.get(cls) : computeShortClassName(cls);
-    }
-
-    /**
-     * Computes the class name minus the package name from a {@link Class}, see {@link #getShortClassName(Class)}.
-     *
-     * @param cls The class to get the short name for, not null.
-     * @return The class name without the package name.
-     */
-    private static String computeShortClassName(final Class<?> cls) {
-        final String className = cls.getName();
-        // Use the name directly when there are no dollar signs to disambiguate.
-        if (className.indexOf(INNER_CLASS_SEPARATOR_CHAR) < 0) {
-            return getShortClassName(className);
-        }
-        int dim = 0;
-        Class<?> c = cls;
-        while (c.isArray()) {
-            dim++;
-            c = c.getComponentType();
-        }
-        String base;
-        // c.isAnonymousClass() / isLocalClass() and the getDeclaringClass() chain
-        // can both throw NoClassDefFoundError when the enclosing class is
-        // missing from the classpath, so the try/catch wraps the whole block.
-        try {
-            final Deque<String> parts = new ArrayDeque<>();
-            Class<?> x = c;
-            // An anonymous or local class anywhere in the chain stops the walk: it has no declaring
-            // class, so the chain cannot recover its enclosing context. Use the name-based form for
-            // that enclosure only, which keeps the context and the compiler ordinals ($13, $10Named, and so on),
-            // and keep the simple names of the member classes below it, which may contain '$'.
-            while (x != null && !x.isAnonymousClass() && !x.isLocalClass()) {
-                parts.push(x.getSimpleName());
-                x = x.getDeclaringClass();
-            }
-            if (x != null) {
-                parts.push(getShortClassName(x.getName()));
-            }
-            base = String.join(".", parts);
-        } catch (final NoClassDefFoundError ignored) {
-            base = getShortClassName(c.getName());
-        }
-        return base + StringUtils.repeat("[]", dim);
     }
 
     /**

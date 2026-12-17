@@ -61,28 +61,6 @@ class CycleGuardTest extends AbstractLangTest {
         }
     }
 
-    private static Object[] newObjects(final int count) {
-        final Object[] objects = new Object[count];
-        for (int i = 0; i < count; i++) {
-            objects[i] = new Object();
-        }
-        return objects;
-    }
-
-    private static void exit(final CycleGuard guard, final Entry entry) {
-        if (guard instanceof CycleGuard.ForPairs) {
-            ((CycleGuard.ForPairs) guard).exit(guard.path(), entry.level, entry.lhs, entry.rhs);
-        } else {
-            ((CycleGuard.ForObjects) guard).exit(guard.path(), entry.level, entry.lhs);
-        }
-    }
-
-    private static void exitAll(final CycleGuard guard, final List<Entry> stack) {
-        while (!stack.isEmpty()) {
-            exit(guard, stack.remove(stack.size() - 1));
-        }
-    }
-
     private static Entry enterObject(final CycleGuard.ForObjects guard, final List<Entry> stack, final Object object) {
         final boolean expectCycle = stack.stream().anyMatch(e -> e.matchesObject(object));
         final int level = guard.enter(guard.path(), object);
@@ -105,6 +83,38 @@ class CycleGuardTest extends AbstractLangTest {
         final Entry entry = new Entry(lhs, rhs, level);
         stack.add(entry);
         return entry;
+    }
+
+    /**
+     * Enters an object, or the pair of an object with itself.
+     */
+    private static int enterSelf(final CycleGuard guard, final Object object) {
+        if (guard instanceof CycleGuard.ForPairs) {
+            return ((CycleGuard.ForPairs) guard).enter(guard.path(), object, object);
+        }
+        return ((CycleGuard.ForObjects) guard).enter(guard.path(), object);
+    }
+
+    private static void exit(final CycleGuard guard, final Entry entry) {
+        if (guard instanceof CycleGuard.ForPairs) {
+            ((CycleGuard.ForPairs) guard).exit(guard.path(), entry.level, entry.lhs, entry.rhs);
+        } else {
+            ((CycleGuard.ForObjects) guard).exit(guard.path(), entry.level, entry.lhs);
+        }
+    }
+
+    private static void exitAll(final CycleGuard guard, final List<Entry> stack) {
+        while (!stack.isEmpty()) {
+            exit(guard, stack.remove(stack.size() - 1));
+        }
+    }
+
+    private static Object[] newObjects(final int count) {
+        final Object[] objects = new Object[count];
+        for (int i = 0; i < count; i++) {
+            objects[i] = new Object();
+        }
+        return objects;
     }
 
     /**
@@ -135,24 +145,21 @@ class CycleGuardTest extends AbstractLangTest {
 
     @ParameterizedTest
     @ValueSource(ints = { 0, 1, 31, 32, 33, 100 })
-    void objectMembershipMatchesActivePath(final int depth) {
+    void enteredObjectIsCycleAtAnyDepth(final int depth) {
         final CycleGuard.ForObjects guard = CycleGuard.ofObjects();
         final List<Entry> stack = new ArrayList<>();
-        final Object[] objects = newObjects(depth);
-        try {
-            for (final Object object : objects) {
-                enterObject(guard, stack, object);
-            }
-            for (final Object object : objects) {
-                assertTrue(guard.contains(object));
-            }
-            assertFalse(guard.contains(new Object()));
-        } finally {
-            exitAll(guard, stack);
+        final Object[] prefix = newObjects(depth);
+        for (final Object object : prefix) {
+            enterObject(guard, stack, object);
         }
-        for (final Object object : objects) {
-            assertFalse(guard.contains(object));
+        final Object object = new Object();
+        enterObject(guard, stack, object);
+        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), object));
+        for (final Object entered : prefix) {
+            assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), entered));
         }
+        assertTrue(guard.countReferences() > depth);
+        exitAll(guard, stack);
         assertEquals(0, guard.countReferences());
     }
 
@@ -185,6 +192,29 @@ class CycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 31, 32, 33, 100 })
+    void objectMembershipMatchesActivePath(final int depth) {
+        final CycleGuard.ForObjects guard = CycleGuard.ofObjects();
+        final List<Entry> stack = new ArrayList<>();
+        final Object[] objects = newObjects(depth);
+        try {
+            for (final Object object : objects) {
+                enterObject(guard, stack, object);
+            }
+            for (final Object object : objects) {
+                assertTrue(guard.contains(object));
+            }
+            assertFalse(guard.contains(new Object()));
+        } finally {
+            exitAll(guard, stack);
+        }
+        for (final Object object : objects) {
+            assertFalse(guard.contains(object));
+        }
+        assertEquals(0, guard.countReferences());
+    }
+
+    @ParameterizedTest
     @ValueSource(longs = { 1, 2, 3, 42 })
     void randomWalkObjectsMatchesStack(final long seed) {
         randomWalk(CycleGuard.ofObjects(), 200, seed);
@@ -194,60 +224,6 @@ class CycleGuardTest extends AbstractLangTest {
     @ValueSource(longs = { 1, 2, 3, 42 })
     void randomWalkPairsMatchesStack(final long seed) {
         randomWalk(CycleGuard.ofPairs(), 20, seed);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = { 0, 1, 31, 32, 33, 100 })
-    void enteredObjectIsCycleAtAnyDepth(final int depth) {
-        final CycleGuard.ForObjects guard = CycleGuard.ofObjects();
-        final List<Entry> stack = new ArrayList<>();
-        final Object[] prefix = newObjects(depth);
-        for (final Object object : prefix) {
-            enterObject(guard, stack, object);
-        }
-        final Object object = new Object();
-        enterObject(guard, stack, object);
-        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), object));
-        for (final Object entered : prefix) {
-            assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), entered));
-        }
-        assertTrue(guard.countReferences() > depth);
-        exitAll(guard, stack);
-        assertEquals(0, guard.countReferences());
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = { 0, 1, 31, 32, 33, 100 })
-    void swappedPairIsCycleAtAnyDepth(final int depth) {
-        final CycleGuard.ForPairs guard = CycleGuard.ofPairs();
-        final List<Entry> stack = new ArrayList<>();
-        final Object[] prefix = newObjects(2 * depth);
-        for (int i = 0; i < depth; i++) {
-            enterPair(guard, stack, prefix[2 * i], prefix[2 * i + 1]);
-        }
-        final Object lhs = new Object();
-        final Object rhs = new Object();
-        enterPair(guard, stack, lhs, rhs);
-        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), lhs, rhs));
-        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), rhs, lhs));
-        // A pair that shares only one object is not a cycle.
-        assertNotNull(enterPair(guard, stack, lhs, new Object()));
-        for (int i = 0; i < depth; i++) {
-            assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), prefix[2 * i + 1], prefix[2 * i]));
-        }
-        exitAll(guard, stack);
-        assertEquals(0, guard.countReferences());
-    }
-
-    @Test
-    void sameObjectPair() {
-        final CycleGuard.ForPairs guard = CycleGuard.ofPairs();
-        final List<Entry> stack = new ArrayList<>();
-        final Object object = new Object();
-        enterPair(guard, stack, object, object);
-        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), object, object));
-        exitAll(guard, stack);
-        assertEquals(0, guard.countReferences());
     }
 
     /**
@@ -287,13 +263,37 @@ class CycleGuardTest extends AbstractLangTest {
         assertEquals(0, guard.countReferences());
     }
 
-    /**
-     * Enters an object, or the pair of an object with itself.
-     */
-    private static int enterSelf(final CycleGuard guard, final Object object) {
-        if (guard instanceof CycleGuard.ForPairs) {
-            return ((CycleGuard.ForPairs) guard).enter(guard.path(), object, object);
+    @Test
+    void sameObjectPair() {
+        final CycleGuard.ForPairs guard = CycleGuard.ofPairs();
+        final List<Entry> stack = new ArrayList<>();
+        final Object object = new Object();
+        enterPair(guard, stack, object, object);
+        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), object, object));
+        exitAll(guard, stack);
+        assertEquals(0, guard.countReferences());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 31, 32, 33, 100 })
+    void swappedPairIsCycleAtAnyDepth(final int depth) {
+        final CycleGuard.ForPairs guard = CycleGuard.ofPairs();
+        final List<Entry> stack = new ArrayList<>();
+        final Object[] prefix = newObjects(2 * depth);
+        for (int i = 0; i < depth; i++) {
+            enterPair(guard, stack, prefix[2 * i], prefix[2 * i + 1]);
         }
-        return ((CycleGuard.ForObjects) guard).enter(guard.path(), object);
+        final Object lhs = new Object();
+        final Object rhs = new Object();
+        enterPair(guard, stack, lhs, rhs);
+        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), lhs, rhs));
+        assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), rhs, lhs));
+        // A pair that shares only one object is not a cycle.
+        assertNotNull(enterPair(guard, stack, lhs, new Object()));
+        for (int i = 0; i < depth; i++) {
+            assertEquals(CycleGuard.CYCLE, guard.enter(guard.path(), prefix[2 * i + 1], prefix[2 * i]));
+        }
+        exitAll(guard, stack);
+        assertEquals(0, guard.countReferences());
     }
 }

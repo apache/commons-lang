@@ -75,15 +75,6 @@ public class HashCodeBuilderAppendBenchmark {
         }
     }
 
-    /**
-     * The number of nodes, and so the {@code append(Object)} nesting depth.
-     */
-    @Param({ "1", "10", "32", "33", "100", "1000" })
-    public int depth;
-
-    private Node chain;
-    private Node ring;
-
     private static Node build(final int depth, final boolean closed) {
         final Node head = new Node(0);
         Node tail = head;
@@ -96,6 +87,15 @@ public class HashCodeBuilderAppendBenchmark {
         }
         return head;
     }
+
+    /**
+     * The number of nodes, and so the {@code append(Object)} nesting depth.
+     */
+    @Param({ "1", "10", "32", "33", "100", "1000" })
+    public int depth;
+    private Node chain;
+
+    private Node ring;
 
     /**
      * Measures hashing an acyclic chain.

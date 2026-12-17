@@ -55,14 +55,27 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     /**
-     * Records traversal depth without becoming a field included in the diff.
+     * Throws from a field comparison while the recursive diff guard remains active.
      */
-    private static final class DiffObservation {
-        int maxReferences;
-        Runnable failure;
+    private static final class DiffBomb {
+        private final DiffObservation observation;
 
-        void record() {
-            maxReferences = Math.max(maxReferences, ReflectionDiffBuilder.getCycleGuard().countReferences());
+        DiffBomb(final DiffObservation observation) {
+            this.observation = observation;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            observation.record();
+            if (observation.failure != null) {
+                observation.failure.run();
+            }
+            return other instanceof DiffBomb;
+        }
+
+        @Override
+        public int hashCode() {
+            return 0;
         }
     }
 
@@ -98,27 +111,14 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     /**
-     * Throws from a field comparison while the recursive diff guard remains active.
+     * Records traversal depth without becoming a field included in the diff.
      */
-    private static final class DiffBomb {
-        private final DiffObservation observation;
+    private static final class DiffObservation {
+        int maxReferences;
+        Runnable failure;
 
-        DiffBomb(final DiffObservation observation) {
-            this.observation = observation;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            observation.record();
-            if (observation.failure != null) {
-                observation.failure.run();
-            }
-            return other instanceof DiffBomb;
-        }
-
-        @Override
-        public int hashCode() {
-            return 0;
+        void record() {
+            maxReferences = Math.max(maxReferences, ReflectionDiffBuilder.getCycleGuard().countReferences());
         }
     }
 
@@ -169,20 +169,6 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     /**
-     * Creates a ring of nodes labeled 0 to size - 1, except that the last node has the given label.
-     */
-    private static Node ring(final int size, final int lastLabel) {
-        final Node[] nodes = new Node[size];
-        for (int i = 0; i < size; i++) {
-            nodes[i] = new Node(i == size - 1 ? lastLabel : i);
-        }
-        for (int i = 0; i < size; i++) {
-            nodes[i].next = nodes[(i + 1) % size];
-        }
-        return nodes[0];
-    }
-
-    /**
      * Creates a chain of nodes labeled 0 to size - 1 that ends in a {@link Bomb}.
      */
     private static Node chainToBomb(final int size) {
@@ -212,45 +198,18 @@ class BuilderCycleGuardTest extends AbstractLangTest {
         return head;
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
-    void recursiveDiffRing(final int size) {
-        final DiffObservation observation = new DiffObservation();
-        final DiffNode left = diffChain(size, size - 1, true, observation);
-        final DiffNode right = diffChain(size, size - 1, true, observation);
-        assertEquals(0, left.diff(right).getNumberOfDiffs());
-        if (size > CycleGuard.LEVELS) {
-            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The diff guard must reach its map");
+    /**
+     * Creates a ring of nodes labeled 0 to size - 1, except that the last node has the given label.
+     */
+    private static Node ring(final int size, final int lastLabel) {
+        final Node[] nodes = new Node[size];
+        for (int i = 0; i < size; i++) {
+            nodes[i] = new Node(i == size - 1 ? lastLabel : i);
         }
-        assertNoReferences();
-        assertEquals(1, left.diff(diffChain(size, size + 1, true, observation)).getNumberOfDiffs());
-        assertNoReferences();
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = { 1, 31, 32, 33, 34, 100 })
-    void recursiveDiffFailureReleasesReferences(final int size) {
-        final DiffObservation observation = new DiffObservation();
-        final DiffNode left = diffChain(size, size - 1, false, observation);
-        final DiffNode right = diffChain(size, size - 1, false, observation);
-        final IllegalStateException failure = new IllegalStateException();
-        observation.failure = () -> {
-            throw failure;
-        };
-        assertSame(failure, assertThrows(IllegalStateException.class, () -> left.diff(right)));
-        if (size > CycleGuard.LEVELS) {
-            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The failure must escape while the map is in use");
+        for (int i = 0; i < size; i++) {
+            nodes[i].next = nodes[(i + 1) % size];
         }
-        assertNoReferences();
-        final AssertionError error = new AssertionError();
-        observation.failure = () -> {
-            throw error;
-        };
-        assertSame(error, assertThrows(AssertionError.class, () -> left.diff(right)));
-        assertNoReferences();
-        observation.failure = null;
-        assertEquals(0, left.diff(right).getNumberOfDiffs());
-        assertNoReferences();
+        return nodes[0];
     }
 
     @ParameterizedTest
@@ -319,6 +278,47 @@ class BuilderCycleGuardTest extends AbstractLangTest {
         assertEquals(expected, ring(size, size - 1).hashCode());
         assertNoReferences();
         assertThrows(IllegalStateException.class, () -> chainToBomb(size).hashCode());
+        assertNoReferences();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 31, 32, 33, 34, 100 })
+    void recursiveDiffFailureReleasesReferences(final int size) {
+        final DiffObservation observation = new DiffObservation();
+        final DiffNode left = diffChain(size, size - 1, false, observation);
+        final DiffNode right = diffChain(size, size - 1, false, observation);
+        final IllegalStateException failure = new IllegalStateException();
+        observation.failure = () -> {
+            throw failure;
+        };
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> left.diff(right)));
+        if (size > CycleGuard.LEVELS) {
+            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The failure must escape while the map is in use");
+        }
+        assertNoReferences();
+        final AssertionError error = new AssertionError();
+        observation.failure = () -> {
+            throw error;
+        };
+        assertSame(error, assertThrows(AssertionError.class, () -> left.diff(right)));
+        assertNoReferences();
+        observation.failure = null;
+        assertEquals(0, left.diff(right).getNumberOfDiffs());
+        assertNoReferences();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    void recursiveDiffRing(final int size) {
+        final DiffObservation observation = new DiffObservation();
+        final DiffNode left = diffChain(size, size - 1, true, observation);
+        final DiffNode right = diffChain(size, size - 1, true, observation);
+        assertEquals(0, left.diff(right).getNumberOfDiffs());
+        if (size > CycleGuard.LEVELS) {
+            assertTrue(observation.maxReferences > 2 * CycleGuard.LEVELS, "The diff guard must reach its map");
+        }
+        assertNoReferences();
+        assertEquals(1, left.diff(diffChain(size, size + 1, true, observation)).getNumberOfDiffs());
         assertNoReferences();
     }
 }

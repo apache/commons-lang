@@ -57,16 +57,6 @@ public class ReflectionBuilderCycleBenchmark {
             this.label = label;
         }
 
-        @Override
-        public int hashCode() {
-            return HashCodeBuilder.reflectionHashCode(this);
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return other instanceof Node && diff((Node) other).getNumberOfDiffs() == 0;
-        }
-
         /**
          * Compares the node fields while allowing their equality checks to re-enter the diff guard.
          *
@@ -76,6 +66,16 @@ public class ReflectionBuilderCycleBenchmark {
         DiffResult<Node> diff(final Node other) {
             return ReflectionDiffBuilder.<Node>builder().setDiffBuilder(DiffBuilder.<Node>builder()
                     .setLeft(this).setRight(other).setTestObjectsEquals(false).build()).build().build();
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            return other instanceof Node && diff((Node) other).getNumberOfDiffs() == 0;
+        }
+
+        @Override
+        public int hashCode() {
+            return HashCodeBuilder.reflectionHashCode(this);
         }
     }
 
@@ -104,12 +104,13 @@ public class ReflectionBuilderCycleBenchmark {
     }
 
     /**
-     * Prepares both chains outside measured operations.
+     * Measures recursive reflective diffing over both chains.
+     *
+     * @return the number of differences.
      */
-    @Setup
-    public void setup() {
-        left = chain();
-        right = chain();
+    @Benchmark
+    public int reflectionDiff() {
+        return left.diff(right).getNumberOfDiffs();
     }
 
     /**
@@ -123,12 +124,11 @@ public class ReflectionBuilderCycleBenchmark {
     }
 
     /**
-     * Measures recursive reflective diffing over both chains.
-     *
-     * @return the number of differences.
+     * Prepares both chains outside measured operations.
      */
-    @Benchmark
-    public int reflectionDiff() {
-        return left.diff(right).getNumberOfDiffs();
+    @Setup
+    public void setup() {
+        left = chain();
+        right = chain();
     }
 }

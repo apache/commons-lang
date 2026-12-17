@@ -210,11 +210,33 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
         return new Builder<>();
     }
 
+    /**
+     * Tests {@link Objects#equals(Object, Object)} on objects that are not the same, sharing the cycle guard of {@link ReflectionDiffBuilder} so that a pair
+     * already being diffed in this thread is treated as equal.
+     *
+     * @param left  the left object.
+     * @param right the right object.
+     * @return whether the objects are equal or already being diffed.
+     */
+    private static boolean equalsGuarded(final Object left, final Object right) {
+        final CycleGuard.ForPairs guard = ReflectionDiffBuilder.getCycleGuard();
+        final Object[] path = guard.path();
+        final int level = guard.enter(path, left, right);
+        if (level == CycleGuard.CYCLE) {
+            return true;
+        }
+        try {
+            return Objects.equals(left, right);
+        } finally {
+            guard.exit(path, level, left, right);
+        }
+    }
     private final List<Diff<?>> diffs;
     private final boolean equals;
     private final T left;
     private final T right;
     private final ToStringStyle style;
+
     private final String toStringFormat;
 
     /**
@@ -270,28 +292,6 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
         this.toStringFormat = toStringFormat;
         this.style = style != null ? style : ToStringStyle.DEFAULT_STYLE;
         this.equals = testObjectsEquals && (left == right || equalsGuarded(left, right));
-    }
-
-    /**
-     * Tests {@link Objects#equals(Object, Object)} on objects that are not the same, sharing the cycle guard of {@link ReflectionDiffBuilder} so that a pair
-     * already being diffed in this thread is treated as equal.
-     *
-     * @param left  the left object.
-     * @param right the right object.
-     * @return whether the objects are equal or already being diffed.
-     */
-    private static boolean equalsGuarded(final Object left, final Object right) {
-        final CycleGuard.ForPairs guard = ReflectionDiffBuilder.getCycleGuard();
-        final Object[] path = guard.path();
-        final int level = guard.enter(path, left, right);
-        if (level == CycleGuard.CYCLE) {
-            return true;
-        }
-        try {
-            return Objects.equals(left, right);
-        } finally {
-            guard.exit(path, level, left, right);
-        }
     }
 
     private <F> DiffBuilder<T> add(final String fieldName, final SerializableSupplier<F> left, final SerializableSupplier<F> right, final Class<F> type) {

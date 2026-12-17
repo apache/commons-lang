@@ -298,16 +298,6 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
         assertEquals(expected, new EqualsBuilder().isForceAccessible());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void testReflectionCompareReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
-        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
-        withCountingProperties(counting -> {
-            assertEquals(0, CompareToBuilder.reflectionCompare(new Sample(4), new Sample(4)));
-            assertEquals(1, counting.reads);
-        });
-    }
-
     @Test
     void testPublicFieldsResolveAccessOnceBeforeInheritedPrivateFields() {
         final PublicSample left = new PublicSample(1, 2);
@@ -325,6 +315,16 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
             assertEquals(4, counting.reads);
             assertEquals("[id=1]", ReflectionToStringBuilder.toString(left, ToStringStyle.NO_CLASS_NAME_STYLE, false, false, true, null));
             assertEquals(5, counting.reads);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testReflectionCompareReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
+        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
+        withCountingProperties(counting -> {
+            assertEquals(0, CompareToBuilder.reflectionCompare(new Sample(4), new Sample(4)));
+            assertEquals(1, counting.reads);
         });
     }
 

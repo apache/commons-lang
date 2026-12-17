@@ -195,6 +195,16 @@ class ReflectionDiffBuilderExceptionTest extends AbstractLangTest {
     }
 
     @Test
+    void testInaccessibleSuperclassFields() {
+        final DiffResult<LabeledStream> result = builder(new LabeledStream("left"), new LabeledStream("right")).build().build();
+        assertEquals(1, result.getNumberOfDiffs());
+        final Diff<?> diff = result.getDiffs().get(0);
+        assertEquals("label", diff.getFieldName());
+        assertEquals("left", diff.getLeft());
+        assertEquals("right", diff.getRight());
+    }
+
+    @Test
     void testIncompatibleFieldReceiver() {
         final ReflectionDiffBuilder<Object> diff = builder(new Sample("left"), new Object()).build();
         assertThrows(IllegalArgumentException.class, diff::build);
@@ -211,16 +221,6 @@ class ReflectionDiffBuilderExceptionTest extends AbstractLangTest {
         assertSame(failure, assertThrows(IllegalStateException.class, diff::build));
         assertEquals(0, fields.build().getNumberOfDiffs());
         assertEquals(0, ReflectionDiffBuilder.getCycleGuard().countReferences());
-    }
-
-    @Test
-    void testInaccessibleSuperclassFields() {
-        final DiffResult<LabeledStream> result = builder(new LabeledStream("left"), new LabeledStream("right")).build().build();
-        assertEquals(1, result.getNumberOfDiffs());
-        final Diff<?> diff = result.getDiffs().get(0);
-        assertEquals("label", diff.getFieldName());
-        assertEquals("left", diff.getLeft());
-        assertEquals("right", diff.getRight());
     }
 
     @ParameterizedTest

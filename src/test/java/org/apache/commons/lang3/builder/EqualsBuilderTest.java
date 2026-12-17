@@ -543,6 +543,22 @@ class EqualsBuilderTest extends AbstractBuilderTest {
         assertArrayEquality(array, array.clone(), new char[] { 5, 7 }, EqualsBuilder::append);
     }
 
+    @Test
+    void testCycleGuardMatchesSwappedPairs() {
+        final Object firstObject = new Object();
+        final Object secondObject = new Object();
+        final CycleGuard.ForPairs guard = EqualsBuilder.getCycleGuard();
+        final Object[] path = guard.path();
+        final int level = guard.enter(path, firstObject, secondObject);
+        try {
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, firstObject, secondObject));
+            assertEquals(CycleGuard.CYCLE, guard.enter(path, secondObject, firstObject)); // LANG-1349
+        } finally {
+            guard.exit(path, level, firstObject, secondObject);
+        }
+        assertEquals(0, guard.countReferences());
+    }
+
     /**
      * Test cyclical object references which cause a StackOverflowException if
      * not handled properly. s. LANG-606
@@ -618,22 +634,6 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     void testIntArray() {
         final int[] array = { 5, 6 };
         assertArrayEquality(array, array.clone(), new int[] { 5, 7 }, EqualsBuilder::append);
-    }
-
-    @Test
-    void testCycleGuardMatchesSwappedPairs() {
-        final Object firstObject = new Object();
-        final Object secondObject = new Object();
-        final CycleGuard.ForPairs guard = EqualsBuilder.getCycleGuard();
-        final Object[] path = guard.path();
-        final int level = guard.enter(path, firstObject, secondObject);
-        try {
-            assertEquals(CycleGuard.CYCLE, guard.enter(path, firstObject, secondObject));
-            assertEquals(CycleGuard.CYCLE, guard.enter(path, secondObject, firstObject)); // LANG-1349
-        } finally {
-            guard.exit(path, level, firstObject, secondObject);
-        }
-        assertEquals(0, guard.countReferences());
     }
 
     @Test

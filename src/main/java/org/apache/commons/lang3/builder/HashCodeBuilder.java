@@ -188,6 +188,15 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private static final CycleGuard.ForObjects APPEND_GUARD = CycleGuard.ofObjects();
 
     /**
+     * Constructs a new {@link Builder} with the same defaults as {@link #HashCodeBuilder()}.
+     *
+     * @return A new Builder.
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
      * Gets the cycle guard of {@link #append(Object)}, for tests.
      *
      * @return the cycle guard of {@link #append(Object)}.
@@ -197,12 +206,12 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Constructs a new {@link Builder} with the same defaults as {@link #HashCodeBuilder()}.
+     * Gets the cycle guard of the reflection methods, for tests.
      *
-     * @return A new Builder.
+     * @return the cycle guard of the reflection methods.
      */
-    public static Builder builder() {
-        return new Builder();
+    static CycleGuard.ForObjects getReflectionGuard() {
+        return REFLECTION_GUARD;
     }
 
     /**
@@ -215,15 +224,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      */
     static boolean isRegistered(final Object value) {
         return REFLECTION_GUARD.contains(value);
-    }
-
-    /**
-     * Gets the cycle guard of the reflection methods, for tests.
-     *
-     * @return the cycle guard of the reflection methods.
-     */
-    static CycleGuard.ForObjects getReflectionGuard() {
-        return REFLECTION_GUARD;
     }
 
     /**
@@ -799,20 +799,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Appends the {@code hashCode} of a non-null {@link Object} or array without cycle checks.
-     *
-     * @param object the non-null Object to add to the {@code hashCode}.
-     */
-    private void appendNonNull(final Object object) {
-        if (ObjectUtils.isArray(object)) {
-            appendArray(object);
-        } else {
-            // Read the running total before calling hashCode(), which may append to this builder.
-            total = total * constant + object.hashCode();
-        }
-    }
-
-    /**
      * Appends a {@code hashCode} for an {@link Object} array.
      *
      * @param array
@@ -895,6 +881,20 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private HashCodeBuilder appendHashCode(final int hashCode) {
         total = total * constant + hashCode;
         return this;
+    }
+
+    /**
+     * Appends the {@code hashCode} of a non-null {@link Object} or array without cycle checks.
+     *
+     * @param object the non-null Object to add to the {@code hashCode}.
+     */
+    private void appendNonNull(final Object object) {
+        if (ObjectUtils.isArray(object)) {
+            appendArray(object);
+        } else {
+            // Read the running total before calling hashCode(), which may append to this builder.
+            total = total * constant + object.hashCode();
+        }
     }
 
     /**
