@@ -607,6 +607,14 @@ class DiffBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testSetStyleNullRestoresDefault() {
+        final DiffBuilder.Builder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right");
+        assertSame(ToStringStyle.DEFAULT_STYLE, builder.build().build().getToStringStyle());
+        assertSame(SHORT_STYLE, builder.setStyle(SHORT_STYLE).build().build().getToStringStyle());
+        assertSame(ToStringStyle.DEFAULT_STYLE, builder.setStyle(null).build().build().getToStringStyle());
+    }
+
+    @Test
     void testShort() {
         final TypeTestClass class1 = new TypeTestClass();
         final TypeTestClass class2 = new TypeTestClass();

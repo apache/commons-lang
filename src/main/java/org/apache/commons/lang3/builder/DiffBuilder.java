@@ -127,13 +127,13 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
         }
 
         /**
-         * Sets the style will to use when outputting the objects, {@code null} uses the default.
+         * Sets the style used to format the objects in the diff result.
          *
-         * @param style The style to use when outputting the objects, {@code null} uses the default.
+         * @param style The style to use, or {@code null} for {@link ToStringStyle#DEFAULT_STYLE}.
          * @return {@code this} instance.
          */
         public Builder<T> setStyle(final ToStringStyle style) {
-            this.style = style != null ? style : ToStringStyle.DEFAULT_STYLE;
+            this.style = style;
             return this;
         }
 
