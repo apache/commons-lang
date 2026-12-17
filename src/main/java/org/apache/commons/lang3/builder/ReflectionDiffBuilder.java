@@ -186,17 +186,6 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * Constructs a new instance.
-     *
-     * @param diffBuilder A non-null DiffBuilder.
-     * @param excludeFieldNames A non-null String array.
-     * @throws NullPointerException Thrown on null input.
-     */
-    private ReflectionDiffBuilder(final DiffBuilder<T> diffBuilder, final String[] excludeFieldNames) {
-        this(ReflectionDiffBuilder.<T>builder().setDiffBuilder(diffBuilder).setExcludeFieldNames(excludeFieldNames));
-    }
-
-    /**
      * Constructs a builder for the specified objects with the specified style.
      *
      * <p>
@@ -207,12 +196,13 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      * @param left  {@code this} object.
      * @param right The object to diff against.
      * @param style The style will use when outputting the objects, {@code null} uses the default
-     * @throws IllegalArgumentException Thrown if {@code left} or {@code right} is {@code null}.
+     * @throws NullPointerException Thrown if {@code left} or {@code right} is {@code null}.
      * @deprecated Use {@link Builder}.
      */
     @Deprecated
     public ReflectionDiffBuilder(final T left, final T right, final ToStringStyle style) {
-        this(DiffBuilder.<T>builder().setLeft(left).setRight(right).setStyle(style).build(), ArrayUtils.EMPTY_STRING_ARRAY);
+        this(ReflectionDiffBuilder.<T>builder()
+                .setDiffBuilder(DiffBuilder.<T>builder().setLeft(left).setRight(right).setStyle(style).build()));
     }
 
     private boolean accept(final Field field) {
