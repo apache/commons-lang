@@ -922,7 +922,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
         // Start with the more specific class so subclass fields are subject to the same filters as shared fields.
         final Class<?> lhsClass = lhs.getClass();
         final Class<?> rhsClass = rhs.getClass();
-        Class<?> testClass;
+        final Class<?> testClass;
         if (lhsClass.isInstance(rhs)) {
             testClass = rhsClass;
         } else if (rhsClass.isInstance(lhs)) {
@@ -937,41 +937,42 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
         } else if (bypassReflectionClasses != null && (bypassReflectionClasses.contains(lhsClass) || bypassReflectionClasses.contains(rhsClass))) {
             isEquals = lhs.equals(rhs);
         } else {
-            do {
-                reflectionAppend(lhs, rhs, testClass);
-                testClass = isEquals ? nextSuperclass(testClass, reflectUpToClass) : null;
-            } while (testClass != null);
+            reflectionAppend(lhs, rhs, testClass);
         }
         return this;
     }
 
     /**
-     * Appends the fields and values defined by the given object of the
-     * given Class.
+     * Compares the selected fields in the class hierarchy while guarding the object pair against cycles.
      *
-     * @param lhs  The left-hand side object.
-     * @param rhs  The right-hand side object.
-     * @param clazz  The class to append details of.
+     * @param lhs The left-hand side object.
+     * @param rhs The right-hand side object.
+     * @param testClass The most specific class to inspect.
      */
-    private void reflectionAppend(final Object lhs, final Object rhs, final Class<?> clazz) {
+    private void reflectionAppend(final Object lhs, final Object rhs, final Class<?> testClass) {
         final Object[] path = CYCLE_GUARD.path();
         final int level = CYCLE_GUARD.enter(path, lhs, rhs);
         if (level == CycleGuard.CYCLE) {
             return;
         }
         try {
-            final Field[] fields = clazz.getDeclaredFields();
             final Reflection values = new Reflection();
-            final boolean shared = clazz.isInstance(lhs) && clazz.isInstance(rhs);
-            for (int i = 0; i < fields.length && isEquals; i++) {
-                if (!accept(fields[i])) {
-                    continue;
-                }
-                if (!shared) {
-                    // Only the subclass instance has this field. It distinguishes the objects only if we can read it.
-                    isEquals = !values.read(this, fields[i], clazz.isInstance(lhs) ? lhs : rhs, null);
-                } else if (values.read(this, fields[i], lhs, rhs)) {
-                    append(values.left, values.right);
+            for (Class<?> clazz = testClass; clazz != null; clazz = nextSuperclass(clazz, reflectUpToClass)) {
+                final boolean lhsInstance = clazz.isInstance(lhs);
+                final boolean shared = lhsInstance && clazz.isInstance(rhs);
+                for (final Field field : clazz.getDeclaredFields()) {
+                    if (!accept(field)) {
+                        continue;
+                    }
+                    if (!shared) {
+                        // Only the subclass instance has this field. It distinguishes the objects only if we can read it.
+                        isEquals = !values.read(this, field, lhsInstance ? lhs : rhs, null);
+                    } else if (values.read(this, field, lhs, rhs)) {
+                        append(values.left, values.right);
+                    }
+                    if (!isEquals) {
+                        return;
+                    }
                 }
             }
         } finally {

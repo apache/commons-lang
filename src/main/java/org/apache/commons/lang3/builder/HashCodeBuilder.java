@@ -227,20 +227,15 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Appends the fields and values defined by the given object of the given {@link Class}.
+     * Appends the selected fields in the class hierarchy while guarding the object against cycles.
      *
-     * @param object
-     *            the object to append details of
-     * @param clazz
-     *            the class to append details of
-     * @param builder
-     *            the builder to append to
-     * @param useTransients
-     *            whether to use transient fields
-     * @param excludeFields
-     *            Collection of String field names to exclude from use in calculation of hash code
+     * @param object the object to hash.
+     * @param reflectUpToClass the last superclass to include, or {@code null} for the entire hierarchy.
+     * @param builder the builder to append to.
+     * @param useTransients whether to include transient fields.
+     * @param excludeFields the field names to exclude.
      */
-    private static void reflectionAppend(final Object object, final Class<?> clazz, final HashCodeBuilder builder, final boolean useTransients,
+    private static void reflectionAppend(final Object object, final Class<?> reflectUpToClass, final HashCodeBuilder builder, final boolean useTransients,
             final String[] excludeFields) {
         final Object[] path = REFLECTION_GUARD.path();
         final int level = REFLECTION_GUARD.enter(path, object);
@@ -249,10 +244,12 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
         }
         try {
             final Reflection values = new Reflection();
-            for (final Field field : getSortedDeclaredFields(clazz)) {
-                if (acceptField(field, useTransients, excludeFields) && !field.isAnnotationPresent(HashCodeExclude.class)
-                        && values.read(builder, field, object, null)) {
-                    builder.append(values.left);
+            for (Class<?> clazz = object.getClass(); clazz != null; clazz = nextSuperclass(clazz, reflectUpToClass)) {
+                for (final Field field : getSortedDeclaredFields(clazz)) {
+                    if (acceptField(field, useTransients, excludeFields) && !field.isAnnotationPresent(HashCodeExclude.class)
+                            && values.read(builder, field, object, null)) {
+                        builder.append(values.left);
+                    }
                 }
             }
         } finally {
@@ -402,9 +399,7 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
         if (object instanceof String) {
             return builder.append(object.hashCode()).toHashCode();
         }
-        for (Class<?> clazz = object.getClass(); clazz != null; clazz = nextSuperclass(clazz, reflectUpToClass)) {
-            reflectionAppend(object, clazz, builder, testTransients, excludeFields);
-        }
+        reflectionAppend(object, reflectUpToClass, builder, testTransients, excludeFields);
         return builder.toHashCode();
     }
 

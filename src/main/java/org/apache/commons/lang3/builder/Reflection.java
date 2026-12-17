@@ -20,7 +20,7 @@ package org.apache.commons.lang3.builder;
 import java.lang.reflect.Field;
 
 /**
- * Holds the values read by one field loop. Each recursive call uses its own instance.
+ * Holds field values for a reflection traversal. Each recursive call uses its own instance.
  */
 final class Reflection {
 

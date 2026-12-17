@@ -123,12 +123,18 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     /**
+     * Keeps the recursive link in a superclass so the cycle and failure tests exercise inherited fields.
+     */
+    static class Link {
+        Object next;
+    }
+
+    /**
      * A node of a ring whose methods delegate to the builders.
      */
-    static final class Node implements Comparable<Node>, Diffable<Node> {
+    static final class Node extends Link implements Comparable<Node>, Diffable<Node> {
 
         final int label;
-        Object next;
 
         Node(final int label) {
             this.label = label;
