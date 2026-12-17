@@ -352,8 +352,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * </p>
      */
     public CompareToBuilder() {
-        super(builder());
-        comparison = 0;
+        this(builder());
     }
 
     private CompareToBuilder(final Builder builder) {

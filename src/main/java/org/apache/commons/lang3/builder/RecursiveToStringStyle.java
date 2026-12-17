@@ -77,7 +77,7 @@ public class RecursiveToStringStyle extends ToStringStyle {
         private int maxOutputLength;
 
         private Builder() {
-            this.maxOutputLength = 0;
+            // empty
         }
 
         @Override
@@ -131,11 +131,11 @@ public class RecursiveToStringStyle extends ToStringStyle {
      * Constructs a new instance with no output-length limit.
      */
     public RecursiveToStringStyle() {
-        this(RecursiveToStringStyle.builder());
+        this(builder());
     }
 
     private RecursiveToStringStyle(final Builder builder) {
-        this.maxOutputLength = builder.maxOutputLength;
+        this(builder.maxOutputLength);
     }
 
     /**
