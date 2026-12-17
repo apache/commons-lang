@@ -29,6 +29,7 @@ import java.net.URLClassLoader;
 import java.util.Comparator;
 import java.util.Objects;
 
+import org.apache.commons.lang3.CharUtils;
 import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -188,6 +189,35 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertEquals(xy == 0, EqualsBuilder.reflectionEquals(x, y, testTransients, null, excludeFields));
     }
 
+    /**
+     * Checks equality and ordering for every pair of values using the selected primitive overload.
+     *
+     * @param <T> the boxed primitive type.
+     * @param append the operation that unboxes both arguments and calls the primitive append method.
+     * @param values the values in strictly increasing order.
+     */
+    @SafeVarargs
+    private static <T> void assertScalarComparison(final TriFunction<CompareToBuilder, T, T, CompareToBuilder> append, final T... values) {
+        for (int i = 0; i < values.length; i++) {
+            final T left = values[i];
+            for (int j = 0; j < values.length; j++) {
+                final T right = values[j];
+                final int comparison = append.apply(new CompareToBuilder(), left, right).toComparison();
+                assertEquals(Integer.compare(i, j), Integer.signum(comparison), () -> "Comparing " + formatScalar(left) + " to " + formatScalar(right));
+            }
+        }
+    }
+
+    /**
+     * Formats comparison operands so control characters are visible in assertion failures.
+     *
+     * @param value the boxed primitive value.
+     * @return the value to display.
+     */
+    private static String formatScalar(final Object value) {
+        return value instanceof Character ? CharUtils.unicodeEscaped((Character) value) : value.toString();
+    }
+
     @Test
     void testAppendSuper() {
         final TestObject o1 = new TestObject(4);
@@ -226,12 +256,7 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testBoolean() {
-        final boolean o1 = true;
-        final boolean o2 = false;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(o2, o2).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() < 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.booleanValue(), right.booleanValue()), false, true);
     }
 
     @Test
@@ -242,15 +267,8 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testByte() {
-        final byte o1 = 1;
-        final byte o2 = 2;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Byte.MAX_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Byte.MAX_VALUE, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Byte.MIN_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Byte.MIN_VALUE, o1).toComparison() < 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.byteValue(), right.byteValue()),
+                Byte.MIN_VALUE, (byte) 1, (byte) 2, Byte.MAX_VALUE);
     }
 
     @Test
@@ -261,15 +279,8 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testChar() {
-        final char o1 = 1;
-        final char o2 = 2;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Character.MAX_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Character.MAX_VALUE, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Character.MIN_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Character.MIN_VALUE, o1).toComparison() < 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.charValue(), right.charValue()),
+                Character.MIN_VALUE, (char) 1, (char) 2, Character.MAX_VALUE);
     }
 
     @Test
@@ -309,23 +320,9 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testDouble() {
-        final double o1 = 1;
-        final double o2 = 2;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Double.MAX_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Double.MAX_VALUE, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Double.MIN_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Double.MIN_VALUE, o1).toComparison() < 0);
-        assertEquals(0, new CompareToBuilder().append(Double.NaN, Double.NaN).toComparison());
-        assertTrue(new CompareToBuilder().append(Double.NaN, Double.MAX_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Double.POSITIVE_INFINITY, Double.MAX_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Double.NEGATIVE_INFINITY, Double.MIN_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o1, Double.NaN).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Double.NaN, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(-0.0, 0.0).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(0.0, -0.0).toComparison() > 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.doubleValue(), right.doubleValue()),
+                Double.NEGATIVE_INFINITY, -Double.MAX_VALUE, -Double.MIN_VALUE, -0.0, 0.0, Double.MIN_VALUE, 1.0, 2.0, Double.MAX_VALUE,
+                Double.POSITIVE_INFINITY, Double.NaN);
     }
 
     @Test
@@ -336,23 +333,9 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testFloat() {
-        final float o1 = 1;
-        final float o2 = 2;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Float.MAX_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Float.MAX_VALUE, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Float.MIN_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Float.MIN_VALUE, o1).toComparison() < 0);
-        assertEquals(0, new CompareToBuilder().append(Float.NaN, Float.NaN).toComparison());
-        assertTrue(new CompareToBuilder().append(Float.NaN, Float.MAX_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Float.POSITIVE_INFINITY, Float.MAX_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Float.NEGATIVE_INFINITY, Float.MIN_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o1, Float.NaN).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Float.NaN, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(-0.0, 0.0).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(0.0, -0.0).toComparison() > 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.floatValue(), right.floatValue()),
+                Float.NEGATIVE_INFINITY, -Float.MAX_VALUE, -Float.MIN_VALUE, -0.0f, 0.0f, Float.MIN_VALUE, 1.0f, 2.0f, Float.MAX_VALUE,
+                Float.POSITIVE_INFINITY, Float.NaN);
     }
 
     @Test
@@ -363,15 +346,8 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testInt() {
-        final int o1 = 1;
-        final int o2 = 2;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Integer.MAX_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Integer.MAX_VALUE, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Integer.MIN_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Integer.MIN_VALUE, o1).toComparison() < 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.intValue(), right.intValue()),
+                Integer.MIN_VALUE, 1, 2, Integer.MAX_VALUE);
     }
 
     @Test
@@ -382,15 +358,8 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testLong() {
-        final long o1 = 1L;
-        final long o2 = 2L;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Long.MAX_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Long.MAX_VALUE, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Long.MIN_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Long.MIN_VALUE, o1).toComparison() < 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.longValue(), right.longValue()),
+                Long.MIN_VALUE, 1L, 2L, Long.MAX_VALUE);
     }
 
     @Test
@@ -703,15 +672,8 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testShort() {
-        final short o1 = 1;
-        final short o2 = 2;
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Short.MAX_VALUE).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(Short.MAX_VALUE, o1).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(o1, Short.MIN_VALUE).toComparison() > 0);
-        assertTrue(new CompareToBuilder().append(Short.MIN_VALUE, o1).toComparison() < 0);
+        assertScalarComparison((builder, left, right) -> builder.append(left.shortValue(), right.shortValue()),
+                Short.MIN_VALUE, (short) 1, (short) 2, Short.MAX_VALUE);
     }
 
     @Test
