@@ -1244,6 +1244,18 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Appends the array separator before each element after the first.
+     *
+     * @param buffer the buffer to populate.
+     * @param index the zero-based index of the element.
+     */
+    private void appendArraySeparator(final StringBuffer buffer, final int index) {
+        if (index > 0) {
+            buffer.append(getArraySeparator());
+        }
+    }
+
+    /**
      * Appends a non-null array at the resolved detail level without adding field delimiters.
      *
      * @param <T> the array type.
@@ -1328,9 +1340,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final boolean[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
@@ -1357,9 +1367,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final byte[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
@@ -1386,9 +1394,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final char[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
@@ -1439,9 +1445,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final double[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
@@ -1468,9 +1472,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final float[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
@@ -1497,9 +1499,7 @@ public abstract class ToStringStyle implements Serializable {
      * @since 3.11
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final int i, final Object item) {
-        if (i > 0) {
-            buffer.append(getArraySeparator());
-        }
+        appendArraySeparator(buffer, i);
         if (item == null) {
             appendNullText(buffer, fieldName);
         } else {
@@ -1517,9 +1517,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final int[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
@@ -1546,9 +1544,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final long[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
@@ -1628,9 +1624,7 @@ public abstract class ToStringStyle implements Serializable {
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final short[] array) {
         buffer.append(getArrayStart());
         for (int i = 0; i < array.length; i++) {
-            if (i > 0) {
-                buffer.append(getArraySeparator());
-            }
+            appendArraySeparator(buffer, i);
             appendDetail(buffer, fieldName, array[i]);
         }
         buffer.append(getArrayEnd());
