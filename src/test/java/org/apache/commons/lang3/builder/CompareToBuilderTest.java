@@ -18,12 +18,12 @@ package org.apache.commons.lang3.builder;
 
 import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
-import java.math.BigInteger;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Comparator;
@@ -152,68 +152,40 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     /**
-     * See "Effective Java" under "Consider Implementing Comparable".
+     * Checks the comparison contract for three ordered objects and a distinct object that compares as equal to the first.
+     * With forced access, {@code x < y < z}. Without it, all four objects compare as equal because their fields are private.
      *
-     * @param x An object to compare
-     * @param y An object to compare
-     * @param z An object to compare
-     * @param testTransients Whether to include transients in the comparison
-     * @param excludeFields fields to exclude
-     * @param expectAccessibleFactor Whether accessibility is expected.
+     * @param x the first object.
+     * @param equal a distinct object equal to {@code x} under the selected field filters.
+     * @param y the second object.
+     * @param z the third object.
+     * @param testTransients whether to include transient fields.
+     * @param excludeFields the fields to exclude.
      */
-    private void assertReflectionCompareContract(final Object x, final Object y, final Object z, final boolean testTransients, final String[] excludeFields,
-            final boolean expectAccessibleFactor) {
-        // signum
-        assertEquals(reflectionCompareSignum(x, y, testTransients, excludeFields), -reflectionCompareSignum(y, x, testTransients, excludeFields));
+    private static void assertReflectionCompareContract(final TestObject x, final TestObject equal, final TestObject y, final TestObject z,
+            final boolean testTransients, final String... excludeFields) {
+        final Comparator<TestObject> comparator = (lhs, rhs) ->
+                Integer.signum(CompareToBuilder.reflectionCompare(lhs, rhs, testTransients, null, excludeFields));
+        assertEquals(0, comparator.compare(x, x));
+        assertEquals(0, comparator.compare(y, y));
+        assertEquals(0, comparator.compare(z, z));
 
-        // transitive
-        if (CompareToBuilder.reflectionCompare(x, y, testTransients, null, excludeFields) > 0
-                && CompareToBuilder.reflectionCompare(y, z, testTransients, null, excludeFields) > 0) {
-            assertTrue(CompareToBuilder.reflectionCompare(x, z, testTransients, null, excludeFields) > 0);
-        }
+        final int xy = comparator.compare(x, y);
+        assertEquals(isForceAccessible() ? -1 : 0, xy);
+        assertEquals(xy, comparator.compare(y, z));
+        assertEquals(xy, comparator.compare(x, z));
+        assertEquals(-xy, comparator.compare(y, x));
+        assertEquals(-xy, comparator.compare(z, y));
+        assertEquals(-xy, comparator.compare(z, x));
 
-        // un-named
-        if (CompareToBuilder.reflectionCompare(x, y, testTransients, null, excludeFields) == 0) {
-            assertEquals(reflectionCompareSignum(x, z, testTransients, excludeFields), -reflectionCompareSignum(y, z, testTransients, excludeFields));
-        }
+        // Objects that compare as equal must have the same ordering relative to a third object.
+        assertEquals(0, comparator.compare(x, equal));
+        assertEquals(0, comparator.compare(equal, x));
+        assertEquals(xy, comparator.compare(equal, y));
+        assertEquals(-xy, comparator.compare(y, equal));
 
-        // strongly recommended but not strictly required
-        // assertTrue(CompareToBuilder.reflectionCompare(x, y, testTransients) == 0 == EqualsBuilder.reflectionEquals(x, y, testTransients));
-        //assertTrueIfAccessible(CompareToBuilder.reflectionCompare(x, y, testTransients) == 0 == EqualsBuilder.reflectionEquals(x, y, testTransients));
-        final boolean actual = CompareToBuilder.reflectionCompare(x, y, testTransients) == 0 == EqualsBuilder.reflectionEquals(x, y, testTransients);
-        if (isForceAccessible()) {
-            assertEqualsIfAccessible(expectAccessibleFactor, actual);
-        } else {
-            assertEqualsIfAccessible(isForceAccessible() || expectAccessibleFactor, actual);
-        }
-    }
-
-    private void assertXYZCompareOrder(final Object x, final Object y, final Object z, final boolean testTransients, final String[] excludeFields) {
-        assertEquals(0, CompareToBuilder.reflectionCompare(x, x, testTransients, null, excludeFields));
-        assertEquals(0, CompareToBuilder.reflectionCompare(y, y, testTransients, null, excludeFields));
-        assertEquals(0, CompareToBuilder.reflectionCompare(z, z, testTransients, null, excludeFields));
-
-        assertTrueIfAccessible(0 > CompareToBuilder.reflectionCompare(x, y, testTransients, null, excludeFields));
-        assertTrueIfAccessible(0 > CompareToBuilder.reflectionCompare(x, z, testTransients, null, excludeFields));
-        assertTrueIfAccessible(0 > CompareToBuilder.reflectionCompare(y, z, testTransients, null, excludeFields));
-
-        assertTrueIfAccessible(0 < CompareToBuilder.reflectionCompare(y, x, testTransients, null, excludeFields));
-        assertTrueIfAccessible(0 < CompareToBuilder.reflectionCompare(z, x, testTransients, null, excludeFields));
-        assertTrueIfAccessible(0 < CompareToBuilder.reflectionCompare(z, y, testTransients, null, excludeFields));
-    }
-
-    /**
-     * Returns the signum of the result of comparing x and y with
-     * {@code CompareToBuilder.reflectionCompare}
-     *
-     * @param lhs The "left-hand-side" of the comparison.
-     * @param rhs The "right-hand-side" of the comparison.
-     * @param testTransients Whether to include transients in the comparison
-     * @param excludeFields fields to exclude
-     * @return int The signum
-     */
-    private int reflectionCompareSignum(final Object lhs, final Object rhs, final boolean testTransients, final String[] excludeFields) {
-        return BigInteger.valueOf(CompareToBuilder.reflectionCompare(lhs, rhs, testTransients)).signum();
+        assertTrue(EqualsBuilder.reflectionEquals(x, equal, testTransients, null, excludeFields));
+        assertEquals(xy == 0, EqualsBuilder.reflectionEquals(x, y, testTransients, null, excludeFields));
     }
 
     @Test
@@ -686,70 +658,47 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testReflectionHierarchyCompare() {
-        testReflectionHierarchyCompare(false, null);
+    void testReflectionCompareStrings() {
+        // EqualsBuilder uses String.equals() even when CompareToBuilder cannot read the private fields.
+        assertFalse(EqualsBuilder.reflectionEquals("1", "2", false));
+        final Comparator<String> comparator = (lhs, rhs) -> Integer.signum(CompareToBuilder.reflectionCompare(lhs, rhs, false));
+        final int xy = comparator.compare("1", "2");
+        assertTrueIfAccessible(xy != 0);
+        assertEquals(-xy, comparator.compare("2", "1"));
+        // The order of String's private fields need not put "2" between "1" and "3".
+        if (xy == comparator.compare("2", "3")) {
+            assertEquals(xy, comparator.compare("1", "3"));
+        }
     }
 
-    private void testReflectionHierarchyCompare(final boolean testTransients, final String[] excludeFields) {
-        final TestObject to1 = new TestObject(1);
-        final TestObject to2 = new TestObject(2);
-        final TestObject to3 = new TestObject(3);
-        final TestSubObject tso1 = new TestSubObject(1, 1);
-        final TestSubObject tso2 = new TestSubObject(2, 2);
-        final TestSubObject tso3 = new TestSubObject(3, 3);
-
-        assertReflectionCompareContract(to1, to1, to1, false, excludeFields, isForceAccessible());
-        assertReflectionCompareContract(to1, to2, to3, false, excludeFields, isForceAccessible());
-        assertReflectionCompareContract(tso1, tso1, tso1, false, excludeFields, isForceAccessible());
-        assertReflectionCompareContract(tso1, tso2, tso3, false, excludeFields, isForceAccessible());
-        assertReflectionCompareContract("1", "2", "3", false, excludeFields, true);
-
-        assertTrueIfAccessible(0 != CompareToBuilder.reflectionCompare(tso1, new TestSubObject(1, 0), testTransients));
-        assertTrueIfAccessible(0 != CompareToBuilder.reflectionCompare(tso1, new TestSubObject(0, 1), testTransients));
-
-        // root class
-        assertXYZCompareOrder(to1, to2, to3, true, null);
-        // subclass
-        assertXYZCompareOrder(tso1, tso2, tso3, true, null);
+    @Test
+    void testReflectionHierarchyCompare() {
+        assertReflectionCompareContract(new TestObject(1), new TestObject(1), new TestObject(2), new TestObject(3), false);
+        assertReflectionCompareContract(new TestSubObject(1, 1), new TestSubObject(1, 1), new TestSubObject(1, 2), new TestSubObject(1, 3), false);
+        assertReflectionCompareContract(new TestSubObject(1, 1), new TestSubObject(1, 1), new TestSubObject(2, 1), new TestSubObject(3, 1), false);
     }
 
     @Test
     void testReflectionHierarchyCompareExcludeFields() {
-        final String[] excludeFields = { "b" };
-        testReflectionHierarchyCompare(true, excludeFields);
-
-        TestSubObject x;
-        TestSubObject y;
-        TestSubObject z;
-
-        x = new TestSubObject(1, 1);
-        y = new TestSubObject(2, 1);
-        z = new TestSubObject(3, 1);
-        assertXYZCompareOrder(x, y, z, true, excludeFields);
-
-        x = new TestSubObject(1, 3);
-        y = new TestSubObject(2, 2);
-        z = new TestSubObject(3, 1);
-        assertXYZCompareOrder(x, y, z, true, excludeFields);
+        final TestSubObject x = new TestSubObject(1, 3);
+        final TestSubObject y = new TestSubObject(2, 2);
+        final TestSubObject z = new TestSubObject(3, 1);
+        // Excluding b reverses the order by leaving only the inherited field a.
+        assertReflectionCompareContract(z, new TestSubObject(3, 1), y, x, true, (String[]) null);
+        assertReflectionCompareContract(x, new TestSubObject(1, 0), y, z, true, "b");
     }
 
     @Test
     void testReflectionHierarchyCompareTransients() {
-        testReflectionHierarchyCompare(true, null);
+        final TestTransientSubObject x = new TestTransientSubObject(1, 1);
+        final TestTransientSubObject y = new TestTransientSubObject(1, 2);
+        final TestTransientSubObject z = new TestTransientSubObject(2, 2);
+        assertEquals(0, CompareToBuilder.reflectionCompare(x, y, false));
+        assertEquals(isForceAccessible() ? -1 : 0, Integer.signum(CompareToBuilder.reflectionCompare(x, y, true)));
 
-        TestTransientSubObject x;
-        TestTransientSubObject y;
-        TestTransientSubObject z;
-
-        x = new TestTransientSubObject(1, 1);
-        y = new TestTransientSubObject(2, 2);
-        z = new TestTransientSubObject(3, 3);
-        assertXYZCompareOrder(x, y, z, true, null);
-
-        x = new TestTransientSubObject(1, 1);
-        y = new TestTransientSubObject(1, 2);
-        z = new TestTransientSubObject(1, 3);
-        assertXYZCompareOrder(x, y, z, true, null);
+        // Only the transient field distinguishes x from y, and only the inherited field distinguishes y from z.
+        assertReflectionCompareContract(x, new TestTransientSubObject(1, 1), y, z, true);
+        assertReflectionCompareContract(x, y, z, new TestTransientSubObject(3, 3), false);
     }
 
     @Test
