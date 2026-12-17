@@ -34,6 +34,8 @@ import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link JsonToStringStyleTest}.
@@ -518,6 +520,22 @@ class JsonToStringStyleTest extends AbstractBuilderTest {
         final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
         assertArrayRequiresFieldName(array, toStringBuilder::append);
         assertEquals("{\"objectArray\":[null,5,[3,6]]}", toStringBuilder.append("objectArray", array).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"id\":1}", "[1,2]" })
+    void testObjectReturningJsonCallsToStringOnce(final String json) {
+        final class JsonValue {
+            private int calls;
+
+            @Override
+            public String toString() {
+                return ++calls == 1 ? json : "changed";
+            }
+        }
+        final JsonValue value = new JsonValue();
+        assertEquals("{\"value\":" + json + "}", new ToStringBuilder(base).append("value", value).toString());
+        assertEquals(1, value.calls);
     }
 
     @Test

@@ -231,7 +231,7 @@ public abstract class ToStringStyle implements Serializable {
             }
             final String valueAsString = value.toString();
             if (isJsonObject(valueAsString) || isJsonArray(valueAsString)) {
-                buffer.append(value);
+                buffer.append(valueAsString);
                 return;
             }
             appendDetail(buffer, fieldName, valueAsString);

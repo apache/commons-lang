@@ -168,6 +168,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Read accessible public fields in reflection builders when AbstractReflection.forceAccessible is false. ReflectionToStringBuilder now displays their values instead of null.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Propagate IllegalArgumentException thrown during comparisons in EqualsBuilder.reflectionEquals() and reflectionAppend().</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix NullPointerException in ReflectionToStringBuilder.getIncludeFieldNames() and getExcludeFieldNames() by returning null when the corresponding filter is unset or cleared.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Avoid calling toString() twice in ToStringStyle.JSON_STYLE when a value returns a JSON object or array.</action>
     <!-- ADD -->
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>
