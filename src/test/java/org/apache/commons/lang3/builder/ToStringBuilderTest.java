@@ -576,10 +576,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
                 ReflectionToStringBuilder.toString(instance1, null, false, true, InheritedReflectionStaticFieldsFixture.class));
         assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt2=67890,staticString2=staticString2,staticInt=12345,staticString=staticString]",
                 ReflectionToStringBuilder.toString(instance1, null, false, true, SimpleReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt2=67890,staticString2=staticString2,staticInt=12345,staticString=staticString]",
-                this.toStringWithStatics(instance1, null, SimpleReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt2=67890,staticString2=staticString2,staticInt=12345,staticString=staticString]",
-                this.toStringWithStatics(instance1, null, SimpleReflectionStaticFieldsFixture.class));
     }
 
     @Test
@@ -773,7 +769,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         final ReflectionTestFixtureB baseB = new ReflectionTestFixtureB();
         baseString = toBaseString(baseB);
         assertEqualsIfAccessible(baseString + "[b=b,a=a]", ToStringBuilder.reflectionToString(baseB));
-        assertEqualsIfAccessible(baseString + "[b=b,a=a]", ToStringBuilder.reflectionToString(baseB));
         assertEqualsIfAccessible(baseString + "[b=b,a=a]", ToStringBuilder.reflectionToString(baseB, null));
         assertEqualsIfAccessible(baseString + "[b=b,a=a]", ToStringBuilder.reflectionToString(baseB, null, false));
         assertEqualsIfAccessible(baseString + "[b=b,transientB=t,a=a,transientA=t]", ToStringBuilder.reflectionToString(baseB, null, true));
@@ -840,10 +835,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         assertEqualsIfAccessible(toBaseString(instance1)
                 + "[instanceInt=67890,instanceString=instanceString,staticInt=12345,staticString=staticString,staticTransientInt=54321,staticTransientString=staticTransientString,transientInt=98765,transientString=transientString]",
                 ReflectionToStringBuilder.toString(instance1, null, true, true, ReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[instanceInt=67890,instanceString=instanceString,staticInt=12345,staticString=staticString]",
-                this.toStringWithStatics(instance1, null, ReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[instanceInt=67890,instanceString=instanceString,staticInt=12345,staticString=staticString]",
-                this.toStringWithStatics(instance1, null, ReflectionStaticFieldsFixture.class));
     }
 
     /**
@@ -905,10 +896,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
                 ReflectionToStringBuilder.toString(instance1, null, false, true, SimpleReflectionStaticFieldsFixture.class));
         assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt=12345,staticString=staticString]",
                 ReflectionToStringBuilder.toString(instance1, null, true, true, SimpleReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt=12345,staticString=staticString]",
-                this.toStringWithStatics(instance1, null, SimpleReflectionStaticFieldsFixture.class));
-        assertEqualsIfAccessible(toBaseString(instance1) + "[staticInt=12345,staticString=staticString]",
-                this.toStringWithStatics(instance1, null, SimpleReflectionStaticFieldsFixture.class));
     }
 
     /**
@@ -919,33 +906,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
      */
     private String toBaseString(final Object o) {
         return o.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(o));
-    }
-
-    /**
-     * This method uses reflection to build a suitable {@code toString} value which includes static fields.
-     * <p>
-     * It uses {@code AccessibleObject.setAccessible} to gain access to private fields. This means that it will throw a security exception if run under a
-     * security manager, if the permissions are not set up correctly. It is also not as efficient as testing explicitly.
-     * </p>
-     * <p>
-     * Transient fields are not output.
-     * </p>
-     * <p>
-     * Superclass fields will be appended up to and including the specified superclass. A null superclass is treated as {@link Object}.
-     * </p>
-     * <p>
-     * If the style is {@code null}, the default {@code ToStringStyle} is used.
-     * </p>
-     *
-     * @param <T>              the type of the output object
-     * @param object           The Object to be output
-     * @param style            The style of the {@code toString} to create, may be {@code null}
-     * @param reflectUpToClass The superclass to reflect up to (inclusive), may be {@code null}
-     * @return The String result
-     * @throws IllegalArgumentException Thrown if the Object is {@code null}.
-     */
-    public <T> String toStringWithStatics(final T object, final ToStringStyle style, final Class<? super T> reflectUpToClass) {
-        return ReflectionToStringBuilder.toString(object, style, false, true, reflectUpToClass);
     }
 
 }
