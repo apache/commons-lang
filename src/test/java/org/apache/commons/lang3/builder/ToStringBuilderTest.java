@@ -26,6 +26,7 @@ import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.function.TriFunction;
@@ -281,6 +282,23 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     private final String baseStr = base.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(base));
 
     /**
+     * Checks populated and null arrays through the typed append method and {@link ToStringBuilder#append(Object)}.
+     *
+     * @param <T> the array type.
+     * @param array the array to format.
+     * @param expected the formatted array contents.
+     * @param append the typed append method.
+     */
+    private <T> void assertAppendArray(final T array, final String expected, final BiFunction<ToStringBuilder, T, ToStringBuilder> append) {
+        final String detail = baseStr + "[" + expected + "]";
+        final String nullValue = baseStr + "[<null>]";
+        assertEquals(detail, append.apply(new ToStringBuilder(base), array).toString());
+        assertEquals(detail, new ToStringBuilder(base).append((Object) array).toString());
+        assertEquals(nullValue, append.apply(new ToStringBuilder(base), null).toString());
+        assertEquals(nullValue, new ToStringBuilder(base).append((Object) null).toString());
+    }
+
+    /**
      * Checks array formatting through the same typed overloads for both populated and null arrays.
      *
      * @param <T> the array type.
@@ -449,12 +467,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testBooleanArray() {
-        boolean[] array = { true, false, false };
-        assertEquals(baseStr + "[{true,false,false}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{true,false,false}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final boolean[] array = { true, false, false };
+        assertAppendArray(array, "{true,false,false}", ToStringBuilder::append);
     }
 
     @Test
@@ -466,12 +480,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testByteArray() {
-        byte[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final byte[] array = { 1, 2, -3, 4 };
+        assertAppendArray(array, "{1,2,-3,4}", ToStringBuilder::append);
     }
 
     @Test
@@ -483,12 +493,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testCharArray() {
-        char[] array = { 'A', '2', '_', 'D' };
-        assertEquals(baseStr + "[{A,2,_,D}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{A,2,_,D}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final char[] array = { 'A', '2', '_', 'D' };
+        assertAppendArray(array, "{A,2,_,D}", ToStringBuilder::append);
     }
 
     @Test
@@ -530,12 +536,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testDoubleArray() {
-        double[] array = { 1.0, 2.9876, -3.00001, 4.3 };
-        assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final double[] array = { 1.0, 2.9876, -3.00001, 4.3 };
+        assertAppendArray(array, "{1.0,2.9876,-3.00001,4.3}", ToStringBuilder::append);
     }
 
     @Test
@@ -547,12 +549,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testFloatArray() {
-        float[] array = { 1.0f, 2.9876f, -3.00001f, 4.3f };
-        assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{1.0,2.9876,-3.00001,4.3}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final float[] array = { 1.0f, 2.9876f, -3.00001f, 4.3f };
+        assertAppendArray(array, "{1.0,2.9876,-3.00001,4.3}", ToStringBuilder::append);
     }
 
     @Test
@@ -593,12 +591,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testIntArray() {
-        int[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final int[] array = { 1, 2, -3, 4 };
+        assertAppendArray(array, "{1,2,-3,4}", ToStringBuilder::append);
     }
 
     @Test
@@ -610,12 +604,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testLongArray() {
-        long[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final long[] array = { 1, 2, -3, 4 };
+        assertAppendArray(array, "{1,2,-3,4}", ToStringBuilder::append);
     }
 
     @Test
@@ -638,12 +628,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObjectArray() {
-        Object[] array = { null, base, new int[] { 3, 6 } };
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final Object[] array = { null, base, new int[] { 3, 6 } };
+        assertAppendArray(array, "{<null>,5,{3,6}}", ToStringBuilder::append);
     }
 
     @Test
@@ -871,12 +857,8 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testShortArray() {
-        short[] array = { 1, 2, -3, 4 };
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        final short[] array = { 1, 2, -3, 4 };
+        assertAppendArray(array, "{1,2,-3,4}", ToStringBuilder::append);
     }
 
     /**
