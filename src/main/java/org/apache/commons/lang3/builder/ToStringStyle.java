@@ -198,26 +198,21 @@ public abstract class ToStringStyle implements Serializable {
                 appendNullText(buffer, fieldName);
                 return;
             }
-            buffer.append(getContentStart());
-            boolean firstItem = true;
+            appendContentStart(buffer);
+            // A map entry can inspect the buffer. Read its key before the separator and its value after the field name.
+            boolean first = true;
             for (final Entry<?, ?> entry : map.entrySet()) {
-                final String keyStr = Objects.toString(entry.getKey(), null);
-                if (keyStr != null) {
-                    if (firstItem) {
-                        firstItem = false;
-                    } else {
-                        appendFieldEnd(buffer, keyStr);
+                final String key = Objects.toString(entry.getKey(), null);
+                if (key != null) {
+                    if (!first) {
+                        appendFieldSeparator(buffer);
                     }
-                    appendFieldStart(buffer, keyStr);
-                    final Object value = entry.getValue();
-                    if (value == null) {
-                        appendNullText(buffer, keyStr);
-                    } else {
-                        appendInternal(buffer, keyStr, value, true);
-                    }
+                    first = false;
+                    appendFieldStart(buffer, key);
+                    super.appendFieldValue(buffer, key, entry.getValue(), Boolean.TRUE);
                 }
             }
-            buffer.append(getContentEnd());
+            appendContentEnd(buffer);
         }
 
         @Override
@@ -1172,11 +1167,7 @@ public abstract class ToStringStyle implements Serializable {
      */
     public void append(final StringBuffer buffer, final String fieldName, final Object value, final Boolean fullDetail) {
         appendFieldStart(buffer, fieldName, fullDetail);
-        if (value == null) {
-            appendNullText(buffer, fieldName);
-        } else {
-            appendInternal(buffer, fieldName, value, isFullDetail(fullDetail));
-        }
+        appendFieldValue(buffer, fieldName, value, fullDetail);
         appendFieldEnd(buffer, fieldName);
     }
 
@@ -1713,6 +1704,22 @@ public abstract class ToStringStyle implements Serializable {
      */
     void appendFieldStart(final StringBuffer buffer, final String fieldName, final Boolean fullDetail) {
         appendFieldStart(buffer, fieldName);
+    }
+
+    /**
+     * Appends a field value without the field name or separator.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param value the value to append, possibly {@code null}.
+     * @param fullDetail whether to show full detail, or {@code null} to use the style's default.
+     */
+    private void appendFieldValue(final StringBuffer buffer, final String fieldName, final Object value, final Boolean fullDetail) {
+        if (value == null) {
+            appendNullText(buffer, fieldName);
+        } else {
+            appendInternal(buffer, fieldName, value, isFullDetail(fullDetail));
+        }
     }
 
     /**
