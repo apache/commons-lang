@@ -210,7 +210,7 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     /**
-     * Checks equality and ordering for every pair of values using the selected primitive overload.
+     * Checks ordering and preservation of an earlier result for every pair of values using the selected primitive overload.
      *
      * @param <T> the boxed primitive type.
      * @param append the operation that unboxes both arguments and calls the primitive append method.
@@ -224,6 +224,7 @@ class CompareToBuilderTest extends AbstractBuilderTest {
                 final T right = values[j];
                 final int comparison = append.apply(new CompareToBuilder(), left, right).toComparison();
                 assertEquals(Integer.compare(i, j), Integer.signum(comparison), () -> "Comparing " + formatScalar(left) + " to " + formatScalar(right));
+                assertEquals(7, append.apply(new CompareToBuilder().appendSuper(7), left, right).toComparison());
             }
         }
     }
@@ -355,6 +356,11 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     void testDoubleArray() {
         final double[] array = { 5, 6 };
         assertArrayComparison(array, array.clone(), new double[] { 5, 7 }, new double[] { 5, 6, 7 }, CompareToBuilder::append);
+    }
+
+    @Test
+    void testFirstNonZeroComparison() {
+        assertEquals(Character.compare('a', 'z'), new CompareToBuilder().append(1, 1).append('a', 'z').append(true, false).appendSuper(7).toComparison());
     }
 
     @Test

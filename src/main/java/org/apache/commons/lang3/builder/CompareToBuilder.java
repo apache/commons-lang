@@ -346,11 +346,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final boolean lhs, final boolean rhs) {
-        if (comparison != 0 || lhs == rhs) {
-            return this;
-        }
-        comparison = lhs ? 1 : -1;
-        return this;
+        return isDecided() ? this : setComparison(Boolean.compare(lhs, rhs));
     }
 
     /**
@@ -384,11 +380,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final byte lhs, final byte rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Byte.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Byte.compare(lhs, rhs));
     }
 
     /**
@@ -422,11 +414,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final char lhs, final char rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Character.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Character.compare(lhs, rhs));
     }
 
     /**
@@ -466,11 +454,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final double lhs, final double rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Double.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Double.compare(lhs, rhs));
     }
 
     /**
@@ -510,11 +494,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final float lhs, final float rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Float.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Float.compare(lhs, rhs));
     }
 
     /**
@@ -548,11 +528,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final int lhs, final int rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Integer.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Integer.compare(lhs, rhs));
     }
 
     /**
@@ -586,11 +562,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final long lhs, final long rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Long.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Long.compare(lhs, rhs));
     }
 
     /**
@@ -723,11 +695,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return {@code this} instance.
      */
     public CompareToBuilder append(final short lhs, final short rhs) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = Short.compare(lhs, rhs);
-        return this;
+        return isDecided() ? this : setComparison(Short.compare(lhs, rhs));
     }
 
     /**
@@ -826,11 +794,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @since 2.0
      */
     public CompareToBuilder appendSuper(final int superCompareTo) {
-        if (comparison != 0) {
-            return this;
-        }
-        comparison = superCompareTo;
-        return this;
+        return isDecided() ? this : setComparison(superCompareTo);
     }
 
     /**
@@ -869,7 +833,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return whether the objects are distinct, non-null, and still need to be compared.
      */
     private boolean checkReferences(final Object lhs, final Object rhs) {
-        if (comparison != 0 || lhs == rhs) {
+        if (isDecided() || lhs == rhs) {
             return false;
         }
         if (lhs == null) {
@@ -881,6 +845,26 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
             return false;
         }
         return true;
+    }
+
+    /**
+     * Tests whether a previous comparison has determined the order.
+     *
+     * @return whether the comparison is nonzero.
+     */
+    private boolean isDecided() {
+        return comparison != 0;
+    }
+
+    /**
+     * Sets the result of the next comparison.
+     *
+     * @param result the comparison result.
+     * @return {@code this} instance.
+     */
+    private CompareToBuilder setComparison(final int result) {
+        comparison = result;
+        return this;
     }
 
     /**
