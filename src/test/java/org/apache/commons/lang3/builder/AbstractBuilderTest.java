@@ -47,14 +47,27 @@ class AbstractBuilderTest extends AbstractLangTest {
     /**
      * Creates two independent equal arrays so the test can change one of them.
      *
+     * @param name the case name, or {@code null} to use the array type.
      * @param factory creates a fresh array, including fresh rows for a multidimensional array.
      * @param longer an array with more elements or longer rows.
      * @param greater a larger value for the last element.
-     * @return the arguments named by array type.
+     * @return the named array comparison case.
+     */
+    private static Arguments arrayArguments(final String name, final Supplier<?> factory, final Object longer, final Object greater) {
+        final Object array = factory.get();
+        return Arguments.of(Named.of(name == null ? array.getClass().getTypeName() : name, array), factory.get(), longer, greater);
+    }
+
+    /**
+     * Creates an array comparison case named by array type.
+     *
+     * @param factory creates a fresh array with independent elements.
+     * @param longer an array with more elements or longer rows.
+     * @param greater a larger value for the last element.
+     * @return the array comparison case.
      */
     private static Arguments arrayArguments(final Supplier<?> factory, final Object longer, final Object greater) {
-        final Object array = factory.get();
-        return Arguments.of(Named.of(array.getClass().getTypeName(), array), factory.get(), longer, greater);
+        return arrayArguments(null, factory, longer, greater);
     }
 
     protected static void assertEqualsIfAccessible(final Object expected, final Object actual) {
@@ -107,11 +120,11 @@ class AbstractBuilderTest extends AbstractLangTest {
     }
 
     /**
-     * Supplies pairs of equal two-dimensional arrays whose last element starts at the primitive default value.
+     * Supplies arrays of primitive rows, including ragged arrays and rows held in an {@code Object[]}.
      *
      * @return the array comparison cases.
      */
-    static Stream<Arguments> multidimensionalPrimitiveArrays() {
+    static Stream<Arguments> nestedPrimitiveArrays() {
         return Stream.of(
                 arrayArguments(() -> new boolean[][] { { false, true }, { true, false } },
                         new boolean[][] { { false, true, false }, { true, false, false } }, true),
@@ -121,7 +134,13 @@ class AbstractBuilderTest extends AbstractLangTest {
                 arrayArguments(() -> new float[][] { { 1, 2 }, { 2, 0 } }, new float[][] { { 1, 2, 0 }, { 2, 0, 100 } }, 127f),
                 arrayArguments(() -> new int[][] { { 1, 2 }, { 2, 0 } }, new int[][] { { 1, 2, 0 }, { 2, 0, 100 } }, 200),
                 arrayArguments(() -> new long[][] { { 1, 2 }, { 2, 0 } }, new long[][] { { 1, 2, 0 }, { 2, 0, 100 } }, 200L),
-                arrayArguments(() -> new short[][] { { 1, 2 }, { 2, 0 } }, new short[][] { { 1, 2, 0 }, { 2, 0, 100 } }, (short) 200));
+                arrayArguments(() -> new short[][] { { 1, 2 }, { 2, 0 } }, new short[][] { { 1, 2, 0 }, { 2, 0, 100 } }, (short) 200),
+                arrayArguments("Object[] with long[] rows", () -> new Object[] { new long[] { 1, 2 }, new long[] { 2, 4 } },
+                        new Object[] { new long[] { 1, 2, 1 }, new long[] { 2, 4, 1 } }, 200L),
+                arrayArguments("Object[] with int[] and long[] rows", () -> new Object[] { new int[0], new long[] { 2, 0 } },
+                        new Object[] { new int[0], new long[] { 2, 0, 1 } }, 4L),
+                arrayArguments("long[][] with an extra row", () -> new long[][] { { 1, 2 }, { 2, 4 } }, new long[][] { { 1, 2 }, { 2, 4 }, null }, 200L),
+                arrayArguments("ragged long[][]", () -> new long[][] { { 1 }, { 2, 4 } }, new long[][] { { 1 }, { 2, 4, 100 } }, 200L));
     }
 
     /**

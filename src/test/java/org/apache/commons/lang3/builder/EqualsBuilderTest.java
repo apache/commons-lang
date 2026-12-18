@@ -623,34 +623,19 @@ class EqualsBuilderTest extends AbstractBuilderTest {
         assertArrayEquality(array, array.clone(), new long[] { 5, 7 }, EqualsBuilder::append);
     }
 
-    @Test
-    void testMixedArray() {
-        final Object[] array1 = new Object[2];
-        final Object[] array2 = new Object[2];
-        for (int i = 0; i < array1.length; ++i) {
-            array1[i] = new long[2];
-            array2[i] = new long[2];
-            for (int j = 0; j < 2; ++j) {
-                ((long[]) array1[i])[j] = (i + 1) * (j + 1);
-                ((long[]) array2[i])[j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        ((long[]) array1[1])[1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
-        assertFalse(new EqualsBuilder().append(array1, array2).append(array1, array2).isEquals());
-    }
-
     @ParameterizedTest(name = "{0}")
-    @MethodSource("multidimensionalPrimitiveArrays")
-    void testMultidimensionalPrimitiveArray(final Object[] array, final Object[] equal, final Object[] longer, final Object greater) {
+    @MethodSource("nestedPrimitiveArrays")
+    void testNestedPrimitiveArrays(final Object[] array, final Object[] equal, final Object[] longer, final Object greater) {
         assertTrue(new EqualsBuilder().append(array, array).isEquals());
         assertTrue(new EqualsBuilder().append(array, equal).isEquals());
         assertFalse(new EqualsBuilder().append(array, longer).isEquals());
+        assertFalse(new EqualsBuilder().append(longer, array).isEquals());
 
         Array.set(array[1], 1, greater);
-        assertFalse(new EqualsBuilder().append(array, equal).isEquals());
+        final EqualsBuilder unequal = new EqualsBuilder().append(array, equal);
+        assertFalse(unequal.isEquals());
+        assertFalse(unequal.append(array, equal).isEquals());
+        assertFalse(unequal.append(array, array).isEquals());
         assertFalse(new EqualsBuilder().append(equal, array).isEquals());
 
         final Object row = array[1];
@@ -861,24 +846,6 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
         Array.set(array, 1, greater);
         assertFalse(new EqualsBuilder().append(array, equal).isEquals());
-    }
-
-    @Test
-    void testRaggedArray() {
-        final long[][] array1 = new long[2][];
-        final long[][] array2 = new long[2][];
-        for (int i = 0; i < array1.length; ++i) {
-            array1[i] = new long[2];
-            array2[i] = new long[2];
-            for (int j = 0; j < array1[i].length; ++j) {
-                array1[i][j] = (i + 1) * (j + 1);
-                array2[i][j] = (i + 1) * (j + 1);
-            }
-        }
-        assertTrue(new EqualsBuilder().append(array1, array1).isEquals());
-        assertTrue(new EqualsBuilder().append(array1, array2).isEquals());
-        array1[1][1] = 0;
-        assertFalse(new EqualsBuilder().append(array1, array2).isEquals());
     }
 
     @Test
