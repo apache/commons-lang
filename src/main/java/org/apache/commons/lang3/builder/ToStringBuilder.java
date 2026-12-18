@@ -244,7 +244,7 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      * @see ReflectionToStringBuilder#toString(Object,ToStringStyle,boolean)
      */
     public static String reflectionToString(final Object object, final ToStringStyle style, final boolean outputTransients) {
-        return ReflectionToStringBuilder.toString(object, style, outputTransients, false, null);
+        return ReflectionToStringBuilder.toString(object, style, outputTransients);
     }
 
     /**
