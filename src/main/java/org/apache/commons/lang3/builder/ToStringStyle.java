@@ -239,7 +239,7 @@ public abstract class ToStringStyle implements Serializable {
                 buffer.append(valueAsString);
                 return;
             }
-            appendDetail(buffer, fieldName, valueAsString);
+            appendValueAsString(buffer, valueAsString);
         }
 
         @Override
