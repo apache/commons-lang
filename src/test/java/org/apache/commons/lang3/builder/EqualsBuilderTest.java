@@ -41,6 +41,26 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EqualsBuilderTest extends AbstractBuilderTest {
 
+    /**
+     * Counts calls to the overridable methods that update the equality result.
+     */
+    private static final class CountingBuilder extends EqualsBuilder {
+        private int appendSuperCalls;
+        private int setEqualsCalls;
+
+        @Override
+        public EqualsBuilder appendSuper(final boolean superEquals) {
+            appendSuperCalls++;
+            return super.appendSuper(superEquals);
+        }
+
+        @Override
+        protected void setEquals(final boolean isEquals) {
+            setEqualsCalls++;
+            super.setEquals(isEquals);
+        }
+    }
+
     public static class TestACanEqualB {
         private final int a;
 
@@ -474,28 +494,16 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testArrayNullAndLengthMismatchesCallSetEqualsOnce() {
-        /**
-         * Counts updates made through the protected setter.
-         */
-        final class CountingBuilder extends EqualsBuilder {
-            private int calls;
-
-            @Override
-            protected void setEquals(final boolean isEquals) {
-                calls++;
-                super.setEquals(isEquals);
-            }
-        }
         final CountingBuilder builder = new CountingBuilder();
         final int[] empty = new int[0];
         assertTrue(builder.append(empty, empty).append(empty, new int[0]).isEquals());
-        assertEquals(0, builder.calls);
+        assertEquals(0, builder.setEqualsCalls);
         assertFalse(builder.append(empty, new int[] { 1 }).isEquals());
         assertFalse(builder.append(empty, null).isEquals());
-        assertEquals(1, builder.calls);
+        assertEquals(1, builder.setEqualsCalls);
         builder.reset();
         assertFalse(builder.append(null, empty).isEquals());
-        assertEquals(2, builder.calls);
+        assertEquals(2, builder.setEqualsCalls);
     }
 
     @Test
@@ -1078,6 +1086,18 @@ class EqualsBuilderTest extends AbstractBuilderTest {
         assertFalse(equalsBuilder.isEquals());
         equalsBuilder.reset();
         assertTrue(equalsBuilder.isEquals());
+    }
+
+    @Test
+    void testScalarAppendDispatch() {
+        final CountingBuilder builder = new CountingBuilder();
+        assertTrue(builder.append(true, true).append((byte) 1, (byte) 1).append('a', 'a').isEquals());
+        assertFalse(builder.append(1, 1).append(1L, 1L).append((short) 1, (short) 2).isEquals());
+        assertEquals(0, builder.appendSuperCalls);
+        builder.reset();
+        assertFalse(builder.appendSuper(false).isEquals());
+        assertEquals(1, builder.appendSuperCalls);
+        assertEquals(0, builder.setEqualsCalls);
     }
 
     @Test

@@ -388,11 +388,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
       */
     public EqualsBuilder append(final boolean lhs, final boolean rhs) {
-        if (!isEquals) {
-            return this;
-        }
-        isEquals = lhs == rhs;
-        return this;
+        return isEquals ? recordEquality(lhs == rhs) : this;
     }
 
     /**
@@ -425,10 +421,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final byte lhs, final byte rhs) {
-        if (isEquals) {
-            isEquals = lhs == rhs;
-        }
-        return this;
+        return isEquals ? recordEquality(lhs == rhs) : this;
     }
 
     /**
@@ -461,10 +454,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final char lhs, final char rhs) {
-        if (isEquals) {
-            isEquals = lhs == rhs;
-        }
-        return this;
+        return isEquals ? recordEquality(lhs == rhs) : this;
     }
 
     /**
@@ -589,10 +579,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final int lhs, final int rhs) {
-        if (isEquals) {
-            isEquals = lhs == rhs;
-        }
-        return this;
+        return isEquals ? recordEquality(lhs == rhs) : this;
     }
 
     /**
@@ -627,10 +614,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final long lhs, final long rhs) {
-        if (isEquals) {
-            isEquals = lhs == rhs;
-        }
-        return this;
+        return isEquals ? recordEquality(lhs == rhs) : this;
     }
 
     /**
@@ -728,10 +712,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final short lhs, final short rhs) {
-        if (isEquals) {
-            isEquals = lhs == rhs;
-        }
-        return this;
+        return isEquals ? recordEquality(lhs == rhs) : this;
     }
 
     /**
@@ -809,11 +790,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @since 2.0
      */
     public EqualsBuilder appendSuper(final boolean superEquals) {
-        if (!isEquals) {
-            return this;
-        }
-        isEquals = superEquals;
-        return this;
+        return isEquals ? recordEquality(superEquals) : this;
     }
 
     /**
@@ -870,6 +847,17 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      */
     public boolean isEquals() {
         return isEquals;
+    }
+
+    /**
+     * Records a scalar equality result without invoking an overridden {@link #setEquals(boolean)} or {@link #appendSuper(boolean)}.
+     *
+     * @param equal the result of the equality check.
+     * @return {@code this} instance.
+     */
+    private EqualsBuilder recordEquality(final boolean equal) {
+        isEquals = equal;
+        return this;
     }
 
     /**
