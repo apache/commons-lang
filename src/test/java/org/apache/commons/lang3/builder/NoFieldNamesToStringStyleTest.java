@@ -85,22 +85,12 @@ class NoFieldNamesToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testLongArray() {
-        long[] array = {1, 2, -3, 4};
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{1,2,-3,4}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        assertLongArray(base, baseStr + "[{1,2,-3,4}]", baseStr + "[<null>]");
     }
 
     @Test
     void testLongArrayArray() {
-        long[][] array = {{1, 2}, null, {5}};
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{{1,2},<null>,{5}}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        assertNestedLongArray(base, baseStr + "[{{1,2},<null>,{5}}]", baseStr + "[<null>]");
     }
 
     @Test
@@ -125,12 +115,7 @@ class NoFieldNamesToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testObjectArray() {
-        Object[] array = {null, base, new int[] {3, 6}};
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
+        assertObjectArray(base, baseStr + "[{<null>,5,{3,6}}]", baseStr + "[<null>]");
     }
 
     @Test

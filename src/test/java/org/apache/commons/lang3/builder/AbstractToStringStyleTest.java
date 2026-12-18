@@ -100,22 +100,12 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testLongArray() {
-        long[] array = {1, 2, -3, 4};
-        assertEquals(prefix + "[{1,2,-3,4}]", new ToStringBuilder(BASE).append(array).toString());
-        assertEquals(prefix + "[{1,2,-3,4}]", new ToStringBuilder(BASE).append((Object) array).toString());
-        array = null;
-        assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).append(array).toString());
-        assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).append((Object) array).toString());
+        assertLongArray(BASE, prefix + "[{1,2,-3,4}]", prefix + "[<null>]");
     }
 
     @Test
     void testLongArrayArray() {
-        long[][] array = {{1, 2}, null, {5}};
-        assertEquals(prefix + "[{{1,2},<null>,{5}}]", new ToStringBuilder(BASE).append(array).toString());
-        assertEquals(prefix + "[{{1,2},<null>,{5}}]", new ToStringBuilder(BASE).append((Object) array).toString());
-        array = null;
-        assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).append(array).toString());
-        assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).append((Object) array).toString());
+        assertNestedLongArray(BASE, prefix + "[{{1,2},<null>,{5}}]", prefix + "[<null>]");
     }
 
     @Test
@@ -140,11 +130,6 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testObjectArray() {
-        Object[] array = {null, BASE, new int[] {3, 6}};
-        assertEquals(prefix + "[{<null>,5,{3,6}}]", new ToStringBuilder(BASE).append(array).toString());
-        assertEquals(prefix + "[{<null>,5,{3,6}}]", new ToStringBuilder(BASE).append((Object) array).toString());
-        array = null;
-        assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).append(array).toString());
-        assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).append((Object) array).toString());
+        assertObjectArray(BASE, prefix + "[{<null>,5,{3,6}}]", prefix + "[<null>]");
     }
 }

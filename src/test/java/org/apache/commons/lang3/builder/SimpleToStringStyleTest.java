@@ -84,22 +84,12 @@ class SimpleToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testLongArray() {
-        long[] array = {1, 2, -3, 4};
-        assertEquals("{1,2,-3,4}", new ToStringBuilder(base).append(array).toString());
-        assertEquals("{1,2,-3,4}", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals("<null>", new ToStringBuilder(base).append(array).toString());
-        assertEquals("<null>", new ToStringBuilder(base).append((Object) array).toString());
+        assertLongArray(base, "{1,2,-3,4}", "<null>");
     }
 
     @Test
     void testLongArrayArray() {
-        long[][] array = {{1, 2}, null, {5}};
-        assertEquals("{{1,2},<null>,{5}}", new ToStringBuilder(base).append(array).toString());
-        assertEquals("{{1,2},<null>,{5}}", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals("<null>", new ToStringBuilder(base).append(array).toString());
-        assertEquals("<null>", new ToStringBuilder(base).append((Object) array).toString());
+        assertNestedLongArray(base, "{{1,2},<null>,{5}}", "<null>");
     }
 
     @Test
@@ -124,12 +114,7 @@ class SimpleToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testObjectArray() {
-        Object[] array = {null, base, new int[] {3, 6}};
-        assertEquals("{<null>,5,{3,6}}", new ToStringBuilder(base).append(array).toString());
-        assertEquals("{<null>,5,{3,6}}", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals("<null>", new ToStringBuilder(base).append(array).toString());
-        assertEquals("<null>", new ToStringBuilder(base).append((Object) array).toString());
+        assertObjectArray(base, "{<null>,5,{3,6}}", "<null>");
     }
 
     @Test

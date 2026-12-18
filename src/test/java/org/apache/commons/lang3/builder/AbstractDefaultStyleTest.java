@@ -26,6 +26,27 @@ import org.junit.jupiter.api.parallel.Isolated;
 @Isolated("Temporarily changes the default ToStringBuilder style.")
 abstract class AbstractDefaultStyleTest extends AbstractBuilderTest {
 
+    /**
+     * Checks a long array containing a negative value.
+     */
+    static void assertLongArray(final Object base, final String expected, final String expectedNull) {
+        assertArrayFormatting(base, new long[] { 1, 2, -3, 4 }, expected, expectedNull, ToStringBuilder::append);
+    }
+
+    /**
+     * Checks a ragged array of longs with a null row.
+     */
+    static void assertNestedLongArray(final Object base, final String expected, final String expectedNull) {
+        assertArrayFormatting(base, new long[][] { { 1, 2 }, null, { 5 } }, expected, expectedNull, ToStringBuilder::append);
+    }
+
+    /**
+     * Checks an object array containing null, the base object, and an int array.
+     */
+    static void assertObjectArray(final Object base, final String expected, final String expectedNull) {
+        assertArrayFormatting(base, new Object[] { null, base, new int[] { 3, 6 } }, expected, expectedNull, ToStringBuilder::append);
+    }
+
     private ToStringStyle previousStyle;
 
     /**

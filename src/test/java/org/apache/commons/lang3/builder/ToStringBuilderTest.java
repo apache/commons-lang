@@ -292,12 +292,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
      * @param append the typed append method.
      */
     private <T> void assertAppendArray(final T array, final String expected, final BiFunction<ToStringBuilder, T, ToStringBuilder> append) {
-        final String detail = baseStr + "[" + expected + "]";
-        final String nullValue = baseStr + "[<null>]";
-        assertEquals(detail, append.apply(new ToStringBuilder(base), array).toString());
-        assertEquals(detail, new ToStringBuilder(base).append((Object) array).toString());
-        assertEquals(nullValue, append.apply(new ToStringBuilder(base), null).toString());
-        assertEquals(nullValue, new ToStringBuilder(base).append((Object) null).toString());
+        assertArrayFormatting(base, array, baseStr + "[" + expected + "]", baseStr + "[<null>]", append);
     }
 
     /**

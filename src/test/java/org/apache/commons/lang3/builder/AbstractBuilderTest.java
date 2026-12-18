@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -68,6 +69,24 @@ class AbstractBuilderTest extends AbstractLangTest {
      */
     private static Arguments arrayArguments(final Supplier<?> factory, final Object longer, final Object greater) {
         return arrayArguments(null, factory, longer, greater);
+    }
+
+    /**
+     * Checks populated and null arrays through the typed append method and {@link ToStringBuilder#append(Object)}.
+     *
+     * @param <T> the array type.
+     * @param base the object being formatted.
+     * @param array the array to append.
+     * @param expected the complete output for the populated array.
+     * @param expectedNull the complete output for a null array.
+     * @param append the typed append method.
+     */
+    static <T> void assertArrayFormatting(final Object base, final T array, final String expected, final String expectedNull,
+            final BiFunction<ToStringBuilder, T, ToStringBuilder> append) {
+        assertEquals(expected, append.apply(new ToStringBuilder(base), array).toString());
+        assertEquals(expected, new ToStringBuilder(base).append((Object) array).toString());
+        assertEquals(expectedNull, append.apply(new ToStringBuilder(base), null).toString());
+        assertEquals(expectedNull, new ToStringBuilder(base).append((Object) null).toString());
     }
 
     protected static void assertEqualsIfAccessible(final Object expected, final Object actual) {

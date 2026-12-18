@@ -160,22 +160,12 @@ class StandardToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testLongArray() {
-        long[] array = {1, 2, -3, 4};
-        assertEquals(baseStr + "[[1, 2, -3, 4]]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[[1, 2, -3, 4]]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[%NULL%]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[%NULL%]", new ToStringBuilder(base).append((Object) array).toString());
+        assertLongArray(base, baseStr + "[[1, 2, -3, 4]]", baseStr + "[%NULL%]");
     }
 
     @Test
     void testLongArrayArray() {
-        long[][] array = {{1, 2}, null, {5}};
-        assertEquals(baseStr + "[[[1, 2], %NULL%, [5]]]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[[[1, 2], %NULL%, [5]]]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[%NULL%]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[%NULL%]", new ToStringBuilder(base).append((Object) array).toString());
+        assertNestedLongArray(base, baseStr + "[[[1, 2], %NULL%, [5]]]", baseStr + "[%NULL%]");
     }
 
     @Test
@@ -200,12 +190,7 @@ class StandardToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testObjectArray() {
-        Object[] array = {null, base, new int[] {3, 6}};
-        assertEquals(baseStr + "[[%NULL%, 5, [3, 6]]]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[[%NULL%, 5, [3, 6]]]", new ToStringBuilder(base).append((Object) array).toString());
-        array = null;
-        assertEquals(baseStr + "[%NULL%]", new ToStringBuilder(base).append(array).toString());
-        assertEquals(baseStr + "[%NULL%]", new ToStringBuilder(base).append((Object) array).toString());
+        assertObjectArray(base, baseStr + "[[%NULL%, 5, [3, 6]]]", baseStr + "[%NULL%]");
     }
 
     @Test
