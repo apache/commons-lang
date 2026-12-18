@@ -117,6 +117,20 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     }
 
     /**
+     * Asserts that the operation reads the accessibility property exactly once.
+     *
+     * @param forceAccessible the initial property value.
+     * @param action the operation and its assertions.
+     */
+    private static void assertSinglePropertyRead(final boolean forceAccessible, final Consumer<CountingProperties> action) {
+        withCountingProperties(counting -> {
+            counting.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
+            action.accept(counting);
+            assertEquals(1, counting.reads);
+        });
+    }
+
+    /**
      * Supplies each configurable builder without constructing it before property counting starts.
      *
      * @return named builder factories.
@@ -321,11 +335,7 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void testReflectionCompareReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
-        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
-        withCountingProperties(counting -> {
-            assertEquals(0, CompareToBuilder.reflectionCompare(new Sample(4), new Sample(4)));
-            assertEquals(1, counting.reads);
-        });
+        assertSinglePropertyRead(forceAccessible, counting -> assertEquals(0, CompareToBuilder.reflectionCompare(new Sample(4), new Sample(4))));
     }
 
     @Test
@@ -382,25 +392,19 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void testReflectionDiffReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
-        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
-        withCountingProperties(counting -> {
+        assertSinglePropertyRead(forceAccessible, counting -> {
             final ReflectionDiffBuilder<Sample> builder = ReflectionDiffBuilder.<Sample>builder()
                     .setDiffBuilder(DiffBuilder.<Sample>builder().setLeft(new Sample(4)).setRight(new Sample(5)).build()).get();
             assertEquals(0, counting.reads);
             assertEquals(forceAccessible ? 1 : 0, builder.build().getNumberOfDiffs());
             assertEquals(forceAccessible, builder.isForceAccessible());
-            assertEquals(1, counting.reads);
         });
     }
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void testReflectionEqualsReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
-        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
-        withCountingProperties(counting -> {
-            assertTrue(EqualsBuilder.reflectionEquals(new Sample(4), new Sample(4)));
-            assertEquals(1, counting.reads);
-        });
+        assertSinglePropertyRead(forceAccessible, counting -> assertTrue(EqualsBuilder.reflectionEquals(new Sample(4), new Sample(4))));
     }
 
     @Test
@@ -423,12 +427,8 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void testReflectionHashCodeReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
-        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
         final int expected = forceAccessible ? new HashCodeBuilder().append(3).append(4).append(1).append(2).toHashCode() : 17;
-        withCountingProperties(counting -> {
-            assertEquals(expected, HashCodeBuilder.reflectionHashCode(new Sample(4)));
-            assertEquals(1, counting.reads);
-        });
+        assertSinglePropertyRead(forceAccessible, counting -> assertEquals(expected, HashCodeBuilder.reflectionHashCode(new Sample(4))));
     }
 
     @Test
@@ -452,13 +452,11 @@ class AbstractReflectionForceAccessibleTest extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void testReflectionToStringReadsOnceAcrossFieldsAndSuperclass(final boolean forceAccessible) {
-        System.setProperty(AbstractReflectionTest.FORCE_ACCESSIBLE, Boolean.toString(forceAccessible));
-        withCountingProperties(counting -> {
+        assertSinglePropertyRead(forceAccessible, counting -> {
             final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new Sample(4), ToStringStyle.NO_CLASS_NAME_STYLE);
             assertEquals(0, counting.reads);
             assertEquals(forceAccessible ? "[c=3,d=4,a=1,b=2]" : "[c=<null>,d=<null>,a=<null>,b=<null>]", builder.toString());
             assertEquals(forceAccessible, builder.isForceAccessible());
-            assertEquals(1, counting.reads);
         });
     }
 
