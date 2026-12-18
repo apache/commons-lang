@@ -210,14 +210,15 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * Appends fields using reflection.
+     * Appends differences for the fields of the left object's class and its superclasses.
      *
-     * @param clazz the class whose fields to compare.
+     * @param left the left object.
+     * @param right the right object.
      */
-    private void appendFields(final Class<?> clazz) {
+    private void appendFields(final T left, final T right) {
         final Reflection values = new Reflection();
-        for (final Field field : FieldUtils.getAllFields(clazz)) {
-            if (accept(field) && values.read(this, field, getLeft(), getRight())) {
+        for (final Field field : FieldUtils.getAllFields(left.getClass())) {
+            if (accept(field) && values.read(this, field, left, right)) {
                 diffBuilder.append(field.getName(), values.left, values.right);
             }
         }
@@ -240,8 +241,8 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      */
     @Override
     public DiffResult<T> build() {
-        final T left = getLeft();
-        final T right = getRight();
+        final T left = diffBuilder.getLeft();
+        final T right = diffBuilder.getRight();
         if (left == right || diffBuilder.isTriviallyEqual()) {
             return diffBuilder.build();
         }
@@ -253,7 +254,7 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
         }
         boolean completed = false;
         try {
-            appendFields(left.getClass());
+            appendFields(left, right);
             final DiffResult<T> result = diffBuilder.build();
             completed = true;
             return result;
@@ -273,14 +274,6 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
      */
     public String[] getExcludeFieldNames() {
         return excludeFieldNames.clone();
-    }
-
-    private T getLeft() {
-        return diffBuilder.getLeft();
-    }
-
-    private T getRight() {
-        return diffBuilder.getRight();
     }
 
     /**
