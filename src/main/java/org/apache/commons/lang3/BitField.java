@@ -221,7 +221,7 @@ public class BitField {
     /**
      * Gets the value for the specified BitField, appropriately shifted right.
      * <p>
-     * Many users of a BitField will want to treat the specified bits as an long value, and will not want to be aware that the value is stored as a BitField (and
+     * Many users of a BitField will want to treat the specified bits as a long value, and will not want to be aware that the value is stored as a BitField (and
      * so shifted left so many bits).
      * </p>
      *
