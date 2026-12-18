@@ -20,6 +20,7 @@ package org.apache.commons.lang3.builder;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Collection;
+import java.util.function.BiConsumer;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
@@ -342,7 +343,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return The toString value.
      */
     public static String toStringExclude(final Object object, final Collection<String> excludeFieldNames) {
-        return toStringFieldNames(object, null, toSortedFieldNames(excludeFieldNames));
+        return toStringFieldNames(object, toSortedFieldNames(excludeFieldNames), (builder, names) -> builder.excludeFieldNames = names);
     }
 
     /**
@@ -355,21 +356,24 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return The toString value.
      */
     public static String toStringExclude(final Object object, final String... excludeFieldNames) {
-        return new ReflectionToStringBuilder(object).setExcludeFieldNames(excludeFieldNames).toString();
+        return toStringFieldNames(object, excludeFieldNames, ReflectionToStringBuilder::setExcludeFieldNames);
     }
 
     /**
-     * Uses the sorted copies prepared from collections without copying and filtering them again.
+     * Formats the object using the supplied field names.
+     *
+     * <p>
+     * Collection overloads copy and sort the names before the style's {@code appendStart} callback. Varargs overloads use the setters to do so afterward.
+     * </p>
      *
      * @param object the object to format.
-     * @param sortedIncludeFieldNames the sorted names to include, or {@code null}.
-     * @param sortedExcludeFieldNames the sorted names to exclude, or {@code null}.
+     * @param fieldNames the names to include or exclude, or {@code null}.
+     * @param setter sets the field names on the builder.
      * @return the formatted object.
      */
-    private static String toStringFieldNames(final Object object, final String[] sortedIncludeFieldNames, final String[] sortedExcludeFieldNames) {
+    private static String toStringFieldNames(final Object object, final String[] fieldNames, final BiConsumer<ReflectionToStringBuilder, String[]> setter) {
         final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(object);
-        builder.includeFieldNames = sortedIncludeFieldNames;
-        builder.excludeFieldNames = sortedExcludeFieldNames;
+        setter.accept(builder, fieldNames);
         return builder.toString();
     }
 
@@ -384,7 +388,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     public static String toStringInclude(final Object object, final Collection<String> includeFieldNames) {
-        return toStringFieldNames(object, toSortedFieldNames(includeFieldNames), null);
+        return toStringFieldNames(object, toSortedFieldNames(includeFieldNames), (builder, names) -> builder.includeFieldNames = names);
     }
 
     /**
@@ -399,7 +403,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     public static String toStringInclude(final Object object, final String... includeFieldNames) {
-        return new ReflectionToStringBuilder(object).setIncludeFieldNames(includeFieldNames).toString();
+        return toStringFieldNames(object, includeFieldNames, ReflectionToStringBuilder::setIncludeFieldNames);
     }
 
     /**
