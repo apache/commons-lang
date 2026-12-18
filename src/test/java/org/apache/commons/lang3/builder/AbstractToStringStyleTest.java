@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests styles that differ only in the prefix before the field list.
+ * Tests styles that differ in the prefix before the field list and whether they display field names.
  */
 abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
@@ -44,6 +44,25 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
         this.prefix = prefix;
     }
 
+    /**
+     * Gets the expected field label, including the separator.
+     *
+     * @param name the field name passed to the builder.
+     * @return the label before the value, or an empty string for styles that omit field names.
+     */
+    String expectedFieldLabel(final String name) {
+        return name + "=";
+    }
+
+    /**
+     * Gets the expected text before the value when field {@code a} comes first.
+     *
+     * @return the prefix including the opening bracket and any field label.
+     */
+    private String firstFieldPrefix() {
+        return prefix + "[" + expectedFieldLabel("a");
+    }
+
     @Override
     ToStringStyle getStyle() {
         return style;
@@ -54,14 +73,15 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
         assertEquals(prefix + "[]", new ToStringBuilder(BASE).appendSuper("Integer@8888[]").toString());
         assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).appendSuper("Integer@8888[<null>]").toString());
 
-        assertEquals(prefix + "[a=hello]", new ToStringBuilder(BASE).appendSuper("Integer@8888[]").append("a", "hello").toString());
-        assertEquals(prefix + "[<null>,a=hello]", new ToStringBuilder(BASE).appendSuper("Integer@8888[<null>]").append("a", "hello").toString());
-        assertEquals(prefix + "[a=hello]", new ToStringBuilder(BASE).appendSuper(null).append("a", "hello").toString());
+        final String hello = expectedFieldLabel("a") + "hello";
+        assertEquals(prefix + "[" + hello + "]", new ToStringBuilder(BASE).appendSuper("Integer@8888[]").append("a", "hello").toString());
+        assertEquals(prefix + "[<null>," + hello + "]", new ToStringBuilder(BASE).appendSuper("Integer@8888[<null>]").append("a", "hello").toString());
+        assertEquals(prefix + "[" + hello + "]", new ToStringBuilder(BASE).appendSuper(null).append("a", "hello").toString());
     }
 
     @Test
     void testArray() {
-        assertArraySummaryAndDetail(BASE, prefix + "[a=", "]");
+        assertArraySummaryAndDetail(BASE, firstFieldPrefix(), "]");
     }
 
     @Test
@@ -71,14 +91,14 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testCollection() {
-        assertCollectionSummaryAndDetail(BASE, prefix + "[a=", "]");
+        assertCollectionSummaryAndDetail(BASE, firstFieldPrefix(), "]");
     }
 
     @Test
     void testLong() {
         assertEquals(prefix + "[3]", new ToStringBuilder(BASE).append(3L).toString());
-        assertEquals(prefix + "[a=3]", new ToStringBuilder(BASE).append("a", 3L).toString());
-        assertEquals(prefix + "[a=3,b=4]", new ToStringBuilder(BASE).append("a", 3L).append("b", 4L).toString());
+        assertEquals(firstFieldPrefix() + "3]", new ToStringBuilder(BASE).append("a", 3L).toString());
+        assertEquals(firstFieldPrefix() + "3," + expectedFieldLabel("b") + "4]", new ToStringBuilder(BASE).append("a", 3L).append("b", 4L).toString());
     }
 
     @Test
@@ -93,7 +113,7 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testMap() {
-        assertMapSummaryAndDetail(BASE, prefix + "[a=", "]");
+        assertMapSummaryAndDetail(BASE, firstFieldPrefix(), "]");
     }
 
     @Test
@@ -102,10 +122,10 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
         final Integer i4 = Integer.valueOf(4);
         assertEquals(prefix + "[<null>]", new ToStringBuilder(BASE).append((Object) null).toString());
         assertEquals(prefix + "[3]", new ToStringBuilder(BASE).append(i3).toString());
-        assertEquals(prefix + "[a=<null>]", new ToStringBuilder(BASE).append("a", (Object) null).toString());
-        assertEquals(prefix + "[a=3]", new ToStringBuilder(BASE).append("a", i3).toString());
-        assertEquals(prefix + "[a=3,b=4]", new ToStringBuilder(BASE).append("a", i3).append("b", i4).toString());
-        assertEquals(prefix + "[a=<Integer>]", new ToStringBuilder(BASE).append("a", i3, false).toString());
+        assertEquals(firstFieldPrefix() + "<null>]", new ToStringBuilder(BASE).append("a", (Object) null).toString());
+        assertEquals(firstFieldPrefix() + "3]", new ToStringBuilder(BASE).append("a", i3).toString());
+        assertEquals(firstFieldPrefix() + "3," + expectedFieldLabel("b") + "4]", new ToStringBuilder(BASE).append("a", i3).append("b", i4).toString());
+        assertEquals(firstFieldPrefix() + "<Integer>]", new ToStringBuilder(BASE).append("a", i3, false).toString());
     }
 
     @Test
