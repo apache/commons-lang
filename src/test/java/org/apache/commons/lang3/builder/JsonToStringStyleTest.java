@@ -164,6 +164,18 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
         assertEquals("{\"" + fieldName + "\":" + expected + "}", appendNamed.apply(builder, fieldName, array).toString());
     }
 
+    /**
+     * Checks that the same text is escaped identically for each {@link CharSequence} implementation.
+     *
+     * @param text the unescaped field value.
+     * @param expected the expected JSON object.
+     */
+    private void assertCharSequenceEscaped(final String text, final String expected) {
+        for (final CharSequence value : new CharSequence[] { text, new StringBuilder(text), new StringBuffer(text), CharBuffer.wrap(text) }) {
+            assertEquals(expected, new ToStringBuilder(base).append("name", value).toString(), value.getClass().getSimpleName());
+        }
+    }
+
     @Override
     ToStringStyle getStyle() {
         return ToStringStyle.JSON_STYLE;
@@ -270,12 +282,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testCharSequenceIsEscaped() {
-        final String text = "{},\"admin\":true,\"x\":{}";
-        final String expected = "{\"name\":\"{},\\\"admin\\\":true,\\\"x\\\":{}\"}";
-        assertEquals(expected, new ToStringBuilder(base).append("name", text).toString());
-        assertEquals(expected, new ToStringBuilder(base).append("name", new StringBuilder(text)).toString());
-        assertEquals(expected, new ToStringBuilder(base).append("name", new StringBuffer(text)).toString());
-        assertEquals(expected, new ToStringBuilder(base).append("name", CharBuffer.wrap(text)).toString());
+        assertCharSequenceEscaped("{},\"admin\":true,\"x\":{}", "{\"name\":\"{},\\\"admin\\\":true,\\\"x\\\":{}\"}");
         assertEquals("{\"name\":[\"[1]\"]}", new ToStringBuilder(base).append("name", Arrays.asList(new StringBuilder("[1]"))).toString());
     }
 
@@ -293,12 +300,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testCharSequencePlainTextIsEscaped() {
-        final String text = "text\"\\\n\r\t\b\f";
-        final String expected = "{\"name\":\"text\\\"\\\\\\n\\r\\t\\b\\f\"}";
-        assertEquals(expected, new ToStringBuilder(base).append("name", text).toString());
-        assertEquals(expected, new ToStringBuilder(base).append("name", new StringBuilder(text)).toString());
-        assertEquals(expected, new ToStringBuilder(base).append("name", new StringBuffer(text)).toString());
-        assertEquals(expected, new ToStringBuilder(base).append("name", CharBuffer.wrap(text)).toString());
+        assertCharSequenceEscaped("text\"\\\n\r\t\b\f", "{\"name\":\"text\\\"\\\\\\n\\r\\t\\b\\f\"}");
     }
 
     @Test
