@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.function.TriFunction;
@@ -338,6 +339,28 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     /**
+     * Checks object formatting through {@link ToStringBuilder#toString()} or {@link ToStringBuilder#build()}.
+     *
+     * @param finish the method that returns the formatted string.
+     */
+    private void assertAppendObject(final Function<ToStringBuilder, String> finish) {
+        final Integer i3 = Integer.valueOf(3);
+        final Integer i4 = Integer.valueOf(4);
+        assertEquals(baseStr + "[<null>]", finish.apply(new ToStringBuilder(base).append((Object) null)));
+        assertEquals(baseStr + "[3]", finish.apply(new ToStringBuilder(base).append(i3)));
+        assertEquals(baseStr + "[a=<null>]", finish.apply(new ToStringBuilder(base).append("a", (Object) null)));
+        assertEquals(baseStr + "[a=3]", finish.apply(new ToStringBuilder(base).append("a", i3)));
+        assertEquals(baseStr + "[a=3,b=4]", finish.apply(new ToStringBuilder(base).append("a", i3).append("b", i4)));
+        assertEquals(baseStr + "[a=<Integer>]", finish.apply(new ToStringBuilder(base).append("a", i3, false)));
+        assertEquals(baseStr + "[a=<size=0>]", finish.apply(new ToStringBuilder(base).append("a", new ArrayList<>(), false)));
+        assertEquals(baseStr + "[a=[]]", finish.apply(new ToStringBuilder(base).append("a", new ArrayList<>(), true)));
+        assertEquals(baseStr + "[a=<size=0>]", finish.apply(new ToStringBuilder(base).append("a", new HashMap<>(), false)));
+        assertEquals(baseStr + "[a={}]", finish.apply(new ToStringBuilder(base).append("a", new HashMap<>(), true)));
+        assertEquals(baseStr + "[a=<size=0>]", finish.apply(new ToStringBuilder(base).append("a", (Object) new String[0], false)));
+        assertEquals(baseStr + "[a={}]", finish.apply(new ToStringBuilder(base).append("a", (Object) new String[0], true)));
+    }
+
+    /**
      * Tests ReflectionToStringBuilder setUpToClass().
      */
     @Test
@@ -614,20 +637,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObject() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) null).toString());
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append(i3).toString());
-        assertEquals(baseStr + "[a=<null>]", new ToStringBuilder(base).append("a", (Object) null).toString());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", i3).toString());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", i3).append("b", i4).toString());
-        assertEquals(baseStr + "[a=<Integer>]", new ToStringBuilder(base).append("a", i3, false).toString());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", new ArrayList<>(), false).toString());
-        assertEquals(baseStr + "[a=[]]", new ToStringBuilder(base).append("a", new ArrayList<>(), true).toString());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", new HashMap<>(), false).toString());
-        assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", new HashMap<>(), true).toString());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", (Object) new String[0], false).toString());
-        assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", (Object) new String[0], true).toString());
+        assertAppendObject(ToStringBuilder::toString);
     }
 
     @Test
@@ -638,20 +648,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObjectBuild() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) null).build());
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append(i3).build());
-        assertEquals(baseStr + "[a=<null>]", new ToStringBuilder(base).append("a", (Object) null).build());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", i3).build());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", i3).append("b", i4).build());
-        assertEquals(baseStr + "[a=<Integer>]", new ToStringBuilder(base).append("a", i3, false).build());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", new ArrayList<>(), false).build());
-        assertEquals(baseStr + "[a=[]]", new ToStringBuilder(base).append("a", new ArrayList<>(), true).build());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", new HashMap<>(), false).build());
-        assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", new HashMap<>(), true).build());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", (Object) new String[0], false).build());
-        assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", (Object) new String[0], true).build());
+        assertAppendObject(ToStringBuilder::build);
     }
 
     @Test
