@@ -121,68 +121,6 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
         }
     }
 
-    private static class FloatWrapperWrapperDeepEquals {
-
-        private /* not final might not matter for the test. */ FloatWrapperEquals value;
-
-        FloatWrapperWrapperDeepEquals(final float a) {
-            value = new FloatWrapperEquals(a);
-        }
-
-        FloatWrapperWrapperDeepEquals(final FloatWrapperEquals a) {
-            value = a;
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (obj == null || getClass() != obj.getClass()) {
-                return false;
-            }
-            final FloatWrapperWrapperDeepEquals other = (FloatWrapperWrapperDeepEquals) obj;
-            return Objects.equals(value, other.value);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(value);
-        }
-
-    }
-
-    private static class FloatWrapperWrapperEquals {
-
-        private /* not final might not matter for the test. */ FloatWrapper value;
-
-        FloatWrapperWrapperEquals(final float a) {
-            value = new FloatWrapper(a);
-        }
-
-        FloatWrapperWrapperEquals(final FloatWrapper a) {
-            value = a;
-        }
-
-        @Override
-        public boolean equals(final Object obj) {
-            if (this == obj) {
-                return true;
-            }
-            if (obj == null || getClass() != obj.getClass()) {
-                return false;
-            }
-            final FloatWrapperWrapperEquals other = (FloatWrapperWrapperEquals) obj;
-            return Objects.equals(value, other.value);
-        }
-
-        @Override
-        public int hashCode() {
-            return Objects.hash(value);
-        }
-
-    }
-
     private static final class MutualDiffableNode implements Diffable<MutualDiffableNode> {
         @SuppressWarnings("unused")
         private MutualDiffableNode other;
@@ -314,6 +252,30 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
         }
     }
 
+    /**
+     * Compares wrappers using the equality rules of the wrapped type.
+     *
+     * @param <T> the wrapped type.
+     */
+    private static final class ValueWrapper<T> {
+
+        private final T value;
+
+        ValueWrapper(final T value) {
+            this.value = value;
+        }
+
+        @Override
+        public boolean equals(final Object obj) {
+            return this == obj || obj instanceof ValueWrapper<?> && Objects.equals(value, ((ValueWrapper<?>) obj).value);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(value);
+        }
+    }
+
     private static final ToStringStyle SHORT_STYLE = ToStringStyle.SHORT_PREFIX_STYLE;
 
     /**
@@ -353,6 +315,18 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
     private static void assertDiffCountForBothBuilders(final int expected, final TypeTestClass left, final TypeTestClass right) {
         assertEquals(expected, left.diff(right).getNumberOfDiffs(), "Builder");
         assertEquals(expected, left.diffDeprecated(right).getNumberOfDiffs(), "Deprecated constructor");
+    }
+
+    /**
+     * Checks wrapper equality explicitly because comparing the fields can also produce an empty diff.
+     *
+     * @param <T> the wrapped type.
+     * @param left the left wrapper.
+     * @param right the right wrapper.
+     */
+    private static <T> void assertEqualWrappers(final ValueWrapper<T> left, final ValueWrapper<T> right) {
+        assertEquals(left, right);
+        assertDiffCount(0, left, right);
     }
 
     /**
@@ -567,15 +541,12 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testGetDiffFloatWrapperDeepEquals() {
-        final FloatWrapperWrapperDeepEquals a = new FloatWrapperWrapperDeepEquals(1f);
-        final FloatWrapperWrapperDeepEquals b = new FloatWrapperWrapperDeepEquals(1f);
-        assertDiffCount(0, a, b);
+        final ValueWrapper<FloatWrapperEquals> a = new ValueWrapper<>(new FloatWrapperEquals(1f));
+        final ValueWrapper<FloatWrapperEquals> b = new ValueWrapper<>(new FloatWrapperEquals(1f));
+        assertEqualWrappers(a, b);
         assertDiffCount(0, a, a);
-        assertDiffCount(1, new FloatWrapperWrapperDeepEquals(1f), new FloatWrapperWrapperDeepEquals(2f));
-        final FloatWrapperEquals fw1 = new FloatWrapperEquals(1f);
-        assertDiffCount(0, new FloatWrapperWrapperDeepEquals(fw1), new FloatWrapperWrapperDeepEquals(fw1));
-        final FloatWrapperEquals fw2 = new FloatWrapperEquals(2f);
-        assertDiffCount(1, new FloatWrapperWrapperDeepEquals(fw1), new FloatWrapperWrapperDeepEquals(fw2));
+        assertEqualWrappers(a, new ValueWrapper<>(a.value));
+        assertWrappedValueDiff(a, new ValueWrapper<>(new FloatWrapperEquals(2f)), wrapper -> wrapper.value);
     }
 
     @Test
@@ -598,13 +569,13 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testGetDiffFloatWrapperWrapperEquals() {
-        final FloatWrapperWrapperEquals a = new FloatWrapperWrapperEquals(1f);
-        final FloatWrapperWrapperEquals b = new FloatWrapperWrapperEquals(1f);
+        final ValueWrapper<FloatWrapper> a = new ValueWrapper<>(new FloatWrapper(1f));
+        final ValueWrapper<FloatWrapper> b = new ValueWrapper<>(new FloatWrapper(1f));
+        assertNotEquals(a, b);
         assertWrappedValueDiff(a, b, wrapper -> wrapper.value);
         assertDiffCount(0, a, a);
-        assertDiffCount(1, new FloatWrapperWrapperEquals(1f), new FloatWrapperWrapperEquals(2f));
-        final FloatWrapper fw1 = new FloatWrapper(1f);
-        assertDiffCount(0, new FloatWrapperWrapperEquals(fw1), new FloatWrapperWrapperEquals(fw1));
+        assertEqualWrappers(a, new ValueWrapper<>(a.value));
+        assertWrappedValueDiff(a, new ValueWrapper<>(new FloatWrapper(2f)), wrapper -> wrapper.value);
     }
 
     @Test
