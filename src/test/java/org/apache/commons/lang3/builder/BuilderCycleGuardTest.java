@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.ClearSystemProperty;
 
 /**
@@ -205,6 +205,16 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     /**
+     * Supplies path sizes below, at, and above the array capacity of {@link CycleGuard}.
+     *
+     * @return the path sizes to test.
+     */
+    static int[] pathSizes() {
+        final int levels = CycleGuard.LEVELS;
+        return new int[] { 1, 2, levels - 1, levels, levels + 1, levels + 2, 100 };
+    }
+
+    /**
      * Creates a ring of nodes labeled 0 to size - 1, except that the last node has the given label.
      */
     private static Node ring(final int size, final int lastLabel) {
@@ -219,7 +229,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    @MethodSource("pathSizes")
     void compareToRing(final int size) {
         assertEquals(0, ring(size, size - 1).compareTo(ring(size, size - 1)));
         assertTrue(ring(size, size - 1).compareTo(ring(size, size + 1)) < 0);
@@ -230,7 +240,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    @MethodSource("pathSizes")
     void diffRing(final int size) {
         assertEquals(0, ring(size, size - 1).diff(ring(size, size - 1)).getNumberOfDiffs());
         assertEquals(size == 1 ? 2 : 1, ring(size, size - 1).diff(ring(size, size + 1)).getNumberOfDiffs());
@@ -240,7 +250,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    @MethodSource("pathSizes")
     void equalsArrayRing(final int size) {
         // Arrays that contain themselves at the given depth.
         final Object[] left = new Object[1];
@@ -264,7 +274,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    @MethodSource("pathSizes")
     void equalsRing(final int size) {
         assertTrue(ring(size, size - 1).equals(ring(size, size - 1)));
         assertFalse(ring(size, size - 1).equals(ring(size, size + 1)));
@@ -274,7 +284,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    @MethodSource("pathSizes")
     @ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
     void hashCodeRing(final int size) {
         final Node ring = ring(size, size - 1);
@@ -288,7 +298,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 31, 32, 33, 34, 100 })
+    @MethodSource("pathSizes")
     void recursiveDiffFailureReleasesReferences(final int size) {
         final DiffObservation observation = new DiffObservation();
         final DiffNode left = diffChain(size, size - 1, false, observation);
@@ -314,7 +324,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { 1, 2, 31, 32, 33, 34, 100 })
+    @MethodSource("pathSizes")
     void recursiveDiffRing(final int size) {
         final DiffObservation observation = new DiffObservation();
         final DiffNode left = diffChain(size, size - 1, true, observation);
