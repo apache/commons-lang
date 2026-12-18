@@ -519,6 +519,19 @@ class HashCodeBuilderCycleTest {
         }
     }
 
+    /**
+     * The self-reference contributes zero and the following element contributes its hash code exactly once.
+     */
+    @Test
+    void selfReferentialArrayContributesTrailingElementOnce() {
+        final Object[] array = { null, 1 };
+        array[0] = array;
+        final int expected = 17 * 37 * 37 + 1;
+        assertEquals(expected, new HashCodeBuilder().append(array).toHashCode());
+        assertEquals(expected, new HashCodeBuilder().append((Object) array).toHashCode());
+        assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
+    }
+
     @Test
     void selfReferentialArrayDoesNotOverflowStack() {
         final Object[] array = new Object[1];

@@ -181,8 +181,8 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private static final CycleGuard.ForObjects REFLECTION_GUARD = CycleGuard.ofObjects();
 
     /**
-     * Detects cycles among the objects on the current {@link #append(Object)} path in this thread, so that an object already on the path is cut at its first
-     * repetition. This is kept separate from {@link #REFLECTION_GUARD} so that guarding {@code append} against its own re-entrant cycles does not trip the
+     * Detects cycles on the current thread's {@link #append(Object)} and {@link #append(Object[])} path at the first repetition of an object.
+     * This is kept separate from {@link #REFLECTION_GUARD} so that guarding {@code append} against its own re-entrant cycles does not trip the
      * reflection cycle guard checked by {@link #reflectionAppend(Object, Class, HashCodeBuilder, boolean, String[])}.
      */
     private static final CycleGuard.ForObjects APPEND_GUARD = CycleGuard.ofObjects();
@@ -197,9 +197,9 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     }
 
     /**
-     * Gets the cycle guard of {@link #append(Object)}, for tests.
+     * Gets the cycle guard shared by {@link #append(Object)} and {@link #append(Object[])}, for tests.
      *
-     * @return the cycle guard of {@link #append(Object)}.
+     * @return the append cycle guard.
      */
     static CycleGuard.ForObjects getAppendGuard() {
         return APPEND_GUARD;
@@ -770,43 +770,31 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
 
     /**
      * Appends a {@code hashCode} for an {@link Object}.
+     * Reference arrays are handled by {@link #append(Object[])}.
      *
      * @param object
      *            the Object to add to the {@code hashCode}
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final Object object) {
-        if (object == null || isRegistered(object)) {
-            return appendHashCode(0);
+        if (object instanceof Object[]) {
+            // Let the array overload register the array exactly once, including when called directly.
+            append((Object[]) object);
+            return this;
         }
-        final Object[] path = APPEND_GUARD.path();
-        final int level = APPEND_GUARD.enter(path, object);
-        if (level == CycleGuard.CYCLE) {
-            // Already on the current append path: a cycle.
-            return appendHashCode(0);
-        }
-        try {
-            appendNonNull(object);
-        } finally {
-            APPEND_GUARD.exit(path, level, object);
-        }
-        return this;
+        return appendGuarded(object);
     }
 
     /**
      * Appends a {@code hashCode} for an {@link Object} array.
+     * If the array is already on the current append path, it contributes zero and its elements are skipped.
      *
      * @param array
      *            the array to add to the {@code hashCode}
      * @return {@code this} instance.
      */
     public HashCodeBuilder append(final Object[] array) {
-        if (checkArray(array)) {
-            for (final Object element : array) {
-                append(element);
-            }
-        }
-        return this;
+        return appendGuarded(array);
     }
 
     /**
@@ -843,9 +831,11 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
      *            the array to add to the {@code hashCode}
      */
     private void appendArray(final Object object) {
-        // 'Switch' on type of array, to dispatch to the correct handler
-        // This handles multidimensional arrays
-        if (object instanceof long[]) {
+        if (object instanceof Object[]) {
+            for (final Object element : (Object[]) object) {
+                append(element);
+            }
+        } else if (object instanceof long[]) {
             append((long[]) object);
         } else if (object instanceof int[]) {
             append((int[]) object);
@@ -859,12 +849,37 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
             append((double[]) object);
         } else if (object instanceof float[]) {
             append((float[]) object);
-        } else if (object instanceof boolean[]) {
-            append((boolean[]) object);
         } else {
-            // Not an array of primitives
-            append((Object[]) object);
+            append((boolean[]) object);
         }
+    }
+
+    /**
+     * Appends an object or array, using zero for nulls and cycles on the current path.
+     *
+     * @param object the object to hash.
+     * @return {@code this} instance.
+     */
+    private HashCodeBuilder appendGuarded(final Object object) {
+        if (object == null || isRegistered(object)) {
+            return appendHashCode(0);
+        }
+        final Object[] path = APPEND_GUARD.path();
+        final int level = APPEND_GUARD.enter(path, object);
+        if (level == CycleGuard.CYCLE) {
+            return appendHashCode(0);
+        }
+        try {
+            if (ObjectUtils.isArray(object)) {
+                appendArray(object);
+            } else {
+                // Read the running total before calling hashCode(), which may append to this builder.
+                total = total * constant + object.hashCode();
+            }
+        } finally {
+            APPEND_GUARD.exit(path, level, object);
+        }
+        return this;
     }
 
     /**
@@ -876,20 +891,6 @@ public class HashCodeBuilder extends AbstractReflection implements Builder<Integ
     private HashCodeBuilder appendHashCode(final int hashCode) {
         total = total * constant + hashCode;
         return this;
-    }
-
-    /**
-     * Appends the {@code hashCode} of a non-null {@link Object} or array without cycle checks.
-     *
-     * @param object the non-null Object to add to the {@code hashCode}.
-     */
-    private void appendNonNull(final Object object) {
-        if (ObjectUtils.isArray(object)) {
-            appendArray(object);
-        } else {
-            // Read the running total before calling hashCode(), which may append to this builder.
-            total = total * constant + object.hashCode();
-        }
     }
 
     /**

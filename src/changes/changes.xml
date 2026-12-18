@@ -175,6 +175,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix ToStringStyle.JSON_STYLE, which produced invalid JSON by writing unquoted object identities for cyclic references.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix an extra level of nesting when appending a self-referential array through the Object[] overloads of ToStringBuilder.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix CompareToBuilder.append() returning opposite orderings for mutually referential arrays passed as Object[] and Object.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix HashCodeBuilder.append() producing different hash codes for the same cyclic array passed as Object[] and Object.</action>
     <!-- ADD -->
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>
