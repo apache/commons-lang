@@ -169,6 +169,11 @@ public abstract class ToStringStyle implements Serializable {
         }
 
         @Override
+        protected void appendCyclicObject(final StringBuffer buffer, final String fieldName, final Object value) {
+            appendValueAsString(buffer, ObjectUtils.identityToString(value));
+        }
+
+        @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final char value) {
             appendValueAsString(buffer, String.valueOf(value));
         }
@@ -621,6 +626,10 @@ public abstract class ToStringStyle implements Serializable {
      * <p>
      * Values implementing {@link CharSequence}, including {@link String}, {@link StringBuilder}, and {@link StringBuffer}, are quoted and escaped as JSON
      * strings, even when their text resembles a JSON object or array.
+     * </p>
+     *
+     * <p>
+     * When this style detects a cyclic reference, it writes the object's {@linkplain ObjectUtils#identityToString(Object) identity} as a JSON string.
      * </p>
      *
      * <p>

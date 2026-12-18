@@ -334,6 +334,27 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     }
 
     @Test
+    void testCyclicList() {
+        final List<Object> list = new ArrayList<>();
+        list.add(list);
+        assertEquals("{\"list\":[\"" + expectedIdentity(list) + "\"]}", new ToStringBuilder(base).append("list", list).toString());
+    }
+
+    @Test
+    void testCyclicMap() {
+        final Map<String, Object> map = new HashMap<>();
+        map.put("self", map);
+        assertEquals("{\"map\":{\"self\":\"" + expectedIdentity(map) + "\"}}", new ToStringBuilder(base).append("map", map).toString());
+    }
+
+    @Test
+    void testCyclicObjectArray() {
+        final Object[] array = new Object[1];
+        array[0] = array;
+        assertEquals("{\"array\":[\"" + expectedIdentity(array) + "\"]}", new ToStringBuilder(base).append("array", (Object) array).toString());
+    }
+
+    @Test
     void testDate() {
         final Date now = new Date();
         final Date afterNow = new Date(System.currentTimeMillis() + 1);
