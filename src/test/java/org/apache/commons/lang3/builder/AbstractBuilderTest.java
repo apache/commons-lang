@@ -72,6 +72,17 @@ class AbstractBuilderTest extends AbstractLangTest {
     }
 
     /**
+     * Names an array by its runtime type for parameterized tests.
+     *
+     * @param array the array to format.
+     * @param expectedSuffix the expected output after the object identity.
+     * @return the named array and expected suffix.
+     */
+    static Arguments arrayWithSuffix(final Object array, final String expectedSuffix) {
+        return Arguments.of(Named.of(array.getClass().getTypeName(), array), expectedSuffix);
+    }
+
+    /**
      * Checks populated and null arrays through the typed append method and {@link ToStringBuilder#append(Object)}.
      *
      * @param <T> the array type.

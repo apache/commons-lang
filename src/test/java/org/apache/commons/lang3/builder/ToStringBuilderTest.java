@@ -31,7 +31,6 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.function.TriFunction;
-import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
@@ -216,17 +215,6 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     // See LANG-1337 for more.
     private static final int ARRAYLIST_INITIAL_CAPACITY = 10;
-
-    /**
-     * Names an array by its runtime type for parameterized tests.
-     *
-     * @param array the array to format.
-     * @param expectedSuffix the expected output after the object identity.
-     * @return the named array and expected suffix.
-     */
-    private static Arguments arrayWithSuffix(final Object array, final String expectedSuffix) {
-        return Arguments.of(Named.of(array.getClass().getTypeName(), array), expectedSuffix);
-    }
 
     private static void assertReflectionToString(final String expected, final Object value) {
         assertEquals(expected, ToStringBuilder.reflectionToString(value));

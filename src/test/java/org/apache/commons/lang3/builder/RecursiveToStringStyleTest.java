@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.apache.commons.lang3.mutable.MutableByte;
@@ -37,6 +38,9 @@ import org.apache.commons.lang3.mutable.MutableInt;
 import org.apache.commons.lang3.mutable.MutableLong;
 import org.apache.commons.lang3.mutable.MutableShort;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests {@link RecursiveToStringStyleTest}.
@@ -74,6 +78,39 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         Job job;
     }
 
+    /**
+     * Supplies wrapper arrays and the expected output when each is nested in an object array.
+     *
+     * @return the named arrays and their expected suffixes.
+     */
+    static Stream<Arguments> wrapperArrays() {
+        final String integerSuffix = "[{<null>,5,{3,6}}]";
+        final String decimalSuffix = "[{<null>,5,{3.0,6.0}}]";
+        final String booleanSuffix = "[{<null>,5,{true,false}}]";
+        return Stream.of(
+                arrayWithSuffix(new AtomicLong[] { new AtomicLong(3), new AtomicLong(6) }, integerSuffix),
+                arrayWithSuffix(new AtomicInteger[] { new AtomicInteger(3), new AtomicInteger(6) }, integerSuffix),
+                arrayWithSuffix(new AtomicBoolean[] { new AtomicBoolean(true), new AtomicBoolean(false) }, booleanSuffix),
+                arrayWithSuffix(new BigDecimal[] { BigDecimal.valueOf(3), BigDecimal.valueOf(6) }, integerSuffix),
+                arrayWithSuffix(new BigDecimal[] { BigDecimal.valueOf(3.0), BigDecimal.valueOf(6.0) }, decimalSuffix),
+                arrayWithSuffix(new BigInteger[] { BigInteger.valueOf(3), BigInteger.valueOf(6) }, integerSuffix),
+                arrayWithSuffix(new MutableLong[] { new MutableLong(3), new MutableLong(6) }, integerSuffix),
+                arrayWithSuffix(new MutableInt[] { new MutableInt(3), new MutableInt(6) }, integerSuffix),
+                arrayWithSuffix(new MutableShort[] { new MutableShort(3), new MutableShort(6) }, integerSuffix),
+                arrayWithSuffix(new MutableByte[] { new MutableByte((byte) 3), new MutableByte((byte) 6) }, integerSuffix),
+                arrayWithSuffix(new MutableFloat[] { new MutableFloat(3f), new MutableFloat(6f) }, decimalSuffix),
+                arrayWithSuffix(new MutableDouble[] { new MutableDouble(3d), new MutableDouble(6d) }, decimalSuffix),
+                arrayWithSuffix(new MutableBoolean[] { new MutableBoolean(true), new MutableBoolean(false) }, booleanSuffix),
+                arrayWithSuffix(new Character[] { '3', '6' }, integerSuffix),
+                arrayWithSuffix(new Long[] { 3L, 6L }, integerSuffix),
+                arrayWithSuffix(new Integer[] { 3, 6 }, integerSuffix),
+                arrayWithSuffix(new Short[] { 3, 6 }, integerSuffix),
+                arrayWithSuffix(new Byte[] { 3, 6 }, integerSuffix),
+                arrayWithSuffix(new Float[] { 3f, 6f }, decimalSuffix),
+                arrayWithSuffix(new Double[] { 3d, 6d }, decimalSuffix),
+                arrayWithSuffix(new Boolean[] { true, false }, booleanSuffix));
+    }
+
     private final Integer base = Integer.valueOf(5);
 
     private final String baseStr = expectedIdentity(base);
@@ -91,30 +128,6 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendSuper("Integer@8888[]").append("a", "hello").toString());
         assertEquals(baseStr + "[<null>,a=hello]", new ToStringBuilder(base).appendSuper("Integer@8888[<null>]").append("a", "hello").toString());
         assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendSuper(null).append("a", "hello").toString());
-    }
-
-    @Test
-    void testAtomicsArray() {
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new AtomicLong[] { new AtomicLong(3), new AtomicLong(6) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new AtomicInteger[] { new AtomicInteger(3), new AtomicInteger(6) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{true,false}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new AtomicBoolean[] { new AtomicBoolean(true), new AtomicBoolean(false) } }).toString());
-    }
-
-    @Test
-    void testBigDecimal() {
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new BigDecimal[] { BigDecimal.valueOf(3), BigDecimal.valueOf(6) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3.0,6.0}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new BigDecimal[] { BigDecimal.valueOf(3.0), BigDecimal.valueOf(6.0) } }).toString());
-    }
-
-    @Test
-    void testBigInteger() {
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new BigInteger[] { BigInteger.valueOf(3), BigInteger.valueOf(6) } }).toString());
     }
 
     @Test
@@ -166,24 +179,6 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
     }
 
     @Test
-    void testMutableWrapperArray() {
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new MutableLong[] { new MutableLong(3), new MutableLong(6) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new MutableInt[] { new MutableInt(3), new MutableInt(6) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new MutableShort[] { new MutableShort(3), new MutableShort(6) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new MutableByte[] { new MutableByte((byte) 3), new MutableByte((byte) 6) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3.0,6.0}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new MutableFloat[] { new MutableFloat(3f), new MutableFloat(6f) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3.0,6.0}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new MutableDouble[] { new MutableDouble(3d), new MutableDouble(6d) } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{true,false}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new MutableBoolean[] { new MutableBoolean(true), new MutableBoolean(false) } }).toString());
-    }
-
-    @Test
     void testObject() {
         final Integer i3 = Integer.valueOf(3);
         final Integer i4 = Integer.valueOf(4);
@@ -223,19 +218,6 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         final String expected = baseStr + (builder.isForceAccessible() ? "[age=33,job=" + jobStr + "[title=Manager],name=John Doe,smoker=false]"
                 : "[age=<null>,job=<null>,name=<null>,smoker=<null>]");
         assertEquals(expected, builder.toString());
-    }
-
-    @Test
-    void testPrimitiveWrapperArray() {
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(new Object[] { null, base, new Character[] { '3', '6' } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(new Object[] { null, base, new Long[] { 3L, 6L } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(new Object[] { null, base, new Integer[] { 3, 6 } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(new Object[] { null, base, new Short[] { 3, 6 } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3,6}}]", new ToStringBuilder(base).append(new Object[] { null, base, new Byte[] { 3, 6 } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3.0,6.0}}]", new ToStringBuilder(base).append(new Object[] { null, base, new Float[] { 3f, 6f } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{3.0,6.0}}]", new ToStringBuilder(base).append(new Object[] { null, base, new Double[] { 3d, 6d } }).toString());
-        assertEquals(baseStr + "[{<null>,5,{true,false}}]",
-                new ToStringBuilder(base).append(new Object[] { null, base, new Boolean[] { true, false } }).toString());
     }
 
     @Test
@@ -286,5 +268,11 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         final String s = new ToStringBuilder(base).append("g", child, true).toString();
         assertTrue(s.contains("leaf"), "The graph content must still be rendered");
         assertTrue(s.length() < 100_000, "Output must be linear in graph size, was " + s.length());
+    }
+
+    @ParameterizedTest(name = "{0} with suffix {1}")
+    @MethodSource("wrapperArrays")
+    void testWrapperArray(final Object[] array, final String expectedSuffix) {
+        assertEquals(baseStr + expectedSuffix, new ToStringBuilder(base).append(new Object[] { null, base, array }).toString());
     }
 }
