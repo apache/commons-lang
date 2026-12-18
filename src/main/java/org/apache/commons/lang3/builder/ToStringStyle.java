@@ -472,14 +472,20 @@ public abstract class ToStringStyle implements Serializable {
 
         private Set<VisitedReference> visited;
 
-        private void add(final Object value) {
+        /**
+         * Marks an object as visited for this traversal.
+         *
+         * @param value the non-null object to mark.
+         * @return {@code true} if this is the first visit to the object.
+         */
+        boolean add(final Object value) {
             if (visited == null) {
                 collected = new ReferenceQueue<>();
                 visited = new HashSet<>();
             } else {
                 removeCollected();
             }
-            visited.add(new VisitedReference(value, collected));
+            return visited.add(new VisitedReference(value, collected));
         }
 
         private void addAll(final Traversal other) {
@@ -499,7 +505,13 @@ public abstract class ToStringStyle implements Serializable {
             collected = null;
         }
 
-        private boolean contains(final Object value) {
+        /**
+         * Tests whether an object has been visited without marking it.
+         *
+         * @param value the non-null object to look up.
+         * @return {@code true} if the object was already visited in this traversal.
+         */
+        boolean contains(final Object value) {
             if (visited == null) {
                 return false;
             }
@@ -804,36 +816,6 @@ public abstract class ToStringStyle implements Serializable {
      */
     static boolean isRegistered(final Object value) {
         return getRegistry().containsKey(value);
-    }
-
-    /**
-     * Tests whether the given object has already been rendered in detail during the active traversal.
-     *
-     * <p>
-     * Recursive styles use this to avoid exponential re-traversal of shared (acyclic) references.
-     * </p>
-     *
-     * @param value The object to look up in the visited set.
-     * @return {@code true} if the object was already visited in this traversal.
-     */
-    static boolean isVisited(final Object value) {
-        final Traversal traversal = TRAVERSAL_ACTIVE.get();
-        return traversal != null && traversal.contains(value);
-    }
-
-    /**
-     * Marks the given object as rendered in detail for the active traversal.
-     *
-     * <p>
-     * Builders retain these marks between appends and release them on completion, independently of {@link #REGISTRY}.
-     * </p>
-     *
-     * @param value The object to mark as visited.
-     */
-    static void markVisited(final Object value) {
-        if (value != null) {
-            TRAVERSAL_ACTIVE.get().add(value);
-        }
     }
 
     /**

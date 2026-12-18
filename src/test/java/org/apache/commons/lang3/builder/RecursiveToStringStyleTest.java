@@ -149,6 +149,17 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) array).toString());
     }
 
+    @Test
+    void testMaxOutputLengthOnlyAbbreviatesPreviouslyRenderedObjects() {
+        final Object rendered = new Object();
+        final Object truncated = new Object();
+        final String identity = expectedIdentity(rendered);
+        final String prefix = baseStr + "[" + identity + "[],";
+        final RecursiveToStringStyle style = RecursiveToStringStyle.builder().setMaxOutputLength(prefix.length()).get();
+        assertEquals(prefix + "...<truncated>,...<truncated>," + identity + "]",
+                new ToStringBuilder(base, style).append(rendered).append(truncated).append(truncated).append(rendered).toString());
+    }
+
     /**
      * With an output-length limit configured, nested objects past the limit are elided with a
      * clear truncation marker.

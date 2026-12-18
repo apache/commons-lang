@@ -220,7 +220,8 @@ public class RecursiveToStringStyle extends ToStringStyle {
      * traversal. The outer builder retains the set between appends and releases it on completion. Values that this style would traverse structurally
      * (see {@link #accept(Class)}) are rendered in detail at most once; later identity-equal occurrences are appended in the abbreviated
      * {@code Object.toString()} format. This bounds the traversal to one visit per object, so shared (acyclic) references cannot cause exponential
-     * re-traversal. If an output-length limit was configured and the buffer has reached it, a {@code "...<truncated>"} marker is appended instead of the value.
+     * re-traversal. Once the buffer reaches the configured output-length limit, unvisited values are replaced with a {@code "...<truncated>"} marker
+     * and remain unvisited.
      * </p>
      */
     @Override
@@ -228,15 +229,17 @@ public class RecursiveToStringStyle extends ToStringStyle {
         final boolean owner = startStyleTraversal(buffer);
         try {
             if (detail && value != null && accept(value.getClass()) && !isExcludedFromCycleDetection(value)) {
-                if (isVisited(value)) {
+                final Traversal traversal = getActiveTraversal();
+                final boolean limitReached = maxOutputLength > 0 && buffer.length() >= maxOutputLength;
+                final boolean alreadyVisited = limitReached ? traversal.contains(value) : !traversal.add(value);
+                if (alreadyVisited) {
                     appendCyclicObject(buffer, fieldName, value);
                     return;
                 }
-                if (maxOutputLength > 0 && buffer.length() >= maxOutputLength) {
+                if (limitReached) {
                     buffer.append(TRUNCATED_TEXT);
                     return;
                 }
-                markVisited(value);
             }
             super.appendInternal(buffer, fieldName, value, detail);
         } finally {
