@@ -31,15 +31,16 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
-import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.ClearSystemProperty;
 
 /**
  * Tests {@link ReflectionDiffBuilder} with default access to private fields unless a test explicitly disables it.
  */
 @ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
-class ReflectionDiffBuilderTest extends AbstractLangTest {
+class ReflectionDiffBuilderTest extends AbstractBuilderTest {
 
     private static class AtomicIntegerWrapper {
 
@@ -667,23 +668,18 @@ class ReflectionDiffBuilderTest extends AbstractLangTest {
         assertNotNull(reflectionDiffBuilder.build());
     }
 
-    @Test
-    void testIncompatibleArrayFields() {
-        final Object[][] pairs = { { new int[] { 1 }, new long[] { 1 } }, { new int[] { 1 }, "value" },
-                { new Object[] { "value" }, "value" }, { "value", new int[] { 1 } } };
-        for (final Object[] pair : pairs) {
-            final ObjectField left = new ObjectField(pair[0]);
-            final ObjectField right = new ObjectField(pair[1]);
-            final DiffResult<ObjectField> result = ReflectionDiffBuilder.<ObjectField>builder()
-                    .setDiffBuilder(DiffBuilder.<ObjectField>builder().setLeft(left).setRight(right)
-                            .setStyle(ToStringStyle.SHORT_PREFIX_STYLE).build())
-                    .setForceAccessible(true).build().build();
-            assertEquals(1, result.getNumberOfDiffs());
-            final Diff<?> diff = result.getDiffs().get(0);
-            assertEquals("value", diff.getFieldName());
-            assertSame(pair[0], diff.getLeft());
-            assertSame(pair[1], diff.getRight());
-        }
+    @ParameterizedTest(name = "{0} vs {1}")
+    @MethodSource("incompatibleArrays")
+    void testIncompatibleArrayFields(final Object left, final Object right) {
+        final DiffResult<ObjectField> result = ReflectionDiffBuilder.<ObjectField>builder()
+                .setDiffBuilder(DiffBuilder.<ObjectField>builder().setLeft(new ObjectField(left)).setRight(new ObjectField(right))
+                        .setStyle(SHORT_STYLE).build())
+                .setForceAccessible(true).build().build();
+        assertEquals(1, result.getNumberOfDiffs());
+        final Diff<?> diff = result.getDiffs().get(0);
+        assertEquals("value", diff.getFieldName());
+        assertSame(left, diff.getLeft());
+        assertSame(right, diff.getRight());
     }
 
     @Test

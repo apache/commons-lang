@@ -72,37 +72,8 @@ class DiffBuilderObjectTest extends AbstractBuilderTest {
      * @return the array and its expected value in the difference.
      */
     static Stream<Arguments> testObjectArraysAndNull() {
-        final Stream<Arguments> primitives = testObjectPrimitiveArrays().map(args -> Arguments.of(args.get()[0], args.get()[3]));
+        final Stream<Arguments> primitives = primitiveArrayDiffs().map(args -> Arguments.of(args.get()[0], args.get()[3]));
         return Stream.concat(primitives, Stream.of(Arguments.of(new String[] { "value" }, new String[] { "value" })));
-    }
-
-    static Stream<Arguments> testObjectIncompatibleArrays() {
-        final Stream<Arguments> primitives = testObjectPrimitiveArrays().map(args -> Arguments.of(args.get()[0], "value"));
-        return Stream.concat(primitives, Stream.of(
-                Arguments.of(new Object[] { "value" }, "value"),
-                Arguments.of(new int[] { 1 }, new long[] { 1 }),
-                Arguments.of(new int[] { 1 }, new Integer[] { 1 }),
-                Arguments.of(new int[][] { { 1 } }, new int[] { 1 })));
-    }
-
-    static Stream<Arguments> testObjectPrimitiveArrays() {
-        return Stream.of(
-                Arguments.of(new boolean[] { true }, new boolean[] { true }, new boolean[] { false },
-                        new Boolean[] { true }, new Boolean[] { false }),
-                Arguments.of(new byte[] { 1 }, new byte[] { 1 }, new byte[] { 2 },
-                        new Byte[] { 1 }, new Byte[] { 2 }),
-                Arguments.of(new char[] { 'a' }, new char[] { 'a' }, new char[] { 'b' },
-                        new Character[] { 'a' }, new Character[] { 'b' }),
-                Arguments.of(new double[] { 1 }, new double[] { 1 }, new double[] { 2 },
-                        new Double[] { 1.0 }, new Double[] { 2.0 }),
-                Arguments.of(new float[] { 1 }, new float[] { 1 }, new float[] { 2 },
-                        new Float[] { 1.0f }, new Float[] { 2.0f }),
-                Arguments.of(new int[] { 1 }, new int[] { 1 }, new int[] { 2 },
-                        new Integer[] { 1 }, new Integer[] { 2 }),
-                Arguments.of(new long[] { 1 }, new long[] { 1 }, new long[] { 2 },
-                        new Long[] { 1L }, new Long[] { 2L }),
-                Arguments.of(new short[] { 1 }, new short[] { 1 }, new short[] { 2 },
-                        new Short[] { 1 }, new Short[] { 2 }));
     }
 
     @ParameterizedTest
@@ -127,18 +98,16 @@ class DiffBuilderObjectTest extends AbstractBuilderTest {
         assertSingleDiff(right, left);
     }
 
-    @ParameterizedTest
-    @MethodSource
+    @ParameterizedTest(name = "{0} vs {1}")
+    @MethodSource("incompatibleArrays")
     void testObjectIncompatibleArrays(final Object left, final Object right) {
-        for (final Object[] pair : new Object[][] { { left, right }, { right, left } }) {
-            final Diff<?> diff = assertSingleDiff(pair[0], pair[1]);
-            assertSame(pair[0], diff.getLeft());
-            assertSame(pair[1], diff.getRight());
-        }
+        final Diff<?> diff = assertSingleDiff(left, right);
+        assertSame(left, diff.getLeft());
+        assertSame(right, diff.getRight());
     }
 
     @ParameterizedTest
-    @MethodSource
+    @MethodSource("primitiveArrayDiffs")
     void testObjectPrimitiveArrays(final Object left, final Object equal, final Object right, final Object[] expectedLeft, final Object[] expectedRight) {
         assertEquals(0, diffObjects(left, equal).getNumberOfDiffs());
         final Diff<?> diff = assertSingleDiff(left, right);

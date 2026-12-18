@@ -130,6 +130,26 @@ class AbstractBuilderTest extends AbstractLangTest {
     }
 
     /**
+     * Supplies arrays paired with incompatible values for the diff builders.
+     *
+     * @return each pair in both orders, labeled by type.
+     */
+    static Stream<Arguments> incompatibleArrays() {
+        final Stream<Arguments> primitives = primitiveArrayDiffs().map(args -> Arguments.of(args.get()[0], "value"));
+        return Stream.concat(primitives, Stream.of(
+                Arguments.of(new Object[] { "value" }, "value"),
+                Arguments.of(new int[] { 1 }, new long[] { 1 }),
+                Arguments.of(new int[] { 1 }, new Integer[] { 1 }),
+                Arguments.of(new int[][] { { 1 } }, new int[] { 1 })))
+                .flatMap(args -> {
+                    final Object[] pair = args.get();
+                    final Named<Object> left = Named.of(pair[0].getClass().getTypeName(), pair[0]);
+                    final Named<Object> right = Named.of(pair[1].getClass().getTypeName(), pair[1]);
+                    return Stream.of(Arguments.of(left, right), Arguments.of(right, left));
+                });
+    }
+
+    /**
      * Tests whether reflection should force accessibility, using {@link AbstractReflection#getForceAccessible()}.
      *
      * @return {@link AbstractReflection#getForceAccessible()}.
@@ -160,6 +180,31 @@ class AbstractBuilderTest extends AbstractLangTest {
                         new Object[] { new int[0], new long[] { 2, 0, 1 } }, 4L),
                 arrayArguments("long[][] with an extra row", () -> new long[][] { { 1, 2 }, { 2, 4 } }, new long[][] { { 1, 2 }, { 2, 4 }, null }, 200L),
                 arrayArguments("ragged long[][]", () -> new long[][] { { 1 }, { 2, 4 } }, new long[][] { { 1 }, { 2, 4, 100 } }, 200L));
+    }
+
+    /**
+     * Supplies primitive arrays and the boxed values expected in a difference.
+     *
+     * @return the array, an equal array, a different array, and the two expected boxed arrays.
+     */
+    static Stream<Arguments> primitiveArrayDiffs() {
+        return Stream.of(
+                Arguments.of(new boolean[] { true }, new boolean[] { true }, new boolean[] { false },
+                        new Boolean[] { true }, new Boolean[] { false }),
+                Arguments.of(new byte[] { 1 }, new byte[] { 1 }, new byte[] { 2 },
+                        new Byte[] { 1 }, new Byte[] { 2 }),
+                Arguments.of(new char[] { 'a' }, new char[] { 'a' }, new char[] { 'b' },
+                        new Character[] { 'a' }, new Character[] { 'b' }),
+                Arguments.of(new double[] { 1 }, new double[] { 1 }, new double[] { 2 },
+                        new Double[] { 1.0 }, new Double[] { 2.0 }),
+                Arguments.of(new float[] { 1 }, new float[] { 1 }, new float[] { 2 },
+                        new Float[] { 1.0f }, new Float[] { 2.0f }),
+                Arguments.of(new int[] { 1 }, new int[] { 1 }, new int[] { 2 },
+                        new Integer[] { 1 }, new Integer[] { 2 }),
+                Arguments.of(new long[] { 1 }, new long[] { 1 }, new long[] { 2 },
+                        new Long[] { 1L }, new Long[] { 2L }),
+                Arguments.of(new short[] { 1 }, new short[] { 1 }, new short[] { 2 },
+                        new Short[] { 1 }, new Short[] { 2 }));
     }
 
     /**
