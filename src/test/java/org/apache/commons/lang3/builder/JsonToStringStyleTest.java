@@ -28,10 +28,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.jar.Attributes;
 
 import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
+import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -145,16 +146,22 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     private final Integer base = Integer.valueOf(5);
 
     /**
-     * Checks the typed array overload, including a null array, and the object overload.
+     * Checks that unnamed arrays are rejected and the same builder can then format a named array as JSON.
      *
      * @param <T> the array type.
      * @param array the test array.
-     * @param append the builder's append method for this array type.
+     * @param fieldName the JSON field name.
+     * @param expected the expected JSON array.
+     * @param append the typed append method without a field name.
+     * @param appendNamed the typed append method with a field name.
      */
-    private <T> void assertArrayRequiresFieldName(final T array, final Consumer<T> append) {
-        assertThrows(UnsupportedOperationException.class, () -> append.accept(array));
-        assertThrows(UnsupportedOperationException.class, () -> append.accept(null));
-        assertThrows(UnsupportedOperationException.class, () -> new ToStringBuilder(base).append((Object) array));
+    private <T> void assertAppendArray(final T array, final String fieldName, final String expected, final BiConsumer<ToStringBuilder, T> append,
+            final TriFunction<ToStringBuilder, String, T, ToStringBuilder> appendNamed) {
+        final ToStringBuilder builder = new ToStringBuilder(base);
+        assertThrows(UnsupportedOperationException.class, () -> append.accept(builder, array));
+        assertThrows(UnsupportedOperationException.class, () -> append.accept(builder, null));
+        assertThrows(UnsupportedOperationException.class, () -> builder.append((Object) array));
+        assertEquals("{\"" + fieldName + "\":" + expected + "}", appendNamed.apply(builder, fieldName, array).toString());
     }
 
     @Override
@@ -239,17 +246,13 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testBooleanArray() {
         final boolean[] array = { true, false };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"booleanArray\":[true,false]}", toStringBuilder.append("booleanArray", array).toString());
+        assertAppendArray(array, "booleanArray", "[true,false]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testByteArray() {
         final byte[] array = { 1, 2, -3, 4 };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"byteArray\":[1,2,-3,4]}", toStringBuilder.append("byteArray", array).toString());
+        assertAppendArray(array, "byteArray", "[1,2,-3,4]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
@@ -262,9 +265,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testCharArray() {
         final char[] array = { '1', '2', '3', '4' };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"charArray\":[\"1\",\"2\",\"3\",\"4\"]}", toStringBuilder.append("charArray", array).toString());
+        assertAppendArray(array, "charArray", "[\"1\",\"2\",\"3\",\"4\"]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
@@ -369,9 +370,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testDoubleArray() {
         final double[] array = { 1, 2, -3, 4 };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"doubleArray\":[1.0,2.0,-3.0,4.0]}", toStringBuilder.append("doubleArray", array).toString());
+        assertAppendArray(array, "doubleArray", "[1.0,2.0,-3.0,4.0]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
@@ -395,17 +394,13 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testFloatArray() {
         final float[] array = { 1, 2, -3, 4 };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"floatArray\":[1.0,2.0,-3.0,4.0]}", toStringBuilder.append("floatArray", array).toString());
+        assertAppendArray(array, "floatArray", "[1.0,2.0,-3.0,4.0]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testIntArray() {
         final int[] array = { 1, 2, -3, 4 };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"intArray\":[1,2,-3,4]}", toStringBuilder.append("intArray", array).toString());
+        assertAppendArray(array, "intArray", "[1,2,-3,4]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
@@ -454,17 +449,13 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testLongArray() {
         final long[] array = { 1, 2, -3, 4 };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"longArray\":[1,2,-3,4]}", toStringBuilder.append("longArray", array).toString());
+        assertAppendArray(array, "longArray", "[1,2,-3,4]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
     void testLongArrayArray() {
         final long[][] array = { { 1, 2 }, null, { 5 } };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"matrix\":[[1,2],null,[5]]}", toStringBuilder.append("matrix", array).toString());
+        assertAppendArray(array, "matrix", "[[1,2],null,[5]]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
@@ -550,9 +541,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testObjectArray() {
         final Object[] array = { null, base, new int[] { 3, 6 } };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"objectArray\":[null,5,[3,6]]}", toStringBuilder.append("objectArray", array).toString());
+        assertAppendArray(array, "objectArray", "[null,5,[3,6]]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @ParameterizedTest
@@ -627,9 +616,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     @Test
     void testShortArray() {
         final short[] array = { 1, 2, -3, 4 };
-        final ToStringBuilder toStringBuilder = new ToStringBuilder(base);
-        assertArrayRequiresFieldName(array, toStringBuilder::append);
-        assertEquals("{\"shortArray\":[1,2,-3,4]}", toStringBuilder.append("shortArray", array).toString());
+        assertAppendArray(array, "shortArray", "[1,2,-3,4]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
