@@ -18,10 +18,10 @@ package org.apache.commons.lang3.builder;
 
 import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Iterator;
 import java.util.List;
 
 import org.apache.commons.lang3.AbstractLangTest;
@@ -49,7 +49,8 @@ class DiffResultTest extends AbstractLangTest {
 
         @Override
         public DiffResult<SimpleClass> diff(final SimpleClass obj) {
-            return new DiffBuilder<>(this, obj, ToStringStyle.SHORT_PREFIX_STYLE).append(getFieldName(), booleanField, obj.booleanField).build();
+            return DiffBuilder.<SimpleClass>builder().setLeft(this).setRight(obj).setStyle(SHORT_STYLE).build()
+                    .append(getFieldName(), booleanField, obj.booleanField).build();
         }
     }
 
@@ -59,77 +60,53 @@ class DiffResultTest extends AbstractLangTest {
 
     private static final SimpleClass SIMPLE_TRUE = new SimpleClass(true);
 
+    private final DiffResult<SimpleClass> simpleResult = SIMPLE_TRUE.diff(SIMPLE_FALSE);
+
     @Test
     void testDefaultStyle() {
-        final DiffResult<SimpleClass> diffResult = new DiffResult<>(SIMPLE_TRUE, SIMPLE_FALSE, SIMPLE_TRUE.diff(SIMPLE_FALSE).getDiffs(),
-                ToStringStyle.DEFAULT_STYLE, DiffBuilder.TO_STRING_FORMAT);
+        final DiffResult<SimpleClass> diffResult = new DiffResult<>(SIMPLE_TRUE, SIMPLE_FALSE, simpleResult.getDiffs(), ToStringStyle.DEFAULT_STYLE,
+                DiffBuilder.TO_STRING_FORMAT);
         assertEquals(ToStringStyle.DEFAULT_STYLE, diffResult.getToStringStyle());
     }
 
     @Test
     void testIterator() {
-        final SimpleClass lhs = new SimpleClass(true);
-        final SimpleClass rhs = new SimpleClass(false);
-
-        final List<Diff<?>> diffs = lhs.diff(rhs).getDiffs();
-        final Iterator<Diff<?>> expectedIterator = diffs.iterator();
-
-        final DiffResult<SimpleClass> list = new DiffResult<>(lhs, rhs, diffs, SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT);
-        final Iterator<Diff<?>> iterator = list.iterator();
-
-        while (iterator.hasNext()) {
-            assertTrue(expectedIterator.hasNext());
-            assertEquals(expectedIterator.next(), iterator.next());
-        }
+        final List<Diff<?>> diffs = simpleResult.getDiffs();
+        assertEquals(1, diffs.size());
+        assertIterableEquals(diffs, simpleResult);
     }
 
     @Test
     void testLeftAndRightGetters() {
-        final SimpleClass left = new SimpleClass(true);
-        final SimpleClass right = new SimpleClass(false);
-
-        final List<Diff<?>> diffs = left.diff(right).getDiffs();
-        final DiffResult<SimpleClass> diffResult = new DiffResult<>(left, right, diffs, SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT);
-
-        assertEquals(left, diffResult.getLeft());
-        assertEquals(right, diffResult.getRight());
+        assertSame(SIMPLE_TRUE, simpleResult.getLeft());
+        assertSame(SIMPLE_FALSE, simpleResult.getRight());
     }
 
     @Test
     void testListIsNonModifiable() {
-        final SimpleClass lhs = new SimpleClass(true);
-        final SimpleClass rhs = new SimpleClass(false);
-
-        final List<Diff<?>> diffs = lhs.diff(rhs).getDiffs();
-
-        final DiffResult<SimpleClass> result = new DiffResult<>(lhs, rhs, diffs, SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT);
-        assertEquals(diffs, result.getDiffs());
-        assertEquals(1, result.getNumberOfDiffs());
-        assertThrows(UnsupportedOperationException.class, () -> result.getDiffs().remove(0));
+        final List<Diff<?>> diffs = simpleResult.getDiffs();
+        assertEquals(1, simpleResult.getNumberOfDiffs());
+        assertThrows(UnsupportedOperationException.class, () -> diffs.remove(0));
     }
 
     @Test
     void testNoDifferencesString() {
-        final DiffResult<SimpleClass> diffResult = DiffBuilder.<SimpleClass>builder().setLeft(SIMPLE_TRUE).setRight(SIMPLE_TRUE).setStyle(SHORT_STYLE).build()
-                .build();
-        assertEquals(DiffResult.OBJECTS_SAME_STRING, diffResult.toString());
+        assertEquals(DiffResult.OBJECTS_SAME_STRING, SIMPLE_TRUE.diff(SIMPLE_TRUE).toString());
     }
 
     @Test
     void testNullLhs() {
-        assertNullPointerException(
-                () -> new DiffResult<>(null, SIMPLE_FALSE, SIMPLE_TRUE.diff(SIMPLE_FALSE).getDiffs(), SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT));
+        assertNullPointerException(() -> new DiffResult<>(null, SIMPLE_FALSE, simpleResult.getDiffs(), SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT));
     }
 
     @Test
     void testNullList() {
-        assertNullPointerException(() -> new DiffResult<>(SIMPLE_TRUE, SIMPLE_FALSE, null, SHORT_STYLE, null));
+        assertNullPointerException(() -> new DiffResult<>(SIMPLE_TRUE, SIMPLE_FALSE, null, SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT));
     }
 
     @Test
     void testNullRhs() {
-        assertNullPointerException(
-                () -> new DiffResult<>(SIMPLE_TRUE, null, SIMPLE_TRUE.diff(SIMPLE_FALSE).getDiffs(), SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT));
+        assertNullPointerException(() -> new DiffResult<>(SIMPLE_TRUE, null, simpleResult.getDiffs(), SHORT_STYLE, DiffBuilder.TO_STRING_FORMAT));
     }
 
     @Test
