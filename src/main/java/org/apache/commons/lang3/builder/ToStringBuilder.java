@@ -17,6 +17,7 @@
 package org.apache.commons.lang3.builder;
 
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -302,6 +303,11 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     private final Object object;
 
     /**
+     * The registration joined when this builder started.
+     */
+    private final ToStringStyle.RootRegistration registration;
+
+    /**
      * The style of output to use, not null.
      */
     private final ToStringStyle style;
@@ -317,7 +323,16 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
         this.buffer = builder.buffer != null ? builder.buffer : new StringBuffer(512);
         this.object = builder.object;
         this.traversal = ToStringStyle.getTraversal(buffer);
-        appenTraversal(() -> style.appendStart(buffer, object));
+        this.registration = ToStringStyle.registerRoot(object);
+        boolean registered = false;
+        try {
+            appenTraversal(() -> style.appendStart(buffer, object));
+            registered = object != null && ToStringStyle.isRegistered(object);
+        } finally {
+            if (!registered) {
+                ToStringStyle.releaseRoot(object, registration);
+            }
+        }
     }
 
     /**
@@ -1092,12 +1107,27 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     }
 
     /**
-     * Completes this builder's traversal and releases its visited objects.
+     * Completes the output and releases the traversal even if a field or the style fails to render.
      *
-     * @param owner whether this builder started the active traversal.
+     * @param output the action that completes the output.
+     * @return the completed output.
      */
-    void endTraversal(final boolean owner) {
-        ToStringStyle.endTraversal(buffer, traversal, owner, true);
+    final String completeTraversal(final Supplier<String> output) {
+        final boolean owner = startTraversal();
+        final ToStringStyle.RootRegistration current = ToStringStyle.getRootRegistration(object);
+        final StringBuffer previous = current == null ? null : current.setCompletingBuffer(buffer);
+        try {
+            return output.get();
+        } catch (final RuntimeException | Error ex) {
+            ToStringStyle.restoreRoot(object, current);
+            ToStringStyle.releaseRoot(object, registration);
+            throw ex;
+        } finally {
+            if (current != null) {
+                current.setCompletingBuffer(previous);
+            }
+            ToStringStyle.endTraversal(buffer, traversal, owner, true);
+        }
     }
 
     /**
@@ -1163,12 +1193,7 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      */
     @Override
     public String toString() {
-        final boolean owner = startTraversal();
-        try {
-            return toStringInTraversal();
-        } finally {
-            endTraversal(owner);
-        }
+        return completeTraversal(this::toStringInTraversal);
     }
 
     /**

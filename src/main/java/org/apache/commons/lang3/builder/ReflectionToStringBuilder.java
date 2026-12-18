@@ -786,8 +786,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      */
     @Override
     public String toString() {
-        final boolean owner = startTraversal();
-        try {
+        return completeTraversal(() -> {
             if (getObject() == null) {
                 return getStyle().getNullText();
             }
@@ -799,13 +798,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
                 clazz = clazz == Object.class ? null : nextSuperclass(clazz, getUpToClass());
             } while (clazz != null);
             return toStringInTraversal();
-        } catch (final RuntimeException | Error ex) {
-            // A failure while reading or rendering a field can prevent appendEnd() from unregistering the object.
-            ToStringStyle.unregister(getObject());
-            throw ex;
-        } finally {
-            endTraversal(owner);
-        }
+        });
     }
 
     /**

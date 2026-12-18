@@ -23,6 +23,7 @@ import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Array;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -455,6 +456,106 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Builders sharing one registration of a root. A later registration of the same object has its own identity.
+     */
+    static final class RootRegistration extends WeakReference<Object> {
+
+        private StringBuffer completing;
+        private int count;
+
+        /**
+         * Preserves an existing registration, for example from an enclosing style formatting a field.
+         *
+         * @param root the object being formatted.
+         * @param registered whether the root is already registered.
+         */
+        private RootRegistration(final Object root, final boolean registered) {
+            super(root);
+            count = registered ? 1 : 0;
+        }
+
+        /**
+         * Sets the buffer whose style can end this registration.
+         *
+         * @param buffer the buffer being completed, or {@code null} when completion ends.
+         * @return the enclosing buffer, if any.
+         */
+        StringBuffer setCompletingBuffer(final StringBuffer buffer) {
+            final StringBuffer previous = completing;
+            completing = buffer;
+            return previous;
+        }
+    }
+
+    /**
+     * Tracks root registrations without retaining objects removed through the public registry.
+     */
+    private static final class RootRegistry {
+
+        private ReferenceQueue<Object> collected;
+        private Map<VisitedReference, RootRegistration> registrations;
+        private RootRegistration single;
+
+        /**
+         * Gets a registration by object identity, including one whose style has not yet registered the root.
+         *
+         * @param root the object being formatted.
+         * @return the registration, or {@code null}.
+         */
+        private RootRegistration get(final Object root) {
+            if (registrations == null) {
+                return single != null && single.get() == root ? single : null;
+            }
+            return registrations.get(new VisitedReference(root, null));
+        }
+
+        /**
+         * Adds a registration and discards entries whose roots have been collected.
+         *
+         * @param root the object being formatted.
+         * @param registration the registration to associate with the object.
+         */
+        private void put(final Object root, final RootRegistration registration) {
+            if (registrations == null) {
+                // Most outputs have one root. Allocate the index only when distinct roots overlap.
+                final Object first = single == null ? null : single.get();
+                if (first == null || first == root) {
+                    single = registration;
+                    return;
+                }
+                collected = new ReferenceQueue<>();
+                registrations = new HashMap<>();
+                registrations.put(new VisitedReference(first, collected), single);
+                single = null;
+            } else {
+                removeCollected(collected, registrations.keySet());
+            }
+            registrations.put(new VisitedReference(root, collected), registration);
+        }
+
+        /**
+         * Removes a root and releases the thread's registry when empty.
+         *
+         * @param root the object to remove.
+         * @return the removed registration, or {@code null}.
+         */
+        private RootRegistration remove(final Object root) {
+            if (registrations == null) {
+                final RootRegistration registration = get(root);
+                if (registration != null) {
+                    ROOTS.remove();
+                }
+                return registration;
+            }
+            final RootRegistration registration = registrations.remove(new VisitedReference(root, null));
+            if (registrations.isEmpty()) {
+                ROOTS.remove();
+            }
+            return registration;
+        }
+    }
+
+    /**
      * Visited objects belonging to one output buffer.
      *
      * <p>
@@ -478,14 +579,14 @@ public abstract class ToStringStyle implements Serializable {
                 collected = new ReferenceQueue<>();
                 visited = new HashSet<>();
             } else {
-                removeCollected();
+                removeCollected(collected, visited);
             }
             return visited.add(new VisitedReference(value, collected));
         }
 
         private void addAll(final Traversal other) {
             if (other.visited != null) {
-                other.removeCollected();
+                removeCollected(other.collected, other.visited);
                 for (final VisitedReference reference : other.visited) {
                     final Object value = reference.get();
                     if (value != null) {
@@ -510,20 +611,12 @@ public abstract class ToStringStyle implements Serializable {
             if (visited == null) {
                 return false;
             }
-            removeCollected();
+            removeCollected(collected, visited);
             return visited.contains(new VisitedReference(value, null));
         }
 
         Set<VisitedReference> getVisited() {
             return visited;
-        }
-
-
-        private void removeCollected() {
-            Reference<?> reference;
-            while ((reference = collected.poll()) != null) {
-                visited.remove(reference);
-            }
         }
     }
 
@@ -677,6 +770,11 @@ public abstract class ToStringStyle implements Serializable {
      */
 
     /**
+     * Tracks builder registrations separately from the public cycle registry.
+     */
+    private static final ThreadLocal<RootRegistry> ROOTS = new ThreadLocal<>();
+
+    /**
      * Traversals opened by direct style calls and retained until {@link #appendEnd(StringBuffer, Object)}.
      */
     private static final ThreadLocal<Map<StringBuffer, Traversal>> DIRECT_TRAVERSALS = new ThreadLocal<>();
@@ -776,6 +874,17 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Gets the current registration of the root.
+     *
+     * @param root the object being formatted.
+     * @return the current registration or {@code null}.
+     */
+    static RootRegistration getRootRegistration(final Object root) {
+        final RootRegistry roots = ROOTS.get();
+        return roots == null || root == null || !isRegistered(root) ? null : roots.get(root);
+    }
+
+    /**
      * Gets traversal state for an output buffer, sharing an enclosing traversal when necessary.
      *
      * @param buffer the output buffer.
@@ -830,6 +939,81 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Joins an existing registration or starts a new one for a builder.
+     *
+     * @param root the object being formatted.
+     * @return the builder's registration, or {@code null} for a null root.
+     */
+    static RootRegistration registerRoot(final Object root) {
+        if (root == null) {
+            return null;
+        }
+        final RootRegistry roots = roots();
+        final boolean registered = isRegistered(root);
+        // A caller may have removed the previous registration through getRegistry().
+        RootRegistration registration = registered ? roots.get(root) : null;
+        if (registration == null) {
+            registration = new RootRegistration(root, registered);
+            roots.put(root, registration);
+        }
+        registration.count++;
+        return registration;
+    }
+
+    /**
+     * Releases only the failing builder's registration, preserving the work of callbacks on the same root.
+     *
+     * @param root the object being formatted.
+     * @param registration the builder's registration.
+     */
+    static void releaseRoot(final Object root, final RootRegistration registration) {
+        final RootRegistry roots = ROOTS.get();
+        if (registration != null && roots != null && registration == roots.get(root) && --registration.count == 0) {
+            unregister(root);
+        }
+    }
+
+    /**
+     * Removes collected weak identity keys from a traversal or root registry.
+     *
+     * @param collected the reference queue to drain.
+     * @param keys the keys associated with that queue.
+     */
+    private static void removeCollected(final ReferenceQueue<Object> collected, final Set<VisitedReference> keys) {
+        Reference<?> reference;
+        while ((reference = collected.poll()) != null) {
+            keys.remove(reference);
+        }
+    }
+
+    /**
+     * Restores a registration removed by this builder's style before it threw.
+     *
+     * @param root the object being formatted.
+     * @param registration the registration at the start of completion.
+     */
+    static void restoreRoot(final Object root, final RootRegistration registration) {
+        if (registration != null && registration.completing == null && !isRegistered(root)) {
+            roots().put(root, registration);
+            register(root);
+        }
+    }
+
+    /**
+     * Gets or creates the current thread's builder registrations.
+     *
+     * @return the builder registrations.
+     */
+    private static RootRegistry roots() {
+        RootRegistry roots = ROOTS.get();
+        if (roots == null) {
+            roots = new RootRegistry();
+            ROOTS.set(roots);
+        }
+        return roots;
+    }
+
+    /**
      * Starts a direct recursive-style traversal unless a builder or style is already rendering.
      *
      * @param buffer the output buffer.
@@ -865,15 +1049,20 @@ public abstract class ToStringStyle implements Serializable {
      * </p>
      *
      * @param value The object to unregister.
+     * @return the removed builder registration, or {@code null}.
      */
-    static void unregister(final Object value) {
-        if (value != null) {
-            final Map<Object, Object> m = getRegistry();
-            m.remove(value);
-            if (m.isEmpty()) {
-                REGISTRY.remove();
-            }
+    static RootRegistration unregister(final Object value) {
+        if (value == null) {
+            return null;
         }
+        final RootRegistry roots = ROOTS.get();
+        final RootRegistration registration = roots == null ? null : roots.remove(value);
+        final Map<Object, Object> registry = getRegistry();
+        registry.remove(value);
+        if (registry.isEmpty()) {
+            REGISTRY.remove();
+        }
+        return registration;
     }
 
     /**
@@ -1655,7 +1844,11 @@ public abstract class ToStringStyle implements Serializable {
             }
             appendContentEnd(buffer);
         } finally {
-            unregister(object);
+            final RootRegistration registration = unregister(object);
+            if (registration != null && registration.completing == buffer) {
+                // Only this buffer's builder can restore the registration if an override throws after calling super.appendEnd().
+                registration.completing = null;
+            }
             final Traversal traversal = findTraversal(buffer);
             if (traversal != null) {
                 clearTraversal(buffer, traversal);

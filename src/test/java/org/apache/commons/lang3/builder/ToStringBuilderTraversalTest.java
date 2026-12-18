@@ -27,15 +27,19 @@ import java.lang.ref.Reference;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests visited-object ownership across builder traversals.
@@ -91,12 +95,34 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         assertTrue(direct == null || direct.isEmpty(), "Completed direct style output must release its traversal");
     }
 
+    /**
+     * Supplies both kinds of builder that invoke the style callbacks.
+     *
+     * @return the named builder factories.
+     */
+    static Stream<Named<BiFunction<Object, ToStringStyle, ToStringBuilder>>> builderFactories() {
+        final BiFunction<Object, ToStringStyle, ToStringBuilder> manual = ToStringBuilder::new;
+        final BiFunction<Object, ToStringStyle, ToStringBuilder> reflection = ReflectionToStringBuilder::new;
+        return Stream.of(Named.of("ToStringBuilder", manual), Named.of("ReflectionToStringBuilder", reflection));
+    }
+
     private static Set<?> builderVisited(final ToStringBuilder builder) {
         return builder.getTraversal().getVisited();
     }
 
     private static String identityDetailPrefix(final Object object) {
         return expectedIdentity(object) + "[";
+    }
+
+    /**
+     * Exercises failures before and after the style's normal cleanup, with either builder opened first.
+     *
+     * @return the builder factory, whether the other builder starts first, whether the style performs its cleanup, and whether it registers the root.
+     */
+    static Stream<Arguments> interleavedBuilders() {
+        return builderFactories().flatMap(factory -> Stream.of(false, true).flatMap(register -> Stream.of(
+                Arguments.of(factory, false, false, register), Arguments.of(factory, false, true, register),
+                Arguments.of(factory, true, false, register), Arguments.of(factory, true, true, register))));
     }
 
     static Stream<Consumer<ToStringBuilder>> primitiveAppenders() {
@@ -145,11 +171,38 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         // @formatter:on
     }
 
+    /**
+     * Exercises failures with a new root and one already registered by another builder.
+     *
+     * @return the builder factories and whether to reuse the registered root.
+     */
+    static Stream<Arguments> registrationStates() {
+        return builderFactories().flatMap(factory -> Stream.of(Arguments.of(factory, false), Arguments.of(factory, true)));
+    }
+
+    /**
+     * Supplies ways to remove an entry from the public cycle registry.
+     *
+     * @return the registry operations.
+     */
+    static Stream<Named<BiConsumer<Map<Object, Object>, Object>>> registryRemovals() {
+        return Stream.of(Named.of("remove", Map::remove), Named.of("keySet", (registry, root) -> registry.keySet().remove(root)),
+                Named.of("clear", (registry, root) -> registry.clear()));
+    }
+
     static Stream<ToStringStyle> styles() {
         return Stream.of(new RecursiveToStringStyle(), new MultilineRecursiveToStringStyle());
     }
 
     private final Object orphan = new Object();
+
+    /**
+     * Checks that the registry contains only the root registered before the test.
+     */
+    private void assertOnlyOrphanRegistered() {
+        assertTrue(ToStringStyle.isRegistered(orphan));
+        assertEquals(1, ToStringStyle.getRegistry().size());
+    }
 
     @BeforeEach
     void setUp() {
@@ -167,6 +220,35 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testAbandonedNestedBuilderDoesNotRestoreRegistrationOnLaterFailure(final boolean directCompletion) {
+        final Object root = new Object();
+        final Object child = new Object() {
+            @Override
+            public String toString() {
+                if (directCompletion) {
+                    new ToStringBuilder(root);
+                    final ToStringBuilder builder = new ToStringBuilder(root);
+                    builder.getStyle().appendEnd(builder.getStringBuffer(), root);
+                } else {
+                    new ToStringBuilder(this);
+                }
+                return "child";
+            }
+        };
+        new ToStringBuilder(new Object()).append(child).toString();
+        assertOnlyOrphanRegistered();
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(directCompletion ? root : child);
+        builder.setIncludeFieldNames("value").setExcludeFieldNames("value");
+        try {
+            assertThrows(IllegalStateException.class, builder::toString);
+            assertOnlyOrphanRegistered();
+        } finally {
+            ToStringStyle.unregister(builder.getObject());
+        }
+    }
+
     @Test
     void testAppendFailureReleasesTraversal() {
         final Object failure = new Object();
@@ -175,7 +257,9 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
             assertThrows(IllegalStateException.class, () -> builder.append(new Object[] { new Object(), failure }));
             assertNoVisitedObjects();
             assertNull(builderVisited(builder), "A failed append must release the builder's visited objects");
+            assertTrue(ToStringStyle.isRegistered(builder.getObject()), "The builder can still be completed");
             builder.toString();
+            assertOnlyOrphanRegistered();
             assertNull(builderVisited(builder));
         } finally {
             ToStringStyle.unregister(builder.getObject());
@@ -196,7 +280,7 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
             assertNoVisitedObjects();
             assertNull(builderVisited(builder));
         }
-        assertEquals(1, ToStringStyle.getRegistry().size());
+        assertOnlyOrphanRegistered();
     }
 
     @ParameterizedTest
@@ -228,8 +312,46 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testCompletionFailureReleasesTraversal() {
+    void testCompletionClearsAbandonedRegistrationForSameRoot() {
+        new ToStringBuilder(orphan).toString();
+        assertTrue(ToStringStyle.getRegistry().isEmpty());
+    }
+
+    /**
+     * A failed callback must respect a nested builder that completed or replaced the registration.
+     *
+     * @param replace whether to start another builder after completing the nested output.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testCompletionFailureKeepsNestedBuilderChanges(final boolean replace) {
         final Object root = new Object();
+        final ToStringBuilder nested = new ToStringBuilder(root);
+        final ToStringStyle style = new StandardToStringStyle() {
+
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void appendEnd(final StringBuffer buffer, final Object object) {
+                nested.toString();
+                if (replace) {
+                    new ToStringBuilder(object);
+                }
+                throw new IllegalStateException("Cannot complete output");
+            }
+        };
+        try {
+            assertThrows(IllegalStateException.class, new ToStringBuilder(root, style)::toString);
+            assertEquals(replace, ToStringStyle.isRegistered(root));
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("registrationStates")
+    void testCompletionFailureReleasesTraversal(final BiFunction<Object, ToStringStyle, ToStringBuilder> factory, final boolean alreadyRegistered) {
+        final Object root = alreadyRegistered ? orphan : new Object();
         final ToStringStyle style = new RecursiveToStringStyle() {
 
             private static final long serialVersionUID = 1L;
@@ -242,10 +364,11 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
                 super.appendEnd(buffer, object);
             }
         };
-        final ToStringBuilder builder = new ToStringBuilder(root, style);
+        final ToStringBuilder builder = factory.apply(root, style);
         try {
             builder.append(new Object[] { new Object() });
             assertThrows(IllegalStateException.class, builder::toString);
+            assertOnlyOrphanRegistered();
             assertNoVisitedObjects();
             assertNull(builderVisited(builder));
         } finally {
@@ -275,9 +398,33 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         assertNoVisitedObjects();
     }
 
-    @Test
-    void testConstructorFailureReleasesTraversal() {
+    @ParameterizedTest
+    @MethodSource("builderFactories")
+    void testConstructorFailureKeepsNestedBuilderRegistration(final BiFunction<Object, ToStringStyle, ToStringBuilder> factory) {
         final Object root = new Object();
+        final ToStringStyle style = new StandardToStringStyle() {
+
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void appendStart(final StringBuffer buffer, final Object object) {
+                super.appendStart(buffer, object);
+                new ToStringBuilder(object);
+                throw new IllegalStateException("Cannot start output");
+            }
+        };
+        try {
+            assertThrows(IllegalStateException.class, () -> factory.apply(root, style));
+            assertTrue(ToStringStyle.isRegistered(root));
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("registrationStates")
+    void testConstructorFailureReleasesTraversal(final BiFunction<Object, ToStringStyle, ToStringBuilder> factory, final boolean alreadyRegistered) {
+        final Object root = alreadyRegistered ? orphan : new Object();
         final ToStringStyle style = new RecursiveToStringStyle() {
 
             private static final long serialVersionUID = 1L;
@@ -292,7 +439,8 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
             }
         };
         try {
-            assertThrows(IllegalStateException.class, () -> new ToStringBuilder(root, style));
+            assertThrows(IllegalStateException.class, () -> factory.apply(root, style));
+            assertOnlyOrphanRegistered();
             assertNoVisitedObjects();
         } finally {
             ToStringStyle.unregister(root);
@@ -373,7 +521,7 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
             assertNull(builderVisited(builder));
             assertNoVisitedObjects();
         }
-        assertEquals(1, ToStringStyle.getRegistry().size());
+        assertOnlyOrphanRegistered();
     }
 
     @Test
@@ -510,7 +658,7 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
             assertNoVisitedObjects();
             assertNull(builderVisited(builder));
         }
-        assertEquals(1, ToStringStyle.getRegistry().size());
+        assertOnlyOrphanRegistered();
     }
 
     @ParameterizedTest
@@ -600,11 +748,22 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(root, new FailingStyle(failure));
         try {
             assertThrows(IllegalStateException.class, builder::toString);
+            assertOnlyOrphanRegistered();
             assertNoVisitedObjects();
             assertNull(builderVisited(builder));
         } finally {
             ToStringStyle.unregister(root);
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("registryRemovals")
+    void testRegistryRemovalBeforeFailedBuild(final BiConsumer<Map<Object, Object>, Object> remove) {
+        remove.accept(ToStringStyle.getRegistry(), orphan);
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(orphan);
+        builder.setIncludeFieldNames("value").setExcludeFieldNames("value");
+        assertThrows(IllegalStateException.class, builder::toString);
+        assertTrue(ToStringStyle.getRegistry().isEmpty());
     }
 
     @Test
@@ -616,12 +775,45 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         assertNoVisitedObjects();
     }
 
+    @ParameterizedTest(name = "{0}, otherFirst={1}, afterCleanup={2}, register={3}")
+    @MethodSource("interleavedBuilders")
+    void testSharedRootSurvivesFailedCompletion(final BiFunction<Object, ToStringStyle, ToStringBuilder> factory, final boolean otherFirst,
+            final boolean afterCleanup, final boolean register) {
+        final Object root = new Object();
+        final StandardToStringStyle style = new StandardToStringStyle() {
+
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void appendEnd(final StringBuffer buffer, final Object object) {
+                if (afterCleanup) {
+                    super.appendEnd(buffer, object);
+                }
+                throw new IllegalStateException("Cannot complete output");
+            }
+        };
+        style.setUseClassName(register);
+        style.setUseIdentityHashCode(register);
+        final ToStringBuilder first = otherFirst ? new ToStringBuilder(root) : null;
+        final ToStringBuilder failing = factory.apply(root, style);
+        final ToStringBuilder other = otherFirst ? first : new ToStringBuilder(root);
+        try {
+            assertThrows(IllegalStateException.class, failing::toString);
+            assertTrue(ToStringStyle.isRegistered(root));
+            other.toString();
+            assertOnlyOrphanRegistered();
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
     @Test
     void testValidationFailureReleasesEarlierAppends() {
         final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new Object(), new RecursiveToStringStyle());
         builder.append(new Object());
         builder.setIncludeFieldNames("value").setExcludeFieldNames("value");
         assertThrows(IllegalStateException.class, builder::toString);
+        assertOnlyOrphanRegistered();
         assertNoVisitedObjects();
         assertNull(builderVisited(builder));
     }
