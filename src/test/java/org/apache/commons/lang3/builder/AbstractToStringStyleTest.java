@@ -18,9 +18,6 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.Arrays;
-import java.util.Collections;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -64,14 +61,7 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testArray() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals(prefix + "[a=<size=0>]", new ToStringBuilder(BASE).append("a", (Object) new Integer[0], false).toString());
-        assertEquals(prefix + "[a={}]", new ToStringBuilder(BASE).append("a", (Object) new Integer[0], true).toString());
-        assertEquals(prefix + "[a=<size=1>]", new ToStringBuilder(BASE).append("a", (Object) new Integer[] {i3}, false).toString());
-        assertEquals(prefix + "[a={3}]", new ToStringBuilder(BASE).append("a", (Object) new Integer[] {i3}, true).toString());
-        assertEquals(prefix + "[a=<size=2>]", new ToStringBuilder(BASE).append("a", (Object) new Integer[] {i3, i4}, false).toString());
-        assertEquals(prefix + "[a={3,4}]", new ToStringBuilder(BASE).append("a", (Object) new Integer[] {i3, i4}, true).toString());
+        assertArraySummaryAndDetail(BASE, prefix + "[a=", "]");
     }
 
     @Test
@@ -81,14 +71,7 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testCollection() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals(prefix + "[a=<size=0>]", new ToStringBuilder(BASE).append("a", Collections.emptyList(), false).toString());
-        assertEquals(prefix + "[a=[]]", new ToStringBuilder(BASE).append("a", Collections.emptyList(), true).toString());
-        assertEquals(prefix + "[a=<size=1>]", new ToStringBuilder(BASE).append("a", Collections.singletonList(i3), false).toString());
-        assertEquals(prefix + "[a=[3]]", new ToStringBuilder(BASE).append("a", Collections.singletonList(i3), true).toString());
-        assertEquals(prefix + "[a=<size=2>]", new ToStringBuilder(BASE).append("a", Arrays.asList(i3, i4), false).toString());
-        assertEquals(prefix + "[a=[3, 4]]", new ToStringBuilder(BASE).append("a", Arrays.asList(i3, i4), true).toString());
+        assertCollectionSummaryAndDetail(BASE, prefix + "[a=", "]");
     }
 
     @Test
@@ -110,10 +93,7 @@ abstract class AbstractToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testMap() {
-        assertEquals(prefix + "[a=<size=0>]", new ToStringBuilder(BASE).append("a", Collections.emptyMap(), false).toString());
-        assertEquals(prefix + "[a={}]", new ToStringBuilder(BASE).append("a", Collections.emptyMap(), true).toString());
-        assertEquals(prefix + "[a=<size=1>]", new ToStringBuilder(BASE).append("a", Collections.singletonMap("k", "v"), false).toString());
-        assertEquals(prefix + "[a={k=v}]", new ToStringBuilder(BASE).append("a", Collections.singletonMap("k", "v"), true).toString());
+        assertMapSummaryAndDetail(BASE, prefix + "[a=", "]");
     }
 
     @Test

@@ -71,14 +71,9 @@ class StandardToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testArray() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals(baseStr + "[a=%SIZE=0%]", new ToStringBuilder(base).append("a", (Object) new Integer[0], false).toString());
-        assertEquals(baseStr + "[a=[]]", new ToStringBuilder(base).append("a", (Object) new Integer[0], true).toString());
-        assertEquals(baseStr + "[a=%SIZE=1%]", new ToStringBuilder(base).append("a", (Object) new Integer[] {i3}, false).toString());
-        assertEquals(baseStr + "[a=[3]]", new ToStringBuilder(base).append("a", (Object) new Integer[] {i3}, true).toString());
-        assertEquals(baseStr + "[a=%SIZE=2%]", new ToStringBuilder(base).append("a", (Object) new Integer[] {i3, i4}, false).toString());
-        assertEquals(baseStr + "[a=[3, 4]]", new ToStringBuilder(base).append("a", (Object) new Integer[] {i3, i4}, true).toString());
+        assertSummaryAndDetail(base, new Integer[0], baseStr + "[a=%SIZE=0%]", baseStr + "[a=[]]");
+        assertSummaryAndDetail(base, new Integer[] { 3 }, baseStr + "[a=%SIZE=1%]", baseStr + "[a=[3]]");
+        assertSummaryAndDetail(base, new Integer[] { 3, 4 }, baseStr + "[a=%SIZE=2%]", baseStr + "[a=[3, 4]]");
     }
 
     @Test
@@ -88,14 +83,9 @@ class StandardToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testCollection() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        assertEquals(baseStr + "[a=%SIZE=0%]", new ToStringBuilder(base).append("a", Collections.emptyList(), false).toString());
-        assertEquals(baseStr + "[a=[]]", new ToStringBuilder(base).append("a", Collections.emptyList(), true).toString());
-        assertEquals(baseStr + "[a=%SIZE=1%]", new ToStringBuilder(base).append("a", Collections.singletonList(i3), false).toString());
-        assertEquals(baseStr + "[a=[3]]", new ToStringBuilder(base).append("a", Collections.singletonList(i3), true).toString());
-        assertEquals(baseStr + "[a=%SIZE=2%]", new ToStringBuilder(base).append("a", Arrays.asList(i3, i4), false).toString());
-        assertEquals(baseStr + "[a=[3, 4]]", new ToStringBuilder(base).append("a", Arrays.asList(i3, i4), true).toString());
+        assertSummaryAndDetail(base, Collections.emptyList(), baseStr + "[a=%SIZE=0%]", baseStr + "[a=[]]");
+        assertSummaryAndDetail(base, Collections.singletonList(3), baseStr + "[a=%SIZE=1%]", baseStr + "[a=[3]]");
+        assertSummaryAndDetail(base, Arrays.asList(3, 4), baseStr + "[a=%SIZE=2%]", baseStr + "[a=[3, 4]]");
     }
 
     @Test
@@ -170,10 +160,8 @@ class StandardToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testMap() {
-        assertEquals(baseStr + "[a=%SIZE=0%]", new ToStringBuilder(base).append("a", Collections.emptyMap(), false).toString());
-        assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", Collections.emptyMap(), true).toString());
-        assertEquals(baseStr + "[a=%SIZE=1%]", new ToStringBuilder(base).append("a", Collections.singletonMap("k", "v"), false).toString());
-        assertEquals(baseStr + "[a={k=v}]", new ToStringBuilder(base).append("a", Collections.singletonMap("k", "v"), true).toString());
+        assertSummaryAndDetail(base, Collections.emptyMap(), baseStr + "[a=%SIZE=0%]", baseStr + "[a={}]");
+        assertSummaryAndDetail(base, Collections.singletonMap("k", "v"), baseStr + "[a=%SIZE=1%]", baseStr + "[a={k=v}]");
     }
 
     @Test
