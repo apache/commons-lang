@@ -315,6 +315,22 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     /**
+     * The first elements revisit the same pair in reverse order, so the second elements must decide the original pair's order.
+     */
+    @Test
+    void testCycleMutuallyReferentialObjectArraysWithDifference() {
+        final Object[] left = { null, 1 };
+        final Object[] right = { null, 2 };
+        left[0] = right;
+        right[0] = left;
+        assertEquals(-1, new CompareToBuilder().append(left, right).toComparison());
+        assertEquals(-1, new CompareToBuilder().append((Object) left, (Object) right).toComparison());
+        final Comparator<Integer> reverse = Comparator.reverseOrder();
+        assertEquals(1, new CompareToBuilder().append(left, right, reverse).toComparison());
+        assertEquals(1, new CompareToBuilder().append((Object) left, (Object) right, reverse).toComparison());
+    }
+
+    /**
      * Two distinct self-referential {@code Object[]}s: {@code a[0] = a}, {@code b[0] = b}, with {@code a != b}. The recursion is
      * {@code append(a,b) -> append(a[0]=a, b[0]=b) -> append(a,b)}, never terminating.
      */

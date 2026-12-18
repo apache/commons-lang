@@ -134,8 +134,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * Detects cycles among the object pairs on the current {@link #append(Object, Object, Comparator)} path in this thread, so that a pair already on the
-     * path, in either order, is cut at its first repetition.
+     * Detects repeated object and array pairs in either order on the current thread's comparison path.
      */
     private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
 
@@ -660,29 +659,12 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         if (!checkReferences(lhs, rhs)) {
             return this;
         }
-        final Object[] path = CYCLE_GUARD.path();
-        final int level = CYCLE_GUARD.enter(path, lhs, rhs);
-        if (level == CycleGuard.CYCLE) {
+        if (lhs instanceof Object[] && rhs instanceof Object[]) {
+            // Let the array overload register the pair exactly once, including when called directly.
+            append((Object[]) lhs, (Object[]) rhs, comparator);
             return this;
         }
-        try {
-            if (ObjectUtils.isArray(lhs)) {
-                // factor out array case in order to keep method small enough to be inlined
-                appendArray(lhs, rhs, comparator);
-            } else // the simple case, not an array, just test the element
-            if (comparator == null) {
-                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
-                final Comparable<Object> comparable = (Comparable<Object>) lhs;
-                comparison = comparable.compareTo(rhs);
-            } else {
-                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
-                final Comparator<Object> comparator2 = (Comparator<Object>) comparator;
-                comparison = comparator2.compare(lhs, rhs);
-            }
-            return this;
-        } finally {
-            CYCLE_GUARD.exit(path, level, lhs, rhs);
-        }
+        return appendGuarded(lhs, rhs, comparator);
     }
 
     /**
@@ -694,7 +676,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * <li>Check array contents element by element using {@link #append(Object, Object, Comparator)}</li>
      * </ol>
      * <p>
-     * This method will also will be called for the top level of multi-dimensional, ragged, and multi-typed arrays.
+     * This method delegates to {@link #append(Object[], Object[], Comparator)} with natural ordering.
      * </p>
      *
      * @param lhs left-hand side array.
@@ -715,7 +697,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * <li>Check array contents element by element using {@link #append(Object, Object, Comparator)}</li>
      * </ol>
      * <p>
-     * This method will also will be called for the top level of multi-dimensional, ragged, and multi-typed arrays.
+     * This method also compares multidimensional, ragged, and mixed-type arrays. If a comparison encounters the same pair of arrays again in either
+     * order on the current path, it skips that pair and continues with the remaining elements.
      * </p>
      *
      * @param lhs        left-hand side array.
@@ -729,10 +712,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
             return this;
         }
-        for (int i = 0; i < lhs.length && comparison == 0; i++) {
-            append(lhs[i], rhs[i], comparator);
-        }
-        return this;
+        return appendGuarded(lhs, rhs, comparator);
     }
 
     /**
@@ -773,11 +753,21 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         return this;
     }
 
+    /**
+     * Compares arrays already on the comparison path. The object array overload has already checked the lengths of reference arrays.
+     *
+     * @param lhs the left-hand array.
+     * @param rhs the right-hand array.
+     * @param comparator the comparator for reference array elements, or {@code null} for natural ordering.
+     */
     private void appendArray(final Object lhs, final Object rhs, final Comparator<?> comparator) {
-        // switch on type of array, to dispatch to the correct handler
-        // handles multidimensional arrays
-        // throws a ClassCastException if rhs is not the correct array type
-        if (lhs instanceof long[]) {
+        if (lhs instanceof Object[]) {
+            final Object[] left = (Object[]) lhs;
+            final Object[] right = (Object[]) rhs;
+            for (int i = 0; i < left.length && comparison == 0; i++) {
+                append(left[i], right[i], comparator);
+            }
+        } else if (lhs instanceof long[]) {
             append((long[]) lhs, (long[]) rhs);
         } else if (lhs instanceof int[]) {
             append((int[]) lhs, (int[]) rhs);
@@ -791,12 +781,40 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
             append((double[]) lhs, (double[]) rhs);
         } else if (lhs instanceof float[]) {
             append((float[]) lhs, (float[]) rhs);
-        } else if (lhs instanceof boolean[]) {
-            append((boolean[]) lhs, (boolean[]) rhs);
         } else {
-            // not an array of primitives
-            // throws a ClassCastException if rhs is not an array
-            append((Object[]) lhs, (Object[]) rhs, comparator);
+            append((boolean[]) lhs, (boolean[]) rhs);
+        }
+    }
+
+    /**
+     * Compares a pair unless it is already being compared in either order on this thread.
+     *
+     * @param lhs the non-null left-hand object.
+     * @param rhs the non-null right-hand object.
+     * @param comparator the comparator for non-array values, or {@code null} for natural ordering.
+     * @return this builder.
+     */
+    private CompareToBuilder appendGuarded(final Object lhs, final Object rhs, final Comparator<?> comparator) {
+        final Object[] path = CYCLE_GUARD.path();
+        final int level = CYCLE_GUARD.enter(path, lhs, rhs);
+        if (level == CycleGuard.CYCLE) {
+            return this;
+        }
+        try {
+            if (ObjectUtils.isArray(lhs)) {
+                appendArray(lhs, rhs, comparator);
+            } else if (comparator == null) {
+                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
+                final Comparable<Object> comparable = (Comparable<Object>) lhs;
+                comparison = comparable.compareTo(rhs);
+            } else {
+                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
+                final Comparator<Object> comparator2 = (Comparator<Object>) comparator;
+                comparison = comparator2.compare(lhs, rhs);
+            }
+            return this;
+        } finally {
+            CYCLE_GUARD.exit(path, level, lhs, rhs);
         }
     }
 
