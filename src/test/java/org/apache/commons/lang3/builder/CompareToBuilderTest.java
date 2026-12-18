@@ -28,6 +28,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.function.ToIntFunction;
 
 import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
@@ -149,6 +150,26 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertTrue(comparator.compare(greater, null) > 0);
         assertEquals(0, comparator.compare(null, null));
         assertTrue(comparator.compare(null, greater) < 0);
+    }
+
+    /**
+     * Checks object ordering through {@link CompareToBuilder#toComparison()} or {@link CompareToBuilder#build()}.
+     *
+     * @param finish the method that returns the comparison result.
+     */
+    private static void assertObjectComparison(final ToIntFunction<CompareToBuilder> finish) {
+        final Comparator<TestObject> comparator = (left, right) -> finish.applyAsInt(new CompareToBuilder().append(left, right));
+        final TestObject o1 = new TestObject(4);
+        final TestObject o2 = new TestObject(4);
+        assertEquals(0, comparator.compare(o1, o1));
+        assertEquals(0, comparator.compare(o1, o2));
+        o2.setA(5);
+        assertTrue(comparator.compare(o1, o2) < 0);
+        assertTrue(comparator.compare(o2, o1) > 0);
+
+        assertTrue(comparator.compare(o1, null) > 0);
+        assertEquals(0, comparator.compare(null, null));
+        assertTrue(comparator.compare(null, o1) < 0);
     }
 
     /**
@@ -372,17 +393,7 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObject() {
-        final TestObject o1 = new TestObject(4);
-        final TestObject o2 = new TestObject(4);
-        assertEquals(0, new CompareToBuilder().append(o1, o1).toComparison());
-        assertEquals(0, new CompareToBuilder().append(o1, o2).toComparison());
-        o2.setA(5);
-        assertTrue(new CompareToBuilder().append(o1, o2).toComparison() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).toComparison() > 0);
-
-        assertTrue(new CompareToBuilder().append(o1, null).toComparison() > 0);
-        assertEquals(0, new CompareToBuilder().append((Object) null, null).toComparison());
-        assertTrue(new CompareToBuilder().append(null, o1).toComparison() < 0);
+        assertObjectComparison(CompareToBuilder::toComparison);
     }
 
     @Test
@@ -449,17 +460,7 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObjectBuild() {
-        final TestObject o1 = new TestObject(4);
-        final TestObject o2 = new TestObject(4);
-        assertEquals(Integer.valueOf(0), new CompareToBuilder().append(o1, o1).build());
-        assertEquals(Integer.valueOf(0), new CompareToBuilder().append(o1, o2).build());
-        o2.setA(5);
-        assertTrue(new CompareToBuilder().append(o1, o2).build().intValue() < 0);
-        assertTrue(new CompareToBuilder().append(o2, o1).build().intValue() > 0);
-
-        assertTrue(new CompareToBuilder().append(o1, null).build().intValue() > 0);
-        assertEquals(Integer.valueOf(0), new CompareToBuilder().append((Object) null, null).build());
-        assertTrue(new CompareToBuilder().append(null, o1).build().intValue() < 0);
+        assertObjectComparison(CompareToBuilder::build);
     }
 
     @Test

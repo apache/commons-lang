@@ -28,6 +28,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
@@ -420,6 +422,26 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     }
 
     /**
+     * Checks object equality through {@link EqualsBuilder#isEquals()} or {@link EqualsBuilder#build()}.
+     *
+     * @param finish the method that returns the equality result.
+     */
+    private void assertObjectEquality(final Predicate<EqualsBuilder> finish) {
+        final BiPredicate<Object, Object> equal = (left, right) -> finish.test(new EqualsBuilder().append(left, right));
+        final TestObject o1 = new TestObject(4);
+        final TestObject o2 = new TestObject(5);
+        assertTrue(equal.test(o1, o1));
+        assertFalse(equal.test(o1, o2));
+        o2.setA(4);
+        assertTrue(equal.test(o1, o2));
+        assertFalse(equal.test(o1, this));
+
+        assertFalse(equal.test(o1, null));
+        assertFalse(equal.test(null, o2));
+        assertTrue(equal.test(null, null));
+    }
+
+    /**
      * Checks equality and the effect of a subsequent equal pair through the selected append overload.
      *
      * @param <T> the scalar type.
@@ -660,18 +682,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObject() {
-        final TestObject o1 = new TestObject(4);
-        final TestObject o2 = new TestObject(5);
-        assertTrue(new EqualsBuilder().append(o1, o1).isEquals());
-        assertFalse(new EqualsBuilder().append(o1, o2).isEquals());
-        o2.setA(4);
-        assertTrue(new EqualsBuilder().append(o1, o2).isEquals());
-
-        assertFalse(new EqualsBuilder().append(o1, this).isEquals());
-
-        assertFalse(new EqualsBuilder().append(o1, null).isEquals());
-        assertFalse(new EqualsBuilder().append(null, o2).isEquals());
-        assertTrue(new EqualsBuilder().append((Object) null, null).isEquals());
+        assertObjectEquality(EqualsBuilder::isEquals);
     }
 
     @Test
@@ -726,18 +737,7 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testObjectBuild() {
-        final TestObject o1 = new TestObject(4);
-        final TestObject o2 = new TestObject(5);
-        assertEquals(Boolean.TRUE, new EqualsBuilder().append(o1, o1).build());
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(o1, o2).build());
-        o2.setA(4);
-        assertEquals(Boolean.TRUE, new EqualsBuilder().append(o1, o2).build());
-
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(o1, this).build());
-
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(o1, null).build());
-        assertEquals(Boolean.FALSE, new EqualsBuilder().append(null, o2).build());
-        assertEquals(Boolean.TRUE, new EqualsBuilder().append((Object) null, null).build());
+        assertObjectEquality(EqualsBuilder::build);
     }
 
     @Test
