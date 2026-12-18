@@ -80,7 +80,8 @@ class ToStringStyleTest extends AbstractLangTest {
         style.append(buffer, "c", array, null);
         style.append(buffer, "d", (int[]) null, true);
         style.append(buffer, "e", (Object) array, true);
-        assertEquals("a=detail,b=summary,c=summary,d=<null>,e=object,", buffer.toString());
+        style.append(buffer, "f", new Object[] { "value" }, true);
+        assertEquals("a=detail,b=summary,c=summary,d=<null>,e=object,f={object},", buffer.toString());
     }
 
     @Test

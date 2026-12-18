@@ -663,6 +663,11 @@ public abstract class ToStringStyle implements Serializable {
     public static final ToStringStyle JSON_STYLE = new JsonToStringStyle();
 
     /**
+     * Tracks arrays whose elements are being formatted. The registry also contains builder roots, which may still need their first rendering.
+     */
+    private static final CycleGuard.ForObjects ARRAY_GUARD = CycleGuard.ofObjects();
+
+    /**
      * A registry of objects used by {@code reflectionToString} methods to detect cyclical object references and avoid infinite loops.
      * Identity-based comparison is required so that cyclic objects (for example, an ArrayList whose hashCode() would recurse) can be
      * registered and looked up without triggering infinite recursion through equals/hashCode.
@@ -1184,7 +1189,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param fullDetail {@code true} for detail, {@code false} for summary info, {@code null} for style decides.
      */
     public void append(final StringBuffer buffer, final String fieldName, final Object[] array, final Boolean fullDetail) {
-        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
+        appendArray(buffer, fieldName, array, fullDetail, ToStringStyle::appendArrayDetail, ToStringStyle::appendSummary);
     }
 
     /**
@@ -1232,6 +1237,27 @@ public abstract class ToStringStyle implements Serializable {
             appendArrayValue(buffer, fieldName, array, isFullDetail(fullDetail), detail, summary);
         }
         appendFieldEnd(buffer, fieldName);
+    }
+
+    /**
+     * Formats an object array once along the current path, allowing repeated references on separate branches.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     */
+    private void appendArrayDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
+        final Object[] path = ARRAY_GUARD.path();
+        final int level = ARRAY_GUARD.enter(path, array);
+        if (level == CycleGuard.CYCLE) {
+            appendCyclicObject(buffer, fieldName, array);
+            return;
+        }
+        try {
+            appendDetail(buffer, fieldName, array);
+        } finally {
+            ARRAY_GUARD.exit(path, level, array);
+        }
     }
 
     /**
@@ -1760,7 +1786,7 @@ public abstract class ToStringStyle implements Serializable {
             } else if (value instanceof boolean[]) {
                 appendArrayValue(buffer, fieldName, (boolean[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
             } else if (ObjectUtils.isArray(value)) {
-                appendArrayValue(buffer, fieldName, (Object[]) value, detail, ToStringStyle::appendDetail, ToStringStyle::appendSummary);
+                appendArrayValue(buffer, fieldName, (Object[]) value, detail, ToStringStyle::appendArrayDetail, ToStringStyle::appendSummary);
             } else if (detail) {
                 appendDetail(buffer, fieldName, value);
             } else {

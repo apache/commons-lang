@@ -352,7 +352,24 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     void testCyclicObjectArray() {
         final Object[] array = new Object[1];
         array[0] = array;
-        assertEquals("{\"array\":[\"" + expectedIdentity(array) + "\"]}", new ToStringBuilder(base).append("array", (Object) array).toString());
+        final String expected = "{\"array\":[\"" + expectedIdentity(array) + "\"]}";
+        assertEquals(expected, new ToStringBuilder(base).append("array", (Object) array).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("array", array).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("array", array, true).toString());
+    }
+
+    @Test
+    void testCyclicObjectArrayThroughNestedBuilder() {
+        final Object[] array = new Object[1];
+        array[0] = new Object() {
+            @Override
+            public String toString() {
+                return new ToStringBuilder(this).append("back", array).toString();
+            }
+        };
+        final String expected = "{\"array\":[{\"back\":\"" + expectedIdentity(array) + "\"}]}";
+        assertEquals(expected, new ToStringBuilder(base).append("array", array).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("array", (Object) array).toString());
     }
 
     @Test

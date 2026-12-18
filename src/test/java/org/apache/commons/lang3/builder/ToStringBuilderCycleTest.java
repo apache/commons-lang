@@ -33,8 +33,10 @@ import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -270,6 +272,27 @@ class ToStringBuilderCycleTest extends AbstractBuilderTest {
             ToStringStyle.endStyleTraversal(true);
             ToStringStyle.getDirectTraversals().remove();
         }
+    }
+
+    @Test
+    void testAppendObjectArrayAsRoot() {
+        final Object[] array = { "value" };
+        final ToStringBuilder builder = new ToStringBuilder(array, ToStringStyle.DEFAULT_STYLE).append(array);
+        assertTrue(ToStringStyle.isRegistered(array));
+        assertEquals(expectedIdentity(array) + "[{value}]", complete(builder));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Style.class)
+    void testIndirectArrayCycle(final Style kind) {
+        final ToStringStyle style = kind.factory.get();
+        final Object root = new Object();
+        final Object[] array = new Object[1];
+        array[0] = new Object[] { array };
+        final String output = complete(new ToStringBuilder(root, style).append(array));
+        assertEquals(2, StringUtils.countMatches(output, '{'));
+        assertTrue(output.contains(expectedIdentity(array)));
+        assertEquals(output, complete(new ToStringBuilder(root, style).append((Object) array)));
     }
 
     /**

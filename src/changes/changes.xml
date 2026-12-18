@@ -173,6 +173,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Avoid calling accept() twice in MultilineRecursiveToStringStyle.appendDetail() when a value is rejected for recursive formatting.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Stop CompareToBuilder.reflectionCompare() at the first difference to avoid NoClassDefFoundError when a superclass field type is unavailable.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix ToStringStyle.JSON_STYLE, which produced invalid JSON by writing unquoted object identities for cyclic references.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix an extra level of nesting when appending a self-referential array through the Object[] overloads of ToStringBuilder.</action>
     <!-- ADD -->
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>
