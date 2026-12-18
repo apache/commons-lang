@@ -158,35 +158,6 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * Appends to {@code builder} the comparison of {@code lhs}
-     * to {@code rhs} using the fields defined in {@code clazz}.
-     *
-     * @param lhs  left-hand side object.
-     * @param rhs  right-hand side object.
-     * @param clazz  {@link Class} that defines fields to be compared.
-     * @param builder  {@link CompareToBuilder} to append to.
-     * @param useTransients  whether to compare transient fields.
-     * @param excludeFields  fields to exclude.
-     */
-    private static void reflectionAppend(
-        final Object lhs,
-        final Object rhs,
-        final Class<?> clazz,
-        final CompareToBuilder builder,
-        final boolean useTransients,
-        final String[] excludeFields) {
-
-        final Field[] fields = clazz.getDeclaredFields();
-        final Reflection values = new Reflection();
-        for (int i = 0; i < fields.length && builder.comparison == 0; i++) {
-            final Field field = fields[i];
-            if (acceptField(field, useTransients, excludeFields) && values.read(builder, field, lhs, rhs)) {
-                builder.append(values.left, values.right);
-            }
-        }
-    }
-
-    /**
      * Compares two {@link Object}s via reflection.
      * <p>
      * By default, accessing private fields requires permission to suppress access checks. When {@code "AbstractReflection.forceAccessible"} is
@@ -278,14 +249,20 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
         if (!lhsClass.isInstance(rhs)) {
             throw new ClassCastException();
         }
-        final CompareToBuilder compareToBuilder = new CompareToBuilder();
+        final CompareToBuilder builder = new CompareToBuilder();
+        final Reflection values = new Reflection();
         for (Class<?> clazz = lhsClass; clazz != null; clazz = nextSuperclass(clazz, reflectUpToClass)) {
-            reflectionAppend(lhs, rhs, clazz, compareToBuilder, compareTransients, excludeFields);
-            if (compareToBuilder.comparison != 0) {
-                break;
+            for (final Field field : clazz.getDeclaredFields()) {
+                if (!acceptField(field, compareTransients, excludeFields) || !values.read(builder, field, lhs, rhs)) {
+                    continue;
+                }
+                final int result = builder.append(values.left, values.right).toComparison();
+                if (result != 0) {
+                    return result;
+                }
             }
         }
-        return compareToBuilder.toComparison();
+        return 0;
     }
 
     /**
