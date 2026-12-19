@@ -361,6 +361,23 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     }
 
     /**
+     * Checks unnamed, named, and chained primitive appends.
+     *
+     * @param <T> the wrapper type of the primitive values.
+     * @param first the value to append alone and as the first field.
+     * @param second the value to append as the second field.
+     * @param append unboxes the value and calls the unnamed primitive overload.
+     * @param appendNamed unboxes the value and calls the named primitive overload.
+     */
+    private <T> void assertAppendPrimitive(final T first, final T second, final BiFunction<ToStringBuilder, T, ToStringBuilder> append,
+            final TriFunction<ToStringBuilder, String, T, ToStringBuilder> appendNamed) {
+        assertEquals(baseStr + "[" + first + "]", append.apply(new ToStringBuilder(base), first).toString());
+        assertEquals(baseStr + "[a=" + first + "]", appendNamed.apply(new ToStringBuilder(base), "a", first).toString());
+        final ToStringBuilder builder = appendNamed.apply(new ToStringBuilder(base), "a", first);
+        assertEquals(baseStr + "[a=" + first + ",b=" + second + "]", appendNamed.apply(builder, "b", second).toString());
+    }
+
+    /**
      * Tests ReflectionToStringBuilder setUpToClass().
      */
     @Test
@@ -486,9 +503,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testBoolean() {
-        assertEquals(baseStr + "[true]", new ToStringBuilder(base).append(true).toString());
-        assertEquals(baseStr + "[a=true]", new ToStringBuilder(base).append("a", true).toString());
-        assertEquals(baseStr + "[a=true,b=false]", new ToStringBuilder(base).append("a", true).append("b", false).toString());
+        assertAppendPrimitive(true, false, (b, value) -> b.append(value.booleanValue()), (b, name, value) -> b.append(name, value.booleanValue()));
     }
 
     @Test
@@ -499,9 +514,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testByte() {
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append((byte) 3).toString());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", (byte) 3).toString());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", (byte) 3).append("b", (byte) 4).toString());
+        assertAppendPrimitive((byte) 3, (byte) 4, (b, value) -> b.append(value.byteValue()), (b, name, value) -> b.append(name, value.byteValue()));
     }
 
     @Test
@@ -512,9 +525,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testChar() {
-        assertEquals(baseStr + "[A]", new ToStringBuilder(base).append((char) 65).toString());
-        assertEquals(baseStr + "[a=A]", new ToStringBuilder(base).append("a", (char) 65).toString());
-        assertEquals(baseStr + "[a=A,b=B]", new ToStringBuilder(base).append("a", (char) 65).append("b", (char) 66).toString());
+        assertAppendPrimitive('A', 'B', (b, value) -> b.append(value.charValue()), (b, name, value) -> b.append(name, value.charValue()));
     }
 
     @Test
@@ -555,9 +566,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testDouble() {
-        assertEquals(baseStr + "[3.2]", new ToStringBuilder(base).append(3.2).toString());
-        assertEquals(baseStr + "[a=3.2]", new ToStringBuilder(base).append("a", 3.2).toString());
-        assertEquals(baseStr + "[a=3.2,b=4.3]", new ToStringBuilder(base).append("a", 3.2).append("b", 4.3).toString());
+        assertAppendPrimitive(3.2, 4.3, (b, value) -> b.append(value.doubleValue()), (b, name, value) -> b.append(name, value.doubleValue()));
     }
 
     @Test
@@ -568,9 +577,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testFloat() {
-        assertEquals(baseStr + "[3.2]", new ToStringBuilder(base).append((float) 3.2).toString());
-        assertEquals(baseStr + "[a=3.2]", new ToStringBuilder(base).append("a", (float) 3.2).toString());
-        assertEquals(baseStr + "[a=3.2,b=4.3]", new ToStringBuilder(base).append("a", (float) 3.2).append("b", (float) 4.3).toString());
+        assertAppendPrimitive(3.2f, 4.3f, (b, value) -> b.append(value.floatValue()), (b, name, value) -> b.append(name, value.floatValue()));
     }
 
     @Test
@@ -611,9 +618,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testInt() {
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append(3).toString());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", 3).toString());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", 3).append("b", 4).toString());
+        assertAppendPrimitive(3, 4, (b, value) -> b.append(value.intValue()), (b, name, value) -> b.append(name, value.intValue()));
     }
 
     @Test
@@ -624,9 +629,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testLong() {
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append(3L).toString());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", 3L).toString());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", 3L).append("b", 4L).toString());
+        assertAppendPrimitive(3L, 4L, (b, value) -> b.append(value.longValue()), (b, name, value) -> b.append(name, value.longValue()));
     }
 
     @Test
@@ -865,9 +868,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testShort() {
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append((short) 3).toString());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", (short) 3).toString());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", (short) 3).append("b", (short) 4).toString());
+        assertAppendPrimitive((short) 3, (short) 4, (b, value) -> b.append(value.shortValue()), (b, name, value) -> b.append(name, value.shortValue()));
     }
 
     @Test
