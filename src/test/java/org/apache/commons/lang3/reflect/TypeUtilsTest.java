@@ -420,6 +420,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         private static final long serialVersionUID = 1L;
     }
 
+    /**
+     * Declares a wildcard lower bound that depends on another type parameter.
+     */
+    private static class LowerBound<K, V extends List<? super List<K>>> {
+    }
+
     interface MyComparator<T> {
     }
 
@@ -2245,6 +2251,16 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type box = TypeUtils.parameterize(StaticBound.Box.class, String.class);
         final Type boxes = TypeUtils.parameterize(List.class, box);
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, boxes)));
+    }
+
+    /**
+     * Tests that {@code List<List<String>>} satisfies {@code List<? super List<K>>} when {@code K} is {@code String}.
+     */
+    @Test
+    void testTypesSatisfyVariablesDependentLowerBound() {
+        final Type lists = TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, String.class));
+        final ParameterizedType valid = TypeUtils.parameterize(LowerBound.class, String.class, lists);
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(valid)));
     }
 
     @Test
