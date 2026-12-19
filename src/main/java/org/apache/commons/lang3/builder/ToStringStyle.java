@@ -1566,6 +1566,27 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Appends the delimiter before the next primitive array element or closes the array after the last one.
+     * An empty array needs both delimiters on the first call.
+     *
+     * @param buffer the buffer to populate.
+     * @param index the next element index, starting at zero.
+     * @param length the array length.
+     * @return whether to append the element at this index.
+     */
+    private boolean appendArrayDelimiter(final StringBuffer buffer, final int index, final int length) {
+        if (index == 0) {
+            buffer.append(getArrayStart());
+        }
+        if (index == length) {
+            buffer.append(getArrayEnd());
+            return false;
+        }
+        appendArraySeparator(buffer, index);
+        return true;
+    }
+
+    /**
      * Appends an explicitly supplied object array using the style's detail method.
      *
      * @param buffer the buffer to populate.
@@ -1708,12 +1729,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final boolean[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1735,12 +1753,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final byte[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1762,12 +1777,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final char[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1813,12 +1825,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final double[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1840,12 +1849,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final float[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1885,12 +1891,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final int[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1912,12 +1915,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final long[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1988,12 +1988,9 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final short[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendArraySeparator(buffer, i);
+        for (int i = 0; appendArrayDelimiter(buffer, i, array.length); i++) {
             appendDetail(buffer, fieldName, array[i]);
         }
-        buffer.append(getArrayEnd());
     }
 
     /**

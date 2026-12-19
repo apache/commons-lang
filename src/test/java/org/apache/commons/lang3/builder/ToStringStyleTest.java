@@ -103,6 +103,25 @@ class ToStringStyleTest extends AbstractLangTest {
         assertEquals("arrays={<size=1>,<size=2>,<size=3>,<size=4>,<size=5>,ints=6,<size=7>,<size=8>,<size=9>},", buffer.toString());
     }
 
+    @Test
+    void testPrimitiveArrayElementFormatting() {
+        final ToStringStyle style = new ToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendDetail(final StringBuffer buffer, final String fieldName, final short value) {
+                buffer.append(fieldName).append(value);
+                setArraySeparator(value == 1 ? "|" : "/");
+            }
+        };
+        style.setArrayStart("[");
+        style.setArrayEnd("]");
+        final StringBuffer buffer = new StringBuffer();
+        style.appendDetail(buffer, "s", new short[0]);
+        style.appendDetail(buffer, "s", new short[] { 1, 2, 3 });
+        assertEquals("[][s1|s2/s3]", buffer.toString());
+    }
+
     @ParameterizedTest(name = "useAppendDetail={0}")
     @ValueSource(booleans = { false, true })
     void testReflectionArrayDelegatesToExplicitAppend(final boolean useAppendDetail) {
