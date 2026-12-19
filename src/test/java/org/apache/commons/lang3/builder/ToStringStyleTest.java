@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test case for ToStringStyle.
@@ -99,6 +101,55 @@ class ToStringStyleTest extends AbstractLangTest {
         final StringBuffer buffer = new StringBuffer();
         style.append(buffer, "arrays", arrays, true);
         assertEquals("arrays={<size=1>,<size=2>,<size=3>,<size=4>,<size=5>,ints=6,<size=7>,<size=8>,<size=9>},", buffer.toString());
+    }
+
+    @ParameterizedTest(name = "useAppendDetail={0}")
+    @ValueSource(booleans = { false, true })
+    void testReflectionArrayDelegatesToExplicitAppend(final boolean useAppendDetail) {
+        final ToStringStyle style = new ToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void reflectionAppendArrayDetail(final StringBuffer buffer, final String fieldName, final Object array) {
+                if (useAppendDetail) {
+                    appendDetail(buffer, fieldName, (Object[]) array);
+                } else {
+                    append(buffer, fieldName, (Object[]) array, Boolean.TRUE);
+                }
+            }
+        };
+        style.setUseClassName(false);
+        style.setUseIdentityHashCode(false);
+        final Object[] array = { "value" };
+        assertEquals("[{value}]", ToStringBuilder.reflectionToString(array, style));
+        array[0] = array;
+        assertEquals("[{" + AbstractBuilderTest.expectedIdentity(array) + "}]", ToStringBuilder.reflectionToString(array, style));
+    }
+
+    @Test
+    void testReflectionArrayFormattingOverrides() {
+        final ToStringStyle style = new ToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
+                buffer.append("explicit(");
+                reflectionAppendArrayDetail(buffer, fieldName, array);
+                buffer.append(')');
+            }
+
+            @Override
+            protected void reflectionAppendArrayDetail(final StringBuffer buffer, final String fieldName, final Object array) {
+                buffer.append("reflected");
+                super.reflectionAppendArrayDetail(buffer, fieldName, array);
+            }
+        };
+        style.setUseClassName(false);
+        style.setUseIdentityHashCode(false);
+        final Object[] array = { "value" };
+        assertEquals("[reflected{value}]", ToStringBuilder.reflectionToString(array, style));
+        assertEquals("[explicit(reflected{value})]", new ToStringBuilder(new Object(), style).append(array).build());
+        assertEquals("[reflected{42}]", ToStringBuilder.reflectionToString(new int[] { 42 }, style));
     }
 
     @Test

@@ -178,6 +178,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix HashCodeBuilder.append() producing different hash codes for the same cyclic array passed as Object[] and Object.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix ToStringBuilder and ReflectionToStringBuilder leaving stale root objects in the thread-local registry or removing an existing registration when a custom ToStringStyle throws from appendStart() or appendEnd().</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Clear stale thread-local registrations and traversal state after DiffResult.toString() fails, so later calls print values instead of object identities. Preserve registrations held by enclosing builders.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix ReflectionToStringBuilder adding an extra level of nesting to cyclic object arrays with ToStringStyle.SIMPLE_STYLE and ToStringStyle.NO_CLASS_NAME_STYLE.</action>
     <!-- ADD -->
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>

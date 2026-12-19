@@ -1566,13 +1566,25 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
-     * Formats an object array once along the current path, allowing repeated references on separate branches.
+     * Appends an explicitly supplied object array using the style's detail method.
      *
      * @param buffer the buffer to populate.
      * @param fieldName the field name.
      * @param array the array to append.
      */
     private void appendArrayDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
+        appendArrayDetail(buffer, fieldName, array, ToStringStyle::appendDetail);
+    }
+
+    /**
+     * Formats an object array once along the current path, allowing repeated references on separate branches.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     * @param detail the array formatter.
+     */
+    private void appendArrayDetail(final StringBuffer buffer, final String fieldName, final Object[] array, final ArrayAppender<Object[]> detail) {
         final Object[] path = ARRAY_GUARD.path();
         final int level = ARRAY_GUARD.enter(path, array);
         if (level == CycleGuard.CYCLE) {
@@ -1580,10 +1592,25 @@ public abstract class ToStringStyle implements Serializable {
             return;
         }
         try {
-            appendDetail(buffer, fieldName, array);
+            detail.append(this, buffer, fieldName, array);
         } finally {
             ARRAY_GUARD.exit(path, level, array);
         }
+    }
+
+    /**
+     * Appends each object array element through the style's indexed detail method.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     */
+    private void appendArrayElements(final StringBuffer buffer, final String fieldName, final Object[] array) {
+        buffer.append(getArrayStart());
+        for (int i = 0; i < array.length; i++) {
+            appendDetail(buffer, fieldName, i, array[i]);
+        }
+        buffer.append(getArrayEnd());
     }
 
     /**
@@ -1939,11 +1966,7 @@ public abstract class ToStringStyle implements Serializable {
      * @param array     The array to add to the {@code toString}, not {@code null}.
      */
     protected void appendDetail(final StringBuffer buffer, final String fieldName, final Object[] array) {
-        buffer.append(getArrayStart());
-        for (int i = 0; i < array.length; i++) {
-            appendDetail(buffer, fieldName, i, array[i]);
-        }
-        buffer.append(getArrayEnd());
+        appendObjectArray(buffer, fieldName, array);
     }
 
     /**
@@ -2159,6 +2182,36 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected void appendNullText(final StringBuffer buffer, final String fieldName) {
         buffer.append(getNullText());
+    }
+
+    /**
+     * Shares the element loop between the two array detail methods. An explicit append already guards the array before calling the style's override.
+     *
+     * @param buffer the buffer to populate.
+     * @param fieldName the field name.
+     * @param array the array to append.
+     */
+    private void appendObjectArray(final StringBuffer buffer, final String fieldName, final Object[] array) {
+        if (ARRAY_GUARD.contains(array)) {
+            appendArrayElements(buffer, fieldName, array);
+        } else {
+            appendArrayDetail(buffer, fieldName, array, ToStringStyle::appendArrayElements);
+        }
+    }
+
+    /**
+     * Checks for a cycle before invoking the reflection hook. The hook can delegate to an explicit append, so the formatter that visits the elements
+     * enters the array.
+     *
+     * @param buffer the buffer to populate.
+     * @param array the array to append.
+     */
+    final void appendReflectedArray(final StringBuffer buffer, final Object array) {
+        if (array instanceof Object[] && ARRAY_GUARD.contains(array)) {
+            appendCyclicObject(buffer, null, array);
+        } else {
+            reflectionAppendArrayDetail(buffer, null, array);
+        }
     }
 
     /**
@@ -2622,6 +2675,10 @@ public abstract class ToStringStyle implements Serializable {
      * @since 2.0
      */
     protected void reflectionAppendArrayDetail(final StringBuffer buffer, final String fieldName, final Object array) {
+        if (array instanceof Object[]) {
+            appendObjectArray(buffer, fieldName, (Object[]) array);
+            return;
+        }
         buffer.append(getArrayStart());
         final int length = Array.getLength(array);
         for (int i = 0; i < length; i++) {

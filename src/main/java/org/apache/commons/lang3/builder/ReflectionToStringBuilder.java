@@ -698,7 +698,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return {@code this} instance.
      */
     public ReflectionToStringBuilder reflectionAppendArray(final Object array) {
-        appenTraversal(() -> getStyle().reflectionAppendArrayDetail(getStringBuffer(), null, array));
+        appenTraversal(() -> getStyle().appendReflectedArray(getStringBuffer(), array));
         return this;
     }
 

@@ -216,6 +216,18 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     // See LANG-1337 for more.
     private static final int ARRAYLIST_INITIAL_CAPACITY = 10;
 
+    /**
+     * Checks cyclic array output for styles that include or omit the root identity.
+     *
+     * @param array the cyclic array.
+     * @param detail the expected array contents including the array delimiters.
+     */
+    private static void assertReflectionArrayCycle(final Object[] array, final String detail) {
+        assertReflectionToString(expectedIdentity(array) + "[" + detail + "]", array);
+        assertReflectionToString(detail, array, ToStringStyle.SIMPLE_STYLE);
+        assertReflectionToString("[" + detail + "]", array, ToStringStyle.NO_CLASS_NAME_STYLE);
+    }
+
     private static void assertReflectionToString(final String expected, final Object value) {
         assertEquals(expected, ToStringBuilder.reflectionToString(value));
         assertReflectionToString(expected, value, null);
@@ -676,9 +688,9 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         objects[0][1] = objects;
         objects[1][0] = objects;
         objects[1][1] = objects;
-        final String basicToString = expectedIdentity(objects);
-        assertEquals(basicToString + "[{{" + basicToString + "," + basicToString + "},{" + basicToString + "," + basicToString + "}}]",
-                ToStringBuilder.reflectionToString(objects));
+        final String identity = expectedIdentity(objects);
+        final String row = "{" + identity + "," + identity + "}";
+        assertReflectionArrayCycle(objects, "{" + row + "," + row + "}");
     }
 
     /**
@@ -688,7 +700,7 @@ class ToStringBuilderTest extends AbstractBuilderTest {
     void testReflectionArrayCycle() {
         final Object[] objects = new Object[1];
         objects[0] = objects;
-        assertEquals(expectedIdentity(objects) + "[{" + expectedIdentity(objects) + "}]", ToStringBuilder.reflectionToString(objects));
+        assertReflectionArrayCycle(objects, "{" + expectedIdentity(objects) + "}");
     }
 
     /**
@@ -700,8 +712,22 @@ class ToStringBuilderTest extends AbstractBuilderTest {
         final Object[] objectsLevel2 = new Object[1];
         objects[0] = objectsLevel2;
         objectsLevel2[0] = objects;
-        assertEquals(expectedIdentity(objects) + "[{{" + expectedIdentity(objects) + "}}]", ToStringBuilder.reflectionToString(objects));
-        assertEquals(expectedIdentity(objectsLevel2) + "[{{" + expectedIdentity(objectsLevel2) + "}}]", ToStringBuilder.reflectionToString(objectsLevel2));
+        assertReflectionArrayCycle(objects, "{{" + expectedIdentity(objects) + "}}");
+        assertReflectionArrayCycle(objectsLevel2, "{{" + expectedIdentity(objectsLevel2) + "}}");
+    }
+
+    @Test
+    void testReflectionArrayCycleThroughNestedBuilder() {
+        final Object[] array = new Object[1];
+        array[0] = new Object() {
+            @Override
+            public String toString() {
+                return ToStringBuilder.reflectionToString(array, ToStringStyle.SIMPLE_STYLE);
+            }
+        };
+        final String expected = "{" + expectedIdentity(array) + "}";
+        assertReflectionToString(expected, array, ToStringStyle.SIMPLE_STYLE);
+        assertEquals(expected, new ToStringBuilder(base, ToStringStyle.SIMPLE_STYLE).append(array).build());
     }
 
     @Test
