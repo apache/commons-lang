@@ -301,13 +301,8 @@ class EqualsBuilderReflectJreImplementationTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testRetention() throws Exception {
-        // The following should not retain memory.
-        for (int i = 0; i < Integer.getInteger("testRetention", 10_000); i++) {
-            final Class<?> clazz = TestClassBuilder.defineSimpleClass(getClass().getPackage().getName(), i);
-            assertTrue(newRecursive().append(clazz.newInstance(), clazz.newInstance()).isEquals());
-        }
-        // some retention is checked in super's after().
+    void testRetention() throws ReflectiveOperationException {
+        TestClassBuilder.forEachInstancePair("testRetention", (left, right) -> assertTrue(newRecursive().append(left, right).isEquals()));
     }
 
 }

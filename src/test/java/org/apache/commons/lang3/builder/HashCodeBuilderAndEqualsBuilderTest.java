@@ -135,12 +135,8 @@ class HashCodeBuilderAndEqualsBuilderTest extends AbstractLangTest {
     }
 
     @Test
-    void testRetention() throws Exception {
-        // The following should not retain memory.
-        for (int i = 0; i < Integer.getInteger("testRecursive", 10_000); i++) {
-            final Class<?> clazz = TestClassBuilder.defineSimpleClass(getClass().getPackage().getName(), i);
-            assertEqualsAndHashCodeContract(clazz.newInstance(), clazz.newInstance(), false);
-        }
+    void testRetention() throws ReflectiveOperationException {
+        TestClassBuilder.forEachInstancePair("testRecursive", (left, right) -> assertEqualsAndHashCodeContract(left, right, false));
     }
 
 }

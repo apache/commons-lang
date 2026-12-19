@@ -17,6 +17,9 @@
 
 package org.apache.commons.lang3.builder;
 
+import java.lang.reflect.Constructor;
+import java.util.function.BiConsumer;
+
 import org.apache.commons.lang3.AbstractLangTest;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -56,6 +59,22 @@ public class TestClassBuilder extends AbstractLangTest {
 
     static Class<?> defineSimpleClass(final String packageName, final int i) {
         return defineSimpleClass(packageName.replace('.', '/') + "/C" + i);
+    }
+
+    /**
+     * Runs a retention check on two distinct instances of each generated class.
+     * Each iteration uses a fresh class loader so the class can be unloaded after the check.
+     *
+     * @param countProperty the system property that sets the iteration count, which defaults to 10,000.
+     * @param check the operation to perform on each pair.
+     * @throws ReflectiveOperationException if a generated class cannot be instantiated.
+     */
+    static void forEachInstancePair(final String countProperty, final BiConsumer<Object, Object> check) throws ReflectiveOperationException {
+        final String packageName = TestClassBuilder.class.getPackage().getName();
+        for (int i = 0; i < Integer.getInteger(countProperty, 10_000); i++) {
+            final Constructor<?> constructor = defineSimpleClass(packageName, i).getConstructor();
+            check.accept(constructor.newInstance(), constructor.newInstance());
+        }
     }
 
 }

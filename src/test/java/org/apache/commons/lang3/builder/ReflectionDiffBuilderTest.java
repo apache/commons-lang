@@ -618,15 +618,8 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
-    void testRetention() throws Exception {
-        // The following should not retain memory.
-        for (int i = 0; i < Integer.getInteger("testRecursive", 10_000); i++) {
-            final Class<?> clazz = TestClassBuilder.defineSimpleClass(getClass().getPackage().getName(), i);
-            final Object firstObject = clazz.newInstance();
-            final Object secondObject = clazz.newInstance();
-            final ReflectionDiffBuilder<Object> reflectionDiffBuilder = new ReflectionDiffBuilder<>(firstObject, secondObject, SHORT_STYLE);
-            assertNotNull(reflectionDiffBuilder.build());
-        }
+    void testRetention() throws ReflectiveOperationException {
+        TestClassBuilder.forEachInstancePair("testRecursive", (left, right) -> assertNotNull(new ReflectionDiffBuilder<>(left, right, SHORT_STYLE).build()));
     }
 
     @Test
