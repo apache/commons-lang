@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.apache.commons.lang3.ArraySorter;
@@ -130,10 +131,7 @@ public abstract class AbstractReflection {
      * @return whether the field is eligible before checking exclusion lists and annotations.
      */
     static boolean acceptField(final Field field, final boolean useTransients) {
-        final int modifiers = field.getModifiers();
-        return !Modifier.isStatic(modifiers)
-                && (useTransients || !Modifier.isTransient(modifiers))
-                && field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) < 0;
+        return acceptField(field, Boolean.valueOf(useTransients), Boolean::booleanValue, ignored -> false);
     }
 
     /**
@@ -146,6 +144,24 @@ public abstract class AbstractReflection {
      */
     static boolean acceptField(final Field field, final boolean useTransients, final String[] excludeFields) {
         return acceptField(field, useTransients) && !ArrayUtils.contains(excludeFields, field.getName());
+    }
+
+    /**
+     * Rejects field names containing {@code $}, then checks the transient and static modifiers in that order.
+     * Passing the settings separately lets callers reuse predicates without capturing the builder or flag for each field.
+     *
+     * @param <T> the type of the settings.
+     * @param field the field to test.
+     * @param settings the source of the inclusion settings.
+     * @param useTransients tests whether to include transient fields.
+     * @param useStatics tests whether to include static fields.
+     * @return whether the field is eligible before checking field lists and annotations.
+     */
+    static <T> boolean acceptField(final Field field, final T settings, final Predicate<T> useTransients, final Predicate<T> useStatics) {
+        final int modifiers = field.getModifiers();
+        return field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) < 0
+                && (!Modifier.isTransient(modifiers) || useTransients.test(settings))
+                && (!Modifier.isStatic(modifiers) || useStatics.test(settings));
     }
 
     /**

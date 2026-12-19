@@ -18,12 +18,10 @@
 package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.function.BiConsumer;
 
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.ClassUtils;
 
 /**
  * Assists in implementing {@link Object#toString()} methods using reflection.
@@ -562,19 +560,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @return Whether or not to append the given {@link Field}.
      */
     protected boolean accept(final Field field) {
-        if (field.getName().indexOf(ClassUtils.INNER_CLASS_SEPARATOR_CHAR) != -1) {
-            // Reject field from inner class.
-            return false;
-        }
-        if (Modifier.isTransient(field.getModifiers()) && !isAppendTransients()) {
-            // Reject transient fields.
-            return false;
-        }
-        if (Modifier.isStatic(field.getModifiers()) && !isAppendStatics()) {
-            // Reject static fields.
-            return false;
-        }
-        if (containsFieldName(excludeFieldNames, field)) {
+        if (!acceptField(field, this, ReflectionToStringBuilder::isAppendTransients, ReflectionToStringBuilder::isAppendStatics)
+                || containsFieldName(excludeFieldNames, field)) {
             return false;
         }
         if (ArrayUtils.isNotEmpty(includeFieldNames)) {

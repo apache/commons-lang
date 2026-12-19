@@ -22,11 +22,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -63,6 +66,15 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
         JsonValue(final String value) {
             this.value = value;
         }
+    }
+
+    /**
+     * Only the combined field should trigger the modifier settings.
+     */
+    static final class ModifierFields {
+        public static final transient int combined = 1;
+        public static final transient int with$separator = 2;
+        public final int value = 3;
     }
 
     @Test
@@ -102,6 +114,27 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
     void testJsonStyleUnicodeSupplementaryCharacter() {
         assertEquals("{\"value\":\"\\uD83D\\uDE00\"}",
                 ReflectionToStringBuilder.toString(new JsonValue("\uD83D\uDE00"), ToStringStyle.JSON_STYLE));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testModifierChecksShortCircuit(final boolean includeTransients, final boolean includeStatics) {
+        final List<String> calls = new ArrayList<>();
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new ModifierFields(), ToStringStyle.NO_CLASS_NAME_STYLE) {
+            @Override
+            public boolean isAppendStatics() {
+                calls.add("statics");
+                return includeStatics;
+            }
+
+            @Override
+            public boolean isAppendTransients() {
+                calls.add("transients");
+                return includeTransients;
+            }
+        };
+        assertEquals(includeTransients && includeStatics ? "[combined=1,value=3]" : "[value=3]", builder.build());
+        assertEquals(includeTransients ? Arrays.asList("transients", "statics") : Collections.singletonList("transients"), calls);
     }
 
     @Test
