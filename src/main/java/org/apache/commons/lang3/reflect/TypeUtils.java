@@ -940,6 +940,39 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether {@code type} is a raw type, or has a raw type among the supertypes that lead from it to {@code toClass}.
+     *
+     * @param type    The type to test, assignable to {@code toClass}.
+     * @param toClass The class at which to stop.
+     * @return Whether {@code type} or one of its supertypes on the way to {@code toClass} is a raw type.
+     */
+    private static boolean hasRawSupertype(final Type type, final Class<?> toClass) {
+        if (type instanceof Class<?>) {
+            final Class<?> cls = (Class<?>) type;
+            return isRawGenericClass(cls) || !cls.isPrimitive() && !toClass.equals(cls) && hasRawSupertype(getClosestParentType(cls, toClass), toClass);
+        }
+        if (type instanceof ParameterizedType) {
+            final Class<?> cls = getRawType((ParameterizedType) type);
+            return !toClass.equals(cls) && hasRawSupertype(getClosestParentType(cls, toClass), toClass);
+        }
+        final Type[] bounds;
+        if (type instanceof TypeVariable<?>) {
+            bounds = getImplicitBounds((TypeVariable<?>) type);
+        } else if (type instanceof WildcardType) {
+            bounds = getImplicitUpperBounds((WildcardType) type);
+        } else {
+            return false;
+        }
+        for (final Type bound : bounds) {
+            // the first bound that is assignable to the target class supplies the type arguments
+            if (isAssignable(bound, toClass)) {
+                return hasRawSupertype(bound, toClass);
+            }
+        }
+        return false;
+    }
+
+    /**
      * Tests whether following the owner types of the given type leads back to a type that was already seen. Only a custom {@link ParameterizedType} can do that.
      *
      * @param type The type whose owner chain to check.
@@ -1046,8 +1079,9 @@ public class TypeUtils {
         final Type toComponentType = toGenericArrayType.getGenericComponentType();
         if (type instanceof Class<?>) {
             final Class<?> cls = (Class<?>) type;
-            // compare the component types
-            return cls.isArray() && isAssignable(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
+            // compare the component types; boxing does not apply to the component type of an array
+            return cls.isArray() && !cls.getComponentType().isPrimitive()
+                    && isAssignable(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
         }
         if (type instanceof GenericArrayType) {
             // compare the component types
@@ -1170,6 +1204,9 @@ public class TypeUtils {
                 }
             }
         }
+        // A raw type has no type arguments of its own, so the type arguments it passes to its supertypes are only known as far as they do not mention
+        // its type parameters. Those are compared leniently, as unchecked conversion applies to a raw type and to its subtypes.
+        final boolean allowUncheckedArguments = allowUnchecked && hasRawSupertype(type, toClass);
         // now to check each type argument
         for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
             final TypeVariable<?> var = assignment.getKey();
@@ -1190,9 +1227,9 @@ public class TypeUtils {
             // parameters must either be absent from the subject type, within
             // the bounds of the wildcard type, or be an exact match to the
             // parameters of the target type. Unchecked conversion does not
-            // apply inside a type argument.
+            // apply inside a type argument, unless the subject type is raw.
             if (fromTypeArg != null && toTypeArg != null && !toTypeArg.equals(fromTypeArg)
-                    && !(toTypeArg instanceof WildcardType && isAssignable(fromTypeArg, toTypeArg, typeVarAssigns, false))) {
+                    && !(toTypeArg instanceof WildcardType && isAssignable(fromTypeArg, toTypeArg, typeVarAssigns, allowUncheckedArguments))) {
                 return false;
             }
         }
@@ -1323,7 +1360,7 @@ public class TypeUtils {
             for (Type toBound : toUpperBounds) {
                 // if there are assignments for unresolved type variables,
                 // now's the time to substitute them.
-                toBound = substituteTypeVariables(toBound, typeVarAssigns);
+                toBound = resolveTypeVariable(toBound, typeVarAssigns);
                 // at least one upper bound of the subject type has to be assignable to
                 // each upper bound of the target type
                 boolean satisfied = false;
@@ -1340,7 +1377,7 @@ public class TypeUtils {
             for (Type toBound : toLowerBounds) {
                 // if there are assignments for unresolved type variables,
                 // now's the time to substitute them.
-                toBound = substituteTypeVariables(toBound, typeVarAssigns);
+                toBound = resolveTypeVariable(toBound, typeVarAssigns);
                 // each lower bound of the target type has to be assignable to
                 // each lower bound of the subject type
                 for (final Type bound : lowerBounds) {
@@ -1354,14 +1391,14 @@ public class TypeUtils {
         for (final Type toBound : toUpperBounds) {
             // if there are assignments for unresolved type variables,
             // now's the time to substitute them.
-            if (!isAssignable(type, substituteTypeVariables(toBound, typeVarAssigns), typeVarAssigns, allowUnchecked)) {
+            if (!isAssignable(type, resolveTypeVariable(toBound, typeVarAssigns), typeVarAssigns, allowUnchecked)) {
                 return false;
             }
         }
         for (final Type toBound : toLowerBounds) {
             // if there are assignments for unresolved type variables,
             // now's the time to substitute them.
-            if (!isAssignable(substituteTypeVariables(toBound, typeVarAssigns), type, typeVarAssigns, allowUnchecked)) {
+            if (!isAssignable(resolveTypeVariable(toBound, typeVarAssigns), type, typeVarAssigns, allowUnchecked)) {
                 return false;
             }
         }
@@ -1413,6 +1450,21 @@ public class TypeUtils {
             return false;
         }
         return value == null ? !(type instanceof Class<?>) || !((Class<?>) type).isPrimitive() : isAssignable(value.getClass(), type, null);
+    }
+
+    /**
+     * Gets the assignment of a type variable, or the type itself when it is not a type variable or has no assignment. A type variable without an assignment
+     * stands for itself.
+     *
+     * @param type           The type to resolve.
+     * @param typeVarAssigns The map with type variables, may be {@code null}.
+     * @return The assigned type, or {@code type}.
+     */
+    private static Type resolveTypeVariable(final Type type, final Map<TypeVariable<?>, Type> typeVarAssigns) {
+        if (type instanceof TypeVariable<?> && typeVarAssigns != null) {
+            return ObjectUtils.defaultIfNull(typeVarAssigns.get(type), type);
+        }
+        return type;
     }
 
     /**
@@ -1814,7 +1866,10 @@ public class TypeUtils {
             final TypeVariable<?> typeVar = entry.getKey();
             final Type type = entry.getValue();
             for (final Type bound : getImplicitBounds(typeVar)) {
-                if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
+                // Substitute the assignments into the whole bound, including type arguments, wildcard bounds, array components and owner types. The
+                // bare bound must have an assignment; a variable nested in the bound that has none stands for itself.
+                final Type toType = unrollVariables(typeVariableMap, substituteTypeVariables(bound, typeVariableMap), new HashSet<>(), newIdentitySet(), true);
+                if (!isAssignable(type, toType, typeVariableMap)) {
                     return false;
                 }
             }

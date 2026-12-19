@@ -349,6 +349,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         }
     }
 
+    /**
+     * Declares a bound whose nested wildcards refer to a type parameter of the enclosing class.
+     */
+    private static class EnclosingBound<T> {
+        class Inner<V extends List<? extends List<? extends T>>> {
+        }
+    }
+
     private static class GenericNumberOwner<T> {
         class Member implements TestIF<Number> {
         }
@@ -519,6 +527,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class ParameterizedRawTestImpl<T> extends TestImpl {
     }
 
+    /**
+     * Passes its type parameter to its superclass inside a type argument, so that the raw type has a type argument that mentions it.
+     */
+    private static class RawElements<T> extends ArrayList<List<T>> {
+        private static final long serialVersionUID = 1L;
+    }
+
+    private static class RawElementsChild extends RawElements {
+        private static final long serialVersionUID = 1L;
+    }
+
     private static class RawGenericNumberTestImpl<T> extends NumberTestImpl {
     }
 
@@ -526,6 +545,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     private static class RawTestImpl extends TestImpl {
+    }
+
+    /**
+     * Declares bounds that depend on another type parameter in a wildcard lower bound, a nested wildcard lower bound, an array component and an owner type.
+     */
+    private static class SiblingBounds<K, L extends Comparable<? super List<K>>, N extends List<? extends List<? super Comparable<K>>>,
+            A extends List<? super K[]>, O extends List<? super SiblingBounds.Owner<K>.Inner>> {
+        static class Owner<T> {
+            class Inner {
+            }
+        }
     }
 
     /**
@@ -731,6 +761,34 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                     Stream.concat(Stream.of(m.getGenericParameterTypes()),
                     Stream.concat(Stream.of(m.getGenericReturnType()), Stream.of(m.getTypeParameters())))));
         // @formatter:on
+    }
+
+    static Stream<Arguments> testTypesSatisfyVariables_SiblingBounds() {
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        final Type integers = TypeUtils.parameterize(List.class, Integer.class);
+        final Type stringComparable = TypeUtils.parameterize(Comparable.class, String.class);
+        final Type integerComparable = TypeUtils.parameterize(Comparable.class, Integer.class);
+        final Type stringInner = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(SiblingBounds.Owner.class, String.class),
+                SiblingBounds.Owner.Inner.class);
+        final Type integerInner = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(SiblingBounds.Owner.class, Integer.class),
+                SiblingBounds.Owner.Inner.class);
+        return Stream.of(
+                // L extends Comparable<? super List<K>>
+                Arguments.of("L", String.class, TypeUtils.parameterize(Comparable.class, strings), true),
+                Arguments.of("L", String.class, TypeUtils.parameterize(Comparable.class, TypeUtils.wildcardType().withLowerBounds(strings).build()), true),
+                Arguments.of("L", String.class, TypeUtils.parameterize(Comparable.class, integers), false),
+                // N extends List<? extends List<? super Comparable<K>>>
+                Arguments.of("N", String.class, TypeUtils.parameterize(ArrayList.class, TypeUtils.parameterize(List.class, stringComparable)), true),
+                Arguments.of("N", String.class, TypeUtils.parameterize(ArrayList.class, TypeUtils.parameterize(List.class, integerComparable)), false),
+                // A extends List<? super K[]>
+                Arguments.of("A", String.class, TypeUtils.parameterize(List.class, String[].class), true),
+                Arguments.of("A", String.class, TypeUtils.parameterize(List.class, Object[].class), true),
+                Arguments.of("A", String.class, TypeUtils.parameterize(List.class, Integer[].class), false),
+                Arguments.of("A", strings, TypeUtils.parameterize(List.class, TypeUtils.genericArrayType(strings)), true),
+                Arguments.of("A", strings, TypeUtils.parameterize(List.class, TypeUtils.genericArrayType(integers)), false),
+                // O extends List<? super Owner<K>.Inner>
+                Arguments.of("O", String.class, TypeUtils.parameterize(List.class, stringInner), true),
+                Arguments.of("O", String.class, TypeUtils.parameterize(List.class, integerInner), false));
     }
 
     static Stream<Arguments> testTypesSatisfyVariables_NestedWildcardBounds() {
@@ -1719,6 +1777,42 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 () -> String.format("TypeUtils.isAssignable(%s, %s)", testType, paramType));
     }
 
+    /**
+     * Tests that boxing does not apply to the component type of an array inside a type argument: {@code List<int[]>} is neither a
+     * {@code List<? extends Comparable<String>[]>} nor a {@code List<? extends Comparable<Integer>[]>}.
+     */
+    @Test
+    void testIsAssignablePrimitiveArrayArgumentToGenericArrayWildcard() {
+        final Type ints = TypeUtils.parameterize(List.class, int[].class);
+        final Type stringComparables = TypeUtils.genericArrayType(TypeUtils.parameterize(Comparable.class, String.class));
+        assertFalse(TypeUtils.isAssignable(ints, TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(stringComparables).build())));
+        final Type integerComparables = TypeUtils.genericArrayType(TypeUtils.parameterize(Comparable.class, Integer.class));
+        final Type to = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(integerComparables).build());
+        assertFalse(TypeUtils.isAssignable(ints, to));
+        assertTrue(TypeUtils.isAssignable(TypeUtils.parameterize(List.class, Integer[].class), to));
+    }
+
+    /**
+     * Tests that a raw type, and a type with a raw supertype, remain assignable to a parameterized supertype whose wildcard type argument is compared
+     * with a type argument that mentions a type parameter of the raw type.
+     */
+    @Test
+    void testIsAssignableRawTypeToNestedWildcard() {
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        final Type extendsStrings = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(strings).build());
+        final Type superStrings = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(strings).build());
+        for (final Type to : new Type[] { extendsStrings, superStrings }) {
+            assertTrue(TypeUtils.isAssignable(RawElements.class, to), () -> "RawElements to " + to);
+            assertTrue(TypeUtils.isAssignable(RawElementsChild.class, to), () -> "RawElementsChild to " + to);
+            assertTrue(TypeUtils.isAssignable(TypeUtils.wildcardType().withUpperBounds(RawElements.class).build(), to), () -> "? extends RawElements to " + to);
+            assertTrue(TypeUtils.isAssignable(RawElements[].class, TypeUtils.genericArrayType(to)), () -> "RawElements[] to " + to + "[]");
+            assertTrue(TypeUtils.isInstance(new RawElements<String>(), to), () -> "RawElements instance of " + to);
+        }
+        // a parameterized subject is not raw
+        assertFalse(TypeUtils.isAssignable(TypeUtils.parameterize(RawElements.class, Integer.class), extendsStrings));
+        assertTrue(TypeUtils.isAssignable(TypeUtils.parameterize(RawElements.class, String.class), extendsStrings));
+    }
+
     @Test
     void testIsAssignableGenericClassHierarchy() throws NoSuchFieldException {
         /*
@@ -2263,11 +2357,44 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(valid)));
     }
 
+    /**
+     * Tests that a type variable without an assignment stands for itself when it is nested in a wildcard bound, here the {@code T} of the enclosing
+     * class in {@code V extends List<? extends List<? extends T>>}.
+     */
+    @Test
+    void testTypesSatisfyVariablesEnclosingVariableInNestedWildcard() {
+        final TypeVariable<?> enclosing = EnclosingBound.class.getTypeParameters()[0];
+        final TypeVariable<?> variable = EnclosingBound.Inner.class.getTypeParameters()[0];
+        final Type lists = TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, enclosing));
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, lists)));
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(enclosing, String.class);
+        typeVarAssigns.put(variable, TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, String.class)));
+        assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+        typeVarAssigns.put(variable, TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, Integer.class)));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+    }
+
     @Test
     void testTypesSatisfyVariablesNestedWildcard() {
         final TypeVariable<?> variable = Bound.class.getTypeParameters()[0];
         final Type strings = TypeUtils.parameterize(List.class, String.class);
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, strings)));
+    }
+
+    /**
+     * Tests bounds that refer to another type parameter {@code K} inside wildcard bounds, array components and owner types.
+     */
+    @ParameterizedTest(name = "K = {1}, {0} = {2}: {3}")
+    @MethodSource
+    void testTypesSatisfyVariables_SiblingBounds(final String variableName, final Type keyType, final Type type, final boolean expected) {
+        final TypeVariable<?>[] typeParameters = SiblingBounds.class.getTypeParameters();
+        final TypeVariable<?> variable = Stream.of(typeParameters).filter(typeParameter -> typeParameter.getName().equals(variableName)).findFirst()
+                .orElseThrow(IllegalArgumentException::new);
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(typeParameters[0], keyType);
+        typeVarAssigns.put(variable, type);
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(typeVarAssigns), () -> typeVarAssigns.toString());
     }
 
     @ParameterizedTest(name = "{0} = {1}: {2}")
