@@ -453,6 +453,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class RawTestImpl extends TestImpl {
     }
 
+    /**
+     * Declares a wildcard bound that refers to a static nested class.
+     */
+    private static class StaticBound<T extends List<? extends StaticBound.Box<?>>> {
+        static class Box<E> {
+        }
+    }
+
     public class Tester implements This<String, B> {
         // empty
     }
@@ -2078,6 +2086,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         typeVarAssigns.put(getClass().getMethod("stub3").getTypeParameters()[0], Integer.class);
         assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
         assertNullPointerException(() -> TypeUtils.typesSatisfyVariables(null));
+    }
+
+    /**
+     * Tests that {@code Box<String>} satisfies {@code Box<?>} independently of the enclosing class's type parameter.
+     */
+    @Test
+    void testTypesSatisfyVariablesBoundWithStaticNestedClass() {
+        final TypeVariable<?> variable = StaticBound.class.getTypeParameters()[0];
+        final Type box = TypeUtils.parameterize(StaticBound.Box.class, String.class);
+        final Type boxes = TypeUtils.parameterize(List.class, box);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, boxes)));
     }
 
     @Test
