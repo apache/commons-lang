@@ -164,6 +164,15 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
         }
     }
 
+    /**
+     * Holds the prefixed name and values passed to the append overloads. One instance serves all fields of a nested result.
+     */
+    private static final class NestedField {
+        private Object left;
+        private String name;
+        private Object right;
+    }
+
     private static final class SDiff<T> extends Diff<T> {
 
         private static final long serialVersionUID = 1L;
@@ -231,9 +240,16 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
             guard.exit(path, level, left, right);
         }
     }
+
     private final List<Diff<?>> diffs;
     private final boolean equals;
     private final T left;
+
+    /**
+     * The nested difference currently being appended, or {@code null} during ordinary comparisons.
+     */
+    private NestedField nestedField;
+
     private final T right;
     private final ToStringStyle style;
 
@@ -381,10 +397,12 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
     }
 
     /**
-     * Appends diffs from another {@link DiffResult}.
+     * Appends differences from another {@link DiffResult}, prefixing each nested field name with {@code fieldName} and a dot.
      *
      * <p>
-     * Useful this method to compare properties which are themselves Diffable and would like to know which specific part of it is different.
+     * Unless this builder's initial equality check found the objects equal, this method reads the nested values at append time without comparing them
+     * again. It retains each recorded difference even if the values have since become equal. When appending a result from this builder, it copies only
+     * the differences present at the start of the call.
      * </p>
      *
      * <pre>{@code
@@ -420,7 +438,27 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
         if (skip) {
             return this;
         }
-        diffResult.getDiffs().forEach(diff -> append(fieldName + "." + diff.getFieldName(), diff.getLeft(), diff.getRight()));
+        final List<Diff<?>> nestedDiffs = diffResult.getDiffs();
+        // A result built by this builder shares its list, so only visit the original entries.
+        final int size = nestedDiffs.size();
+        if (size == 0) {
+            return this;
+        }
+        final NestedField previous = nestedField;
+        final NestedField current = new NestedField();
+        for (int i = 0; i < size; i++) {
+            final Diff<?> diff = nestedDiffs.get(i);
+            current.name = fieldName + "." + diff.getFieldName();
+            current.left = diff.getLeft();
+            current.right = diff.getRight();
+            // Preserve append overrides, including those that append another nested result.
+            nestedField = current;
+            try {
+                append(current.name, current.left, current.right);
+            } finally {
+                nestedField = previous;
+            }
+        }
         return this;
     }
 
@@ -591,7 +629,7 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
             return append(fieldName, (Object[]) lhs, (Object[]) rhs);
         }
         // Compare non-arrays and arrays with incompatible types as objects.
-        return Objects.equals(lhs, rhs) ? this : add(fieldName, () -> lhs, () -> rhs, Object.class);
+        return !isNestedField(fieldName, lhs, rhs) && Objects.equals(lhs, rhs) ? this : add(fieldName, () -> lhs, () -> rhs, Object.class);
     }
 
     /**
@@ -604,7 +642,10 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
      * @throws NullPointerException Thrown if field name is {@code null}.
      */
     public DiffBuilder<T> append(final String fieldName, final Object[] lhs, final Object[] rhs) {
-        return skipField(fieldName) || Arrays.equals(lhs, rhs) ? this : add(fieldName, () -> lhs, () -> rhs, Object[].class);
+        if (skipField(fieldName)) {
+            return this;
+        }
+        return !isNestedField(fieldName, lhs, rhs) && Arrays.equals(lhs, rhs) ? this : add(fieldName, () -> lhs, () -> rhs, Object[].class);
     }
 
     /**
@@ -669,6 +710,18 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
      */
     T getRight() {
         return right;
+    }
+
+    /**
+     * Checks for the same field name and identical value references so an override can compare other fields or substitute values.
+     *
+     * @param fieldName the field name.
+     * @param lhs the left value.
+     * @param rhs the right value.
+     * @return whether this is the current nested difference.
+     */
+    private boolean isNestedField(final String fieldName, final Object lhs, final Object rhs) {
+        return nestedField != null && nestedField.left == lhs && nestedField.right == rhs && fieldName.equals(nestedField.name);
     }
 
     /**

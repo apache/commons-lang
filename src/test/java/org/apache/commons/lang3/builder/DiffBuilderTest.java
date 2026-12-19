@@ -17,12 +17,15 @@
 package org.apache.commons.lang3.builder;
 
 import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -36,6 +39,24 @@ import org.junit.jupiter.api.Test;
  * Tests {@link DiffBuilder}.
  */
 class DiffBuilderTest extends AbstractBuilderTest {
+
+    /**
+     * Counts field comparisons independently of the builder's initial equality check.
+     */
+    private static final class CountingValue {
+        private int comparisons;
+
+        @Override
+        public boolean equals(final Object obj) {
+            comparisons++;
+            return this == obj;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
+    }
 
     /**
      * Test fixture.
@@ -206,6 +227,15 @@ class DiffBuilderTest extends AbstractBuilderTest {
         return forceAccessible;
     }
 
+    /**
+     * Creates a builder for unequal objects so that field comparisons are enabled.
+     *
+     * @return a new diff builder.
+     */
+    private static DiffBuilder<String> newDiffBuilder() {
+        return DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+    }
+
     @Test
     void testArraysEqual() {
         assertEqualArraysProduceNoDiff(DiffBuilder.<String>builder().setLeft("String1").setRight("String2").setStyle(SHORT_STYLE).build());
@@ -251,10 +281,34 @@ class DiffBuilderTest extends AbstractBuilderTest {
         final TypeTestClass class1 = new TypeTestClass();
         final TypeTestClass class2 = new TypeTestClass();
         class2.intField = 2;
-        final DiffResult<TypeTestClass> list = new DiffBuilder<>(class1, class2, SHORT_STYLE).append("prop1", class1.diff(class2)).build();
+        final DiffBuilder<TypeTestClass> builder = DiffBuilder.<TypeTestClass>builder().setLeft(class1).setRight(class2).setStyle(SHORT_STYLE).build();
+        final DiffResult<TypeTestClass> list = builder.append("prop1", class1.diff(class2)).build();
         if (assertSingleAccessibleDiff(list)) {
             assertEquals("prop1.int", list.getDiffs().get(0).getFieldName());
         }
+    }
+
+    @Test
+    void testDiffResultAppendsOwnResultOnce() {
+        final DiffBuilder<String> builder = newDiffBuilder().append("number", 1, 2).append("name", "a", "b");
+        final List<Diff<?>> diffs = builder.append("copy", builder.build()).build().getDiffs();
+        assertEquals(4, diffs.size());
+        assertEquals("copy.number", diffs.get(2).getFieldName());
+        assertEquals("copy.name", diffs.get(3).getFieldName());
+    }
+
+    @Test
+    void testDiffResultDoesNotCompareValuesAgain() {
+        final CountingValue left = new CountingValue();
+        final Object right = new Object();
+        final DiffResult<String> child = newDiffBuilder().append("value", left, right).build();
+        final DiffBuilder<String> parent = newDiffBuilder();
+        assertSame(parent, parent.append("child", child));
+        assertEquals(1, left.comparisons);
+        final Diff<?> diff = parent.build().getDiffs().get(0);
+        assertEquals("child.value", diff.getFieldName());
+        assertSame(left, diff.getLeft());
+        assertSame(right, diff.getRight());
     }
 
     @Test
@@ -269,18 +323,73 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testDiffResultRejectsNullFieldName() {
-        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
-        final DiffResult<String> childDiff = DiffBuilder.<String>builder().setLeft("left").setRight("right").build()
-                .append("child", 1, 2).build();
+        final DiffBuilder<String> builder = newDiffBuilder();
+        final DiffResult<String> childDiff = newDiffBuilder().append("child", 1, 2).build();
         assertNullPointerException(() -> builder.append(null, childDiff));
         assertEquals(0, builder.build().getNumberOfDiffs());
     }
 
     @Test
     void testDiffResultRejectsNullFieldNameWhenEmpty() {
-        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        final DiffBuilder<String> builder = newDiffBuilder();
         final DiffResult<String> empty = builder.build();
         assertNullPointerException(() -> builder.append(null, empty));
+    }
+
+    @Test
+    void testDiffResultRespectsAppendOverrides() {
+        final String[] left = { "a" };
+        final String[] right = { "b" };
+        final DiffResult<String> child = newDiffBuilder().append("first", " a", "a").append("last", "b", "b ").append("names", left, right).build();
+        final DiffResult<String> other = newDiffBuilder().append("flag", false, true).build();
+        right[0] = "a";
+        final List<String> arrayFields = new ArrayList<>();
+        final DiffBuilder<String> parent = new DiffBuilder<String>("left", "right", SHORT_STYLE) {
+            @Override
+            public DiffBuilder<String> append(final String fieldName, final Object lhs, final Object rhs) {
+                if (lhs instanceof String && rhs instanceof String) {
+                    return super.append(fieldName, ((String) lhs).trim(), ((String) rhs).trim());
+                }
+                return super.append(fieldName, lhs, rhs);
+            }
+
+            @Override
+            public DiffBuilder<String> append(final String fieldName, final Object[] lhs, final Object[] rhs) {
+                arrayFields.add(fieldName);
+                // Appending another result must preserve the original field and its values.
+                super.append("other", other);
+                // The arrays are now equal. Only their recorded difference should be retained.
+                super.append("current", lhs, rhs);
+                return super.append(fieldName, lhs, rhs);
+            }
+        };
+        final List<Diff<?>> diffs = parent.append("child", child).build().getDiffs();
+        assertEquals(Collections.singletonList("child.names"), arrayFields);
+        assertEquals(2, diffs.size());
+        assertEquals("other.flag", diffs.get(0).getFieldName());
+        assertEquals("child.names", diffs.get(1).getFieldName());
+    }
+
+    @Test
+    void testDiffResultRetainsDifferencesWhenArraysChange() {
+        final int[] numbers = { 2 };
+        final String[] leftNames = { "a" };
+        final String[] rightNames = { "b" };
+        final DiffResult<String> child = newDiffBuilder().append("numbers", new int[] { 1 }, numbers).append("names", leftNames, rightNames).build();
+        numbers[0] = 1;
+        rightNames[0] = "a";
+        final DiffBuilder<String> parent = newDiffBuilder().append("child", child);
+        // A regular append of the same field and arrays must still compare them.
+        final List<Diff<?>> diffs = parent.append("child.names", leftNames, rightNames).build().getDiffs();
+        assertEquals(2, diffs.size());
+        // Primitive arrays are boxed when the parent reads them. Reference arrays retain their identity.
+        numbers[0] = 3;
+        assertEquals("child.numbers", diffs.get(0).getFieldName());
+        assertArrayEquals(new Integer[] { 1 }, (Integer[]) diffs.get(0).getLeft());
+        assertArrayEquals(new Integer[] { 1 }, (Integer[]) diffs.get(0).getRight());
+        assertEquals("child.names", diffs.get(1).getFieldName());
+        assertSame(leftNames, diffs.get(1).getLeft());
+        assertSame(rightNames, diffs.get(1).getRight());
     }
 
     @Test
@@ -390,7 +499,7 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testNullFieldNameWithEqualArrayValues() {
-        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        final DiffBuilder<String> builder = newDiffBuilder();
         assertNullPointerException(() -> builder.append(null, new boolean[] { true }, new boolean[] { true }));
         assertNullPointerException(() -> builder.append(null, new byte[] { 1 }, new byte[] { 1 }));
         assertNullPointerException(() -> builder.append(null, new char[] { 'a' }, new char[] { 'a' }));
@@ -410,7 +519,7 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testNullFieldNameWithEqualPrimitiveValues() {
-        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        final DiffBuilder<String> builder = newDiffBuilder();
         assertNullPointerException(() -> builder.append(null, true, true));
         assertNullPointerException(() -> builder.append(null, (byte) 1, (byte) 1));
         assertNullPointerException(() -> builder.append(null, 'a', 'a'));
@@ -423,7 +532,7 @@ class DiffBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testNullFieldNameWithObjectValues() {
-        final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("left").setRight("right").build();
+        final DiffBuilder<String> builder = newDiffBuilder();
         assertEquals("fieldName", assertNullPointerException(() -> builder.append(null, "a", "a")).getMessage());
         assertNullPointerException(() -> builder.append(null, (Object) null, null));
         assertEquals("fieldName", assertNullPointerException(() -> builder.append(null, "a", "b")).getMessage());
@@ -566,19 +675,11 @@ class DiffBuilderTest extends AbstractBuilderTest {
     @Test
     void testTriviallyEqualObjectsSkipFieldComparisons() {
         final DiffBuilder<String> builder = DiffBuilder.<String>builder().setLeft("same").setRight("same").build();
-        final Object value = new Object() {
-            @Override
-            public boolean equals(final Object obj) {
-                throw new AssertionError("Unexpected field comparison");
-            }
-
-            @Override
-            public int hashCode() {
-                return 1;
-            }
-        };
+        final CountingValue value = new CountingValue();
         assertSame(builder, builder.append("object", value, "other"));
         assertSame(builder, builder.append("array", new Object[] { value }, new Object[] { "other" }));
+        assertSame(builder, builder.append("child", newDiffBuilder().append("value", 1, 2).build()));
+        assertEquals(0, value.comparisons);
         assertEquals(0, builder.build().getNumberOfDiffs());
     }
 
