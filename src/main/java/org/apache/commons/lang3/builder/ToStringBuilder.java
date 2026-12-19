@@ -369,18 +369,7 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
         this.buffer = builder.buffer != null ? builder.buffer : new StringBuffer(512);
         this.object = builder.object;
         this.traversal = ToStringStyle.getTraversal(buffer);
-        this.registration = ToStringStyle.registerRoot(buffer, object, part);
-        boolean started = false;
-        try {
-            appenTraversal(() -> style.appendStart(buffer, object));
-            started = true;
-        } finally {
-            if (!started && registration == null) {
-                ToStringStyle.closeOutput(buffer, object);
-            } else if (registration != null && (!started || !ToStringStyle.isRegistered(object))) {
-                ToStringStyle.releaseRoot(object, registration);
-            }
-        }
+        this.registration = style.start(this, buffer, object, part);
     }
 
     /**
