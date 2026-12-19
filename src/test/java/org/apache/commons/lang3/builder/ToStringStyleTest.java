@@ -23,10 +23,12 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
+import org.apache.commons.lang3.Strings;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -62,6 +64,24 @@ class ToStringStyleTest extends AbstractLangTest {
     }
 
     /**
+     * Compares appending a formatted object with appending its fields directly.
+     *
+     * @param style the style used for both objects.
+     * @param value the first field value.
+     */
+    private static void assertAppendToString(final ToStringStyle style, final String value) {
+        final Object base = new Object();
+        final String empty = new ToStringBuilder(base, style).toString();
+        final String first = new ToStringBuilder(base, style).append("a", value).toString();
+        final String second = new ToStringBuilder(base, style).append("b", 2).toString();
+        final String both = new ToStringBuilder(base, style).append("a", value).append("b", 2).toString();
+        assertEquals(first, new ToStringBuilder(base, style).appendSuper(first).toString());
+        assertEquals(both, new ToStringBuilder(base, style).appendToString(first).append("b", 2).toString());
+        assertEquals(both, new ToStringBuilder(base, style).append("a", value).appendSuper(second).toString());
+        assertEquals(both, new ToStringBuilder(base, style).append("a", value).appendToString(empty).append("b", 2).toString());
+    }
+
+    /**
      * Supplies the string properties whose setters convert {@code null} to an empty string.
      *
      * @return the named setters and their corresponding getters.
@@ -93,6 +113,195 @@ class ToStringStyleTest extends AbstractLangTest {
     private static Arguments stringProperty(final String setterName, final BiConsumer<ToStringStyle, String> setter,
             final Function<ToStringStyle, String> getter) {
         return Arguments.of(Named.of(setterName, setter), getter);
+    }
+
+    @ParameterizedTest(name = "leading separator=''{0}''")
+    @ValueSource(strings = { ",", " " })
+    void testAppendToStringConditionalFieldSeparator(final String leadingSeparator) {
+        final StandardToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendFieldSeparator(final StringBuffer buffer) {
+                if (Strings.CS.endsWith(buffer, getContentStart())) {
+                    buffer.append(leadingSeparator);
+                } else if (!Strings.CS.endsWith(buffer, getFieldSeparator())) {
+                    super.appendFieldSeparator(buffer);
+                }
+            }
+        };
+        style.setFieldSeparatorAtStart(true);
+        style.setFieldSeparatorAtEnd(true);
+        assertAppendToString(style, "value");
+        final StringBuffer buffer = new StringBuffer("a=1,");
+        style.appendToString(buffer, new ToStringBuilder(new Object(), style).append("b", 2).toString());
+        assertEquals("a=1,b=2,", buffer.toString());
+    }
+
+    @ParameterizedTest(name = "atStart={0}, wrap every {1} separators")
+    @CsvSource({ "true, 2", "false, 3" })
+    void testAppendToStringCountingFieldSeparator(final boolean atStart, final int interval) {
+        final StandardToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            private int count;
+
+            @Override
+            protected void appendFieldSeparator(final StringBuffer buffer) {
+                super.appendFieldSeparator(buffer);
+                if (++count % interval == 0) {
+                    buffer.append('\n');
+                }
+            }
+
+            @Override
+            public void appendStart(final StringBuffer buffer, final Object object) {
+                count = 0;
+                super.appendStart(buffer, object);
+            }
+        };
+        style.setFieldSeparatorAtStart(atStart);
+        style.setFieldSeparatorAtEnd(true);
+        final Object base = new Object();
+        final String fields = new ToStringBuilder(base, style).append("a", 1).append("b", 2).append("c", 3).toString();
+        assertEquals(fields, new ToStringBuilder(base, style).appendSuper(fields).toString());
+    }
+
+    @ParameterizedTest(name = "atStart={0}, configured={1}, written={2}")
+    @CsvSource(delimiter = ';', value = { "false; ,; ,", "true; ,; ,", "false; ,; ' | '", "true; ,; ' | '", "true; ,; |,", "true; ::; :", "true; ,; ''" })
+    void testAppendToStringCustomFieldSeparator(final boolean atStart, final String configured, final String written) {
+        final StandardToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendFieldSeparator(final StringBuffer buffer) {
+                buffer.append(written);
+            }
+        };
+        style.setFieldSeparator(configured);
+        style.setFieldSeparatorAtStart(atStart);
+        style.setFieldSeparatorAtEnd(true);
+        assertAppendToString(style, "value" + configured);
+        // A missing separator must still be supplied by the override.
+        final Object base = new Object();
+        final String first = "[" + (atStart ? written : "") + "a=1]";
+        final String both = new ToStringBuilder(base, style).append("a", 1).append("b", 2).toString();
+        assertEquals(both, new ToStringBuilder(base, style).appendSuper(first).append("b", 2).toString());
+        if (atStart) {
+            final StringBuffer buffer = new StringBuffer("a=1");
+            style.appendToString(buffer, new ToStringBuilder(base, style).append("b", 2).toString());
+            assertEquals("a=1" + written + "b=2" + written, buffer.toString());
+        }
+    }
+
+    @ParameterizedTest(name = "atStart={0}, atEnd={1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testAppendToStringFieldSeparators(final boolean atStart, final boolean atEnd) {
+        final StandardToStringStyle style = new StandardToStringStyle();
+        style.setFieldSeparator("::");
+        style.setFieldSeparatorAtStart(atStart);
+        style.setFieldSeparatorAtEnd(atEnd);
+        assertAppendToString(style, "value");
+    }
+
+    @Test
+    void testAppendToStringFieldValueEndingInSeparator() {
+        final StringBuffer buffer = new StringBuffer();
+        ToStringStyle.DEFAULT_STYLE.appendToString(buffer, "[a=value,]");
+        assertEquals("a=value,,", buffer.toString());
+    }
+
+    @Test
+    void testAppendToStringMissingTrailingSeparator() {
+        final StandardToStringStyle style = new StandardToStringStyle();
+        style.setFieldSeparatorAtEnd(true);
+        final StringBuffer buffer = new StringBuffer();
+        style.appendToString(buffer, "[a=1]");
+        assertEquals("a=1,", buffer.toString());
+    }
+
+    @Test
+    void testAppendToStringPartialFieldSeparator() {
+        final StandardToStringStyle style = new StandardToStringStyle();
+        style.setFieldSeparator("::");
+        style.setFieldSeparatorAtEnd(true);
+        final StringBuffer buffer = new StringBuffer("a=1::");
+        style.appendToString(buffer, "[:]");
+        assertEquals("a=1::" + ":" + "::", buffer.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "1", "1, ", "1,\t", "1,\n  " })
+    void testAppendToStringPlainBuffer(final String value) {
+        final StandardToStringStyle style = new StandardToStringStyle();
+        style.setFieldSeparatorAtStart(true);
+        style.setFieldSeparatorAtEnd(true);
+        style.setUseClassName(false);
+        style.setUseIdentityHashCode(false);
+        final ToStringBuilder builder = new ToStringBuilder(new Object(), style);
+        builder.getStringBuffer().append("a=").append(value);
+        final StringBuffer buffer = new StringBuffer(builder.getStringBuffer());
+        style.appendToString(buffer, "[,b=2,]");
+        style.appendToString(buffer, "[,c=3,]");
+        final String result = builder.appendToString("[,b=2,]").appendToString("[,c=3,]").toString();
+        assertEquals("[,a=" + value + ",b=2,c=3,]", result);
+        assertEquals(result, buffer.append(']').toString());
+        assertEquals(result, new ToStringBuilder(new Object(), style).appendSuper("[,a=" + value + "]").append("b", 2).append("c", 3).toString());
+    }
+
+    @Test
+    void testAppendToStringWhitespaceFieldSeparator() {
+        final StandardToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendFieldSeparator(final StringBuffer buffer) {
+                if (!Character.isWhitespace(buffer.charAt(buffer.length() - 1))) {
+                    buffer.append(' ');
+                }
+            }
+        };
+        style.setUseClassName(false);
+        style.setUseIdentityHashCode(false);
+        style.setContentStart("");
+        style.setContentEnd("");
+        style.setFieldSeparatorAtEnd(true);
+        final Object base = new Object();
+        final String first = new ToStringBuilder(base, style).append(',').toString();
+        assertEquals(", ", first);
+        assertEquals(first, new ToStringBuilder(base, style).appendToString(first).toString());
+    }
+
+    @ParameterizedTest(name = "wrap after column {0}, separator=''{1}''")
+    @CsvSource({ "5, ','", "7, ','", "5, ', '", "7, ', '" })
+    void testAppendToStringWrappingFieldSeparator(final int width, final String separator) {
+        final StandardToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendFieldSeparator(final StringBuffer buffer) {
+                final int commaColumn = buffer.length() - buffer.lastIndexOf("\n");
+                buffer.append(commaColumn > width ? ",\n" : getFieldSeparator());
+            }
+        };
+        style.setFieldSeparator(separator);
+        style.setFieldSeparatorAtEnd(true);
+        style.setUseClassName(false);
+        style.setUseIdentityHashCode(false);
+        final Object base = new Object();
+        final String first = new ToStringBuilder(base, style).append("a", 1).toString();
+        final String second = new ToStringBuilder(base, style).append("b", 2).toString();
+        final String both = new ToStringBuilder(base, style).append("a", 1).append("b", 2).toString();
+        assertEquals("[a=1" + separator + "]", first);
+        assertEquals("[a=1" + separator + "b=2,\n]", both);
+        assertEquals(first, new ToStringBuilder(base, style).appendSuper(first).toString());
+        assertEquals(both, new ToStringBuilder(base, style).appendToString(first).append("b", 2).toString());
+        assertEquals(both, new ToStringBuilder(base, style).appendToString(both).toString());
+        // Keep the separator already present in the copied text, even at a different column.
+        assertEquals("[a=1" + separator + "b=2" + separator + "]", new ToStringBuilder(base, style).append("a", 1).appendToString(second).toString());
+        final String wrapped = new ToStringBuilder(base, style, new StringBuffer("Type")).append("a", 1).toString();
+        assertEquals("Type[a=1,\n]", wrapped);
+        assertEquals("[a=1,\n]", new ToStringBuilder(base, style).appendSuper(wrapped).toString());
     }
 
     @Test

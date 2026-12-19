@@ -575,10 +575,17 @@ public class TypeUtils {
     }
 
     /**
-     * Creates a generic array type instance.
+     * Creates a generic array type with the specified component type.
      *
-     * @param componentType The type of the elements of the array. For example the component type of {@code boolean[]} is {@code boolean}.
-     * @return {@link GenericArrayType}.
+     * <p>
+     * The Java reflection API defines {@link GenericArrayType} for arrays whose component type is a parameterized type or a type variable.
+     * This method also supports primitive component types. For example, {@code genericArrayType(boolean.class)} creates a synthetic
+     * representation of {@code boolean[]}, which the Java reflection API represents as {@code boolean[].class}.
+     * </p>
+     *
+     * @param componentType The component type of the array.
+     * @return A generic array type with the specified component type.
+     * @throws NullPointerException if {@code componentType} is {@code null}.
      * @since 3.2
      */
     public static GenericArrayType genericArrayType(final Type componentType) {
