@@ -18,9 +18,16 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
 import org.apache.commons.lang3.AbstractLangTest;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -52,6 +59,40 @@ class ToStringStyleTest extends AbstractLangTest {
     private static final class ToStringStyleImpl extends ToStringStyle {
         private static final long serialVersionUID = 1L;
 
+    }
+
+    /**
+     * Supplies the string properties whose setters convert {@code null} to an empty string.
+     *
+     * @return the named setters and their corresponding getters.
+     */
+    static Stream<Arguments> stringProperties() {
+        return Stream.of(
+                stringProperty("setArrayEnd", ToStringStyle::setArrayEnd, ToStringStyle::getArrayEnd),
+                stringProperty("setArraySeparator", ToStringStyle::setArraySeparator, ToStringStyle::getArraySeparator),
+                stringProperty("setArrayStart", ToStringStyle::setArrayStart, ToStringStyle::getArrayStart),
+                stringProperty("setContentEnd", ToStringStyle::setContentEnd, ToStringStyle::getContentEnd),
+                stringProperty("setContentStart", ToStringStyle::setContentStart, ToStringStyle::getContentStart),
+                stringProperty("setFieldNameValueSeparator", ToStringStyle::setFieldNameValueSeparator, ToStringStyle::getFieldNameValueSeparator),
+                stringProperty("setFieldSeparator", ToStringStyle::setFieldSeparator, ToStringStyle::getFieldSeparator),
+                stringProperty("setNullText", ToStringStyle::setNullText, ToStringStyle::getNullText),
+                stringProperty("setSizeEndText", ToStringStyle::setSizeEndText, ToStringStyle::getSizeEndText),
+                stringProperty("setSizeStartText", ToStringStyle::setSizeStartText, ToStringStyle::getSizeStartText),
+                stringProperty("setSummaryObjectEndText", ToStringStyle::setSummaryObjectEndText, ToStringStyle::getSummaryObjectEndText),
+                stringProperty("setSummaryObjectStartText", ToStringStyle::setSummaryObjectStartText, ToStringStyle::getSummaryObjectStartText));
+    }
+
+    /**
+     * Pairs a named string setter with its getter.
+     *
+     * @param setterName the setter name to display in the test results.
+     * @param setter the property setter.
+     * @param getter the property getter.
+     * @return the arguments for one property.
+     */
+    private static Arguments stringProperty(final String setterName, final BiConsumer<ToStringStyle, String> setter,
+            final Function<ToStringStyle, String> getter) {
+        return Arguments.of(Named.of(setterName, setter), getter);
     }
 
     @Test
@@ -171,87 +212,11 @@ class ToStringStyleTest extends AbstractLangTest {
         assertEquals("[reflected{42}]", ToStringBuilder.reflectionToString(new int[] { 42 }, style));
     }
 
-    @Test
-    void testSetArrayEnd() {
+    @ParameterizedTest(name = "{0}(null)")
+    @MethodSource("stringProperties")
+    void testStringSetterConvertsNullToEmpty(final BiConsumer<ToStringStyle, String> setter, final Function<ToStringStyle, String> getter) {
         final ToStringStyle style = new ToStringStyleImpl();
-        style.setArrayEnd(null);
-        assertEquals("", style.getArrayEnd());
-    }
-
-    @Test
-    void testSetArraySeparator() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setArraySeparator(null);
-        assertEquals("", style.getArraySeparator());
-    }
-
-    @Test
-    void testSetArrayStart() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setArrayStart(null);
-        assertEquals("", style.getArrayStart());
-    }
-
-    @Test
-    void testSetContentEnd() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setContentEnd(null);
-        assertEquals("", style.getContentEnd());
-    }
-
-    @Test
-    void testSetContentStart() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setContentStart(null);
-        assertEquals("", style.getContentStart());
-    }
-
-    @Test
-    void testSetFieldNameValueSeparator() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setFieldNameValueSeparator(null);
-        assertEquals("", style.getFieldNameValueSeparator());
-    }
-
-    @Test
-    void testSetFieldSeparator() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setFieldSeparator(null);
-        assertEquals("", style.getFieldSeparator());
-    }
-
-    @Test
-    void testSetNullText() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setNullText(null);
-        assertEquals("", style.getNullText());
-    }
-
-    @Test
-    void testSetSizeEndText() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setSizeEndText(null);
-        assertEquals("", style.getSizeEndText());
-    }
-
-    @Test
-    void testSetSizeStartText() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setSizeStartText(null);
-        assertEquals("", style.getSizeStartText());
-    }
-
-    @Test
-    void testSetSummaryObjectEndText() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setSummaryObjectEndText(null);
-        assertEquals("", style.getSummaryObjectEndText());
-    }
-
-    @Test
-    void testSetSummaryObjectStartText() {
-        final ToStringStyle style = new ToStringStyleImpl();
-        style.setSummaryObjectStartText(null);
-        assertEquals("", style.getSummaryObjectStartText());
+        setter.accept(style, null);
+        assertEquals("", getter.apply(style));
     }
 }
