@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Insets;
 import java.io.Serializable;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
@@ -68,6 +69,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test fixture for https://issues.apache.org/jira/browse/LANG-1524
@@ -1745,6 +1747,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertFalse(TypeUtils.isAssignable(subStringListType, superStringListType));
         assertFalse(TypeUtils.isAssignable(superStringListType, subStringListType));
         assertTrue(TypeUtils.isAssignable(superStringListType, superStringListType));
+    }
+
+    /**
+     * Tests that a primitive array matches the synthetic array type built from its component type.
+     *
+     * <p>
+     * The Java reflection API represents primitive array types as {@link Class} instances. Commons Lang also supports the synthetic {@link GenericArrayType}
+     * created by {@link TypeUtils#genericArrayType(Type)} from a primitive component type.
+     * </p>
+     *
+     * @param componentType The primitive component type.
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { boolean.class, byte.class, char.class, short.class, int.class, long.class, float.class, double.class })
+    void testIsAssignablePrimitiveArrayToSameGenericArrayType(final Class<?> componentType) {
+        final Object array = Array.newInstance(componentType, 0);
+        final GenericArrayType type = TypeUtils.genericArrayType(componentType);
+        assertTrue(TypeUtils.isAssignable(array.getClass(), type));
+        assertTrue(TypeUtils.isInstance(array, type));
     }
 
     @Test
