@@ -2042,6 +2042,38 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Restores a missing field separator without duplicating the separator already present in the copied text.
+     *
+     * @param buffer the buffer to populate.
+     * @param length the number of characters available for the separator.
+     */
+    private void appendFieldSeparatorIfMissing(final StringBuffer buffer, final int length) {
+        final String separator = getFieldSeparator();
+        if (StringUtils.isNotEmpty(separator) && separator.length() <= length && Strings.CS.endsWith(buffer, separator)) {
+            return;
+        }
+        final int end = buffer.length();
+        // Wrapping may replace the separator's trailing spaces with a line break and indentation.
+        int whitespaceStart = end;
+        while (whitespaceStart > end - length && Character.isWhitespace(buffer.charAt(whitespaceStart - 1))) {
+            whitespaceStart--;
+        }
+        if (whitespaceStart < end && StringUtils.containsAny(buffer.substring(whitespaceStart), '\r', '\n')) {
+            final String prefix = StringUtils.stripEnd(separator, null);
+            final int position = whitespaceStart - prefix.length();
+            if (position >= end - length && prefix.equals(buffer.substring(position, whitespaceStart)) && hasCustomFieldSeparator()) {
+                return;
+            }
+        }
+        // An override may write a different separator. Compare only with the current fields.
+        appendFieldSeparator(buffer);
+        final int written = buffer.length() - end;
+        if (written > 0 && written <= length && buffer.substring(end).equals(buffer.substring(end - written, end))) {
+            buffer.setLength(end);
+        }
+    }
+
+    /**
      * Appends to the {@code toString} the field start.
      *
      * @param buffer    The {@link StringBuffer} to populate.
@@ -2415,16 +2447,36 @@ public abstract class ToStringStyle implements Serializable {
      * @since 2.0
      */
     public void appendToString(final StringBuffer buffer, final String toString) {
-        if (toString != null) {
-            final int pos1 = toString.indexOf(getContentStart()) + getContentStart().length();
-            final int pos2 = toString.lastIndexOf(getContentEnd());
-            if (pos1 != pos2 && pos1 >= 0 && pos2 >= 0) {
-                if (isFieldSeparatorAtStart()) {
-                    removeLastFieldSeparator(buffer);
+        if (toString == null) {
+            return;
+        }
+        int start = toString.indexOf(getContentStart()) + getContentStart().length();
+        final int end = toString.lastIndexOf(getContentEnd());
+        if (start == end || start < 0 || end < 0) {
+            return;
+        }
+        final boolean atStart = isFieldSeparatorAtStart();
+        final boolean atEnd = isFieldSeparatorAtEnd();
+        if (atStart && !atEnd) {
+            removeLastFieldSeparator(buffer);
+        } else if (atStart && buffer.length() > 0) {
+            // The style may write a different separator at the beginning of an object than between fields.
+            final String separator = getLeadingFieldSeparator(toString, start);
+            if (separator.length() <= end - start && toString.startsWith(separator, start)) {
+                start += separator.length();
+                if (start == end) {
+                    return;
                 }
-                buffer.append(toString, pos1, pos2);
-                appendFieldSeparator(buffer);
+                if (!Strings.CS.endsWith(buffer, separator)) {
+                    appendFieldSeparatorIfMissing(buffer, buffer.length());
+                }
             }
+        }
+        buffer.append(toString, start, end);
+        if (atEnd) {
+            appendFieldSeparatorIfMissing(buffer, end - start);
+        } else {
+            appendFieldSeparator(buffer);
         }
     }
 
@@ -2489,6 +2541,20 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected String getFieldSeparator() {
         return fieldSeparator;
+    }
+
+    /**
+     * Gets the separator at the start of the supplied object's fields.
+     *
+     * @param source the formatted object.
+     * @param start the start of its content.
+     * @return the custom separator if it matches, otherwise the configured separator.
+     */
+    private String getLeadingFieldSeparator(final String source, final int start) {
+        final StringBuffer prefix = new StringBuffer().append(source, 0, start);
+        appendFieldSeparator(prefix);
+        final String separator = prefix.substring(start);
+        return source.startsWith(separator, start) ? separator : getFieldSeparator();
     }
 
     /**
@@ -2564,6 +2630,26 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected String getSummaryObjectStartText() {
         return summaryObjectStartText;
+    }
+
+    /**
+     * Tests whether a style can wrap the field separator at a line break.
+     *
+     * @return whether the style overrides the separator appender or its methods cannot be inspected.
+     */
+    private boolean hasCustomFieldSeparator() {
+        for (Class<?> type = getClass(); type != ToStringStyle.class; type = type.getSuperclass()) {
+            try {
+                type.getDeclaredMethod("appendFieldSeparator", StringBuffer.class);
+                return true;
+            } catch (final NoSuchMethodException ignored) {
+                // Check the superclass for an inherited override.
+            } catch (final LinkageError | SecurityException ignored) {
+                // An unrelated method may reference an optional class. Preserve the formatted line break.
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
