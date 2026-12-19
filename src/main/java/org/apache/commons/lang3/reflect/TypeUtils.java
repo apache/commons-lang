@@ -1451,17 +1451,20 @@ public class TypeUtils {
     }
 
     /**
-     * Tests whether a type variable is declared by a class or by one of its enclosing classes.
+     * Tests whether a type variable is a type parameter of a class or, for a non-static member class, of a class enclosing it. A static nested class does
+     * not see the type parameters of the classes enclosing it.
      *
      * @param typeVariable the type variable to test.
      * @param cls          the class.
-     * @return {@code true} if {@code typeVariable} is a type parameter of {@code cls} or of a class enclosing it.
+     * @return {@code true} if {@code typeVariable} is a type parameter of {@code cls} or, for a non-static member class, of a class declaring it.
      */
     private static boolean isTypeParameterOf(final TypeVariable<?> typeVariable, final Class<?> cls) {
-        for (Class<?> c = cls; c != null; c = c.getEnclosingClass()) {
+        Class<?> c = cls;
+        while (c != null) {
             if (typeVariable.getGenericDeclaration().equals(c)) {
                 return true;
             }
+            c = Modifier.isStatic(c.getModifiers()) ? null : c.getDeclaringClass();
         }
         return false;
     }

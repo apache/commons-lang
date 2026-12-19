@@ -449,10 +449,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     private static class NestedWildcardBounds<C extends List<? extends Comparable<?>>, L extends List<? extends List<? extends Number>>,
-            M extends Map<String, ? extends List<? extends Number>>, K extends List<? extends Class<?>>> {
+            M extends Map<String, ? extends List<? extends Number>>, K extends List<? extends Class<?>>,
+            S extends List<? extends NestedWildcardBounds.Box<? extends Number>>, I extends List<? extends Outer<? extends Number>.Inner>> {
+
+        static class Box<E> {
+            // empty
+        }
+
         List<ArrayList<Integer>> integerArrayLists;
         Map<String, ArrayList<Integer>> integerArrayListsByString;
+        List<Box<Integer>> integerBoxes;
         List<Class<Integer>> integerClasses;
+        List<Outer<Integer>.Inner> integerInners;
         List<List<Integer>> integerLists;
         Map<Object, List<Integer>> integerListsByObject;
         Map<String, List<Integer>> integerListsByString;
@@ -460,6 +468,8 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         List<Class<? extends Number>> numberClasses;
         List<Object> objects;
         List<List> rawLists;
+        List<Box<String>> stringBoxes;
+        List<Outer<String>.Inner> stringInners;
         List<List<String>> stringLists;
         Map<String, List<String>> stringListsByString;
         List<String> strings;
@@ -735,7 +745,11 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("M", "integerListsByObject", false),
                 Arguments.of("K", "integerClasses", true),
                 Arguments.of("K", "numberClasses", true),
-                Arguments.of("K", "strings", false));
+                Arguments.of("K", "strings", false),
+                Arguments.of("S", "integerBoxes", true),
+                Arguments.of("S", "stringBoxes", false),
+                Arguments.of("I", "integerInners", true),
+                Arguments.of("I", "stringInners", false));
     }
 
     public The<String, String> da;
