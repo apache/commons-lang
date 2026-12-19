@@ -1173,6 +1173,10 @@ public class TypeUtils {
         // now to check each type argument
         for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
             final TypeVariable<?> var = assignment.getKey();
+            // the map also holds the caller's assignments, which are not type arguments of the target type
+            if (!isTypeParameterOf(var, toClass)) {
+                continue;
+            }
             final Type toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), assignment.getValue());
             final Type fromTypeArg = allowUnchecked ? unrollVariableAssignments(var, fromTypeVarAssigns)
@@ -1444,6 +1448,22 @@ public class TypeUtils {
             }
         }
         return true;
+    }
+
+    /**
+     * Tests whether a type variable is declared by a class or by one of its enclosing classes.
+     *
+     * @param typeVariable the type variable to test.
+     * @param cls          the class.
+     * @return {@code true} if {@code typeVariable} is a type parameter of {@code cls} or of a class enclosing it.
+     */
+    private static boolean isTypeParameterOf(final TypeVariable<?> typeVariable, final Class<?> cls) {
+        for (Class<?> c = cls; c != null; c = c.getEnclosingClass()) {
+            if (typeVariable.getGenericDeclaration().equals(c)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

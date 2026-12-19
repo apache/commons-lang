@@ -54,6 +54,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
@@ -447,6 +448,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     static class MyOrdering<T> implements MyComparator<T> {
     }
 
+    private static class NestedWildcardBounds<C extends List<? extends Comparable<?>>, L extends List<? extends List<? extends Number>>,
+            M extends Map<String, ? extends List<? extends Number>>, K extends List<? extends Class<?>>> {
+        List<ArrayList<Integer>> integerArrayLists;
+        Map<String, ArrayList<Integer>> integerArrayListsByString;
+        List<Class<Integer>> integerClasses;
+        List<List<Integer>> integerLists;
+        Map<Object, List<Integer>> integerListsByObject;
+        Map<String, List<Integer>> integerListsByString;
+        List<Integer> integers;
+        List<Class<? extends Number>> numberClasses;
+        List<Object> objects;
+        List<List> rawLists;
+        List<List<String>> stringLists;
+        Map<String, List<String>> stringListsByString;
+        List<String> strings;
+        List<TimeUnit> timeUnits;
+    }
+
     private static class NumberTestImpl implements TestIF<Number> {
     }
 
@@ -696,6 +715,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                     Stream.concat(Stream.of(m.getGenericParameterTypes()),
                     Stream.concat(Stream.of(m.getGenericReturnType()), Stream.of(m.getTypeParameters())))));
         // @formatter:on
+    }
+
+    static Stream<Arguments> testTypesSatisfyVariables_NestedWildcardBounds() {
+        return Stream.of(
+                Arguments.of("C", "strings", true),
+                Arguments.of("C", "integers", true),
+                Arguments.of("C", "timeUnits", true),
+                Arguments.of("C", "objects", false),
+                Arguments.of("C", "stringLists", false),
+                Arguments.of("L", "integerLists", true),
+                Arguments.of("L", "integerArrayLists", true),
+                Arguments.of("L", "stringLists", false),
+                Arguments.of("L", "rawLists", false),
+                Arguments.of("L", "strings", false),
+                Arguments.of("M", "integerListsByString", true),
+                Arguments.of("M", "integerArrayListsByString", true),
+                Arguments.of("M", "stringListsByString", false),
+                Arguments.of("M", "integerListsByObject", false),
+                Arguments.of("K", "integerClasses", true),
+                Arguments.of("K", "numberClasses", true),
+                Arguments.of("K", "strings", false));
     }
 
     public The<String, String> da;
@@ -2198,6 +2238,16 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final TypeVariable<?> variable = Bound.class.getTypeParameters()[0];
         final Type strings = TypeUtils.parameterize(List.class, String.class);
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, strings)));
+    }
+
+    @ParameterizedTest(name = "{0} = {1}: {2}")
+    @MethodSource
+    void testTypesSatisfyVariables_NestedWildcardBounds(final String variableName, final String field, final boolean expected)
+            throws NoSuchFieldException {
+        final TypeVariable<?> variable = Stream.of(NestedWildcardBounds.class.getTypeParameters())
+                .filter(typeParameter -> typeParameter.getName().equals(variableName)).findFirst().orElseThrow(IllegalArgumentException::new);
+        final Type type = NestedWildcardBounds.class.getDeclaredField(field).getGenericType();
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, type)), () -> variable + " = " + type);
     }
 
     @ParameterizedTest
