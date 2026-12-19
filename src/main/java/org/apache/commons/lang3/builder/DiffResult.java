@@ -182,14 +182,14 @@ public class DiffResult<T> implements Iterable<Diff<?>> {
             return OBJECTS_SAME_STRING;
         }
 
-        final ToStringBuilder lhsBuilder = new ToStringBuilder(lhs, style);
-        final ToStringBuilder rhsBuilder = new ToStringBuilder(rhs, style);
-
-        diffList.forEach(diff -> {
-            lhsBuilder.append(diff.getFieldName(), diff.getLeft());
-            rhsBuilder.append(diff.getFieldName(), diff.getRight());
-        });
-
-        return String.format(toStringFormat, lhsBuilder.build(), rhsBuilder.build());
+        try (ToStringBuilder.Part lhsBuilder = new ToStringBuilder.Part(lhs, style);
+                ToStringBuilder.Part rhsBuilder = new ToStringBuilder.Part(rhs, style)) {
+            diffList.forEach(diff -> {
+                final String fieldName = diff.getFieldName();
+                lhsBuilder.append(fieldName, diff.getLeft());
+                rhsBuilder.append(fieldName, diff.getRight());
+            });
+            return String.format(toStringFormat, lhsBuilder.build(), rhsBuilder.build());
+        }
     }
 }

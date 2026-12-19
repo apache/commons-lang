@@ -167,6 +167,42 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     }
 
     /**
+     * Builds one part of a larger output, releasing its root and traversal even when another part fails.
+     */
+    static final class Part extends ToStringBuilder implements AutoCloseable {
+
+        /**
+         * Whether the builder has started completing this output.
+         */
+        private boolean completionStarted;
+
+        /**
+         * Starts a part and tracks its buffer until the caller closes it.
+         *
+         * @param object the object to format.
+         * @param style the style to use, or {@code null} for the default.
+         */
+        Part(final Object object, final ToStringStyle style) {
+            super(builder().setObject(object).setStyle(style), true);
+        }
+
+        @Override
+        public void close() {
+            // Completion releases this output even when the style throws. Another output may then reuse the buffer.
+            if (!completionStarted) {
+                ToStringStyle.closeOutput(getStringBuffer(), getObject());
+                ToStringStyle.clearTraversal(getStringBuffer(), getTraversal());
+            }
+        }
+
+        @Override
+        public String toString() {
+            completionStarted = true;
+            return super.toString();
+        }
+    }
+
+    /**
      * The default style of output to use, not null.
      */
     private static volatile ToStringStyle defaultStyle = ToStringStyle.DEFAULT_STYLE;
@@ -303,7 +339,7 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     private final Object object;
 
     /**
-     * The registration joined when this builder started.
+     * The registration joined at construction, or {@code null} for a null root or a root tracked by output buffer.
      */
     private final ToStringStyle.RootRegistration registration;
 
@@ -318,18 +354,30 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     private final ToStringStyle.Traversal traversal;
 
     private ToStringBuilder(final Builder builder) {
+        this(builder, false);
+    }
+
+    /**
+     * Initializes the builder. A part must associate its buffer with the root before starting the style.
+     *
+     * @param builder the builder settings.
+     * @param part whether this is one part of a larger output.
+     */
+    private ToStringBuilder(final Builder builder, final boolean part) {
         super(builder);
         this.style = builder.style != null ? builder.style : getDefaultStyle();
         this.buffer = builder.buffer != null ? builder.buffer : new StringBuffer(512);
         this.object = builder.object;
         this.traversal = ToStringStyle.getTraversal(buffer);
-        this.registration = ToStringStyle.registerRoot(object);
-        boolean registered = false;
+        this.registration = ToStringStyle.registerRoot(buffer, object, part);
+        boolean started = false;
         try {
             appenTraversal(() -> style.appendStart(buffer, object));
-            registered = object != null && ToStringStyle.isRegistered(object);
+            started = true;
         } finally {
-            if (!registered) {
+            if (!started && registration == null) {
+                ToStringStyle.closeOutput(buffer, object);
+            } else if (registration != null && (!started || !ToStringStyle.isRegistered(object))) {
                 ToStringStyle.releaseRoot(object, registration);
             }
         }
@@ -1123,6 +1171,9 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
             ToStringStyle.releaseRoot(object, registration);
             throw ex;
         } finally {
+            if (registration == null && object != null) {
+                ToStringStyle.closeOutput(buffer, object);
+            }
             if (current != null) {
                 current.setCompletingBuffer(previous);
             }
