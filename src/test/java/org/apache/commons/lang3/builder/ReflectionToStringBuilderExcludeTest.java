@@ -17,19 +17,22 @@
 
 package org.apache.commons.lang3.builder;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.ArrayUtils;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
+ * Tests field exclusion in {@link ReflectionToStringBuilder}.
  */
 class ReflectionToStringBuilderExcludeTest extends AbstractBuilderTest {
 
@@ -49,102 +52,47 @@ class ReflectionToStringBuilderExcludeTest extends AbstractBuilderTest {
 
     private static final String SECRET_VALUE = "secret value";
 
-    @Test
-    void test_toStringExclude() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), SECRET_FIELD);
-        validateSecretFieldAbsent(toString);
+    /**
+     * Supplies filters that exclude neither field, the secret field, or both fields.
+     *
+     * @return the input names and expected exclusions.
+     */
+    static Stream<Arguments> excludeFieldNames() {
+        return fieldNameFilters(SECRET_FIELD, SECRET_FIELD, NOT_SECRET_FIELD);
     }
 
-    @Test
-    void test_toStringExcludeArrayWithFieldNameAndNulls() {
-        final String[] excludeFieldNames = { null, SECRET_FIELD, null };
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), excludeFieldNames);
-        validateSecretFieldAbsent(toString);
+    private final TestFixture fixture = new TestFixture();
+
+    /**
+     * Checks both fields and the empty result when both are excluded.
+     *
+     * @param actual the formatted object.
+     * @param excludedFields the fields expected to be excluded.
+     */
+    private void assertExcludedFields(final String actual, final String[] excludedFields) {
+        final String[] entries = assertFieldEntries(fixture, actual, 2 - excludedFields.length);
+        if (!ArrayUtils.contains(excludedFields, SECRET_FIELD)) {
+            assertTrue(ArrayUtils.contains(entries, SECRET_FIELD + "=" + accessibleString(SECRET_VALUE)), actual);
+        }
+        if (!ArrayUtils.contains(excludedFields, NOT_SECRET_FIELD)) {
+            assertTrue(ArrayUtils.contains(entries, NOT_SECRET_FIELD + "=" + accessibleString(NOT_SECRET_VALUE)), actual);
+        }
     }
 
-    @Test
-    void test_toStringExcludeArrayWithNull() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), new String[]{null});
-        validateSecretFieldPresent(toString);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("excludeFieldNames")
+    void test_toStringExcludeArray(final String[] names, final String[] excludedFields) {
+        final String[] input = ArrayUtils.clone(names);
+        assertExcludedFields(ReflectionToStringBuilder.toStringExclude(fixture, input), excludedFields);
+        assertArrayEquals(names, input);
     }
 
-    @Test
-    void test_toStringExcludeArrayWithNulls() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), null, null);
-        validateSecretFieldPresent(toString);
-    }
-
-    @Test
-    void test_toStringExcludeCollection() {
-        final List<String> excludeList = new ArrayList<>();
-        excludeList.add(SECRET_FIELD);
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), excludeList);
-        validateSecretFieldAbsent(toString);
-    }
-
-    @Test
-    void test_toStringExcludeCollectionWithNull() {
-        final List<String> excludeList = new ArrayList<>();
-        excludeList.add(null);
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), excludeList);
-        validateSecretFieldPresent(toString);
-    }
-
-    @Test
-    void test_toStringExcludeCollectionWithNulls() {
-        final List<String> excludeList = new ArrayList<>();
-        excludeList.add(null);
-        excludeList.add(null);
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), excludeList);
-        validateSecretFieldPresent(toString);
-    }
-
-    @Test
-    void test_toStringExcludeCollectionWithUnsortedFieldNames() {
-        final TestFixture fixture = new TestFixture();
-        final List<String> original = Arrays.asList(NOT_SECRET_FIELD, null, NOT_SECRET_FIELD, SECRET_FIELD);
-        final List<String> excludeList = new ArrayList<>(original);
-        assertEquals(new ToStringBuilder(fixture).toString(), ReflectionToStringBuilder.toStringExclude(fixture, excludeList));
-        assertEquals(original, excludeList);
-    }
-
-    @Test
-    void test_toStringExcludeEmptyArray() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), ArrayUtils.EMPTY_STRING_ARRAY);
-        validateSecretFieldPresent(toString);
-    }
-
-    @Test
-    void test_toStringExcludeEmptyCollection() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), new ArrayList<>());
-        validateSecretFieldPresent(toString);
-    }
-
-    @Test
-    void test_toStringExcludeNullArray() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), (String[]) null);
-        validateSecretFieldPresent(toString);
-    }
-
-    @Test
-    void test_toStringExcludeNullCollection() {
-        final String toString = ReflectionToStringBuilder.toStringExclude(new TestFixture(), (Collection<String>) null);
-        validateSecretFieldPresent(toString);
-    }
-
-    private void validateNonSecretField(final String toString) {
-        assertTrue(toString.contains(NOT_SECRET_FIELD));
-        assertTrueIfAccessible(toString.contains(NOT_SECRET_VALUE));
-    }
-
-    private void validateSecretFieldAbsent(final String toString) {
-        assertFalse(toString.contains(SECRET_FIELD));
-        assertFalse(toString.contains(SECRET_VALUE));
-        validateNonSecretField(toString);
-    }
-
-    private void validateSecretFieldPresent(final String toString) {
-        assertTrueIfAccessible(toString.indexOf(SECRET_VALUE) > 0);
-        validateNonSecretField(toString);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("excludeFieldNames")
+    void test_toStringExcludeCollection(final String[] names, final String[] excludedFields) {
+        final List<String> original = names == null ? null : Arrays.asList(names);
+        final List<String> input = original == null ? null : new ArrayList<>(original);
+        assertExcludedFields(ReflectionToStringBuilder.toStringExclude(fixture, input), excludedFields);
+        assertEquals(original, input);
     }
 }

@@ -19,6 +19,7 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -26,7 +27,9 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.CharUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.provider.Arguments;
 
@@ -108,6 +111,22 @@ class AbstractBuilderTest extends AbstractLangTest {
         assertNotEquals(isForceAccessible(), test);
     }
 
+    /**
+     * Checks the fixture's identity and field count before checking the entries in any order.
+     *
+     * @param fixture the object being formatted.
+     * @param actual the formatted object.
+     * @param expectedCount the expected number of fields.
+     * @return the field and value pairs.
+     */
+    static String[] assertFieldEntries(final Object fixture, final String actual, final int expectedCount) {
+        final String prefix = expectedIdentity(fixture) + "[";
+        assertTrue(actual.startsWith(prefix) && actual.endsWith("]"), actual);
+        final String[] entries = StringUtils.splitPreserveAllTokens(actual.substring(prefix.length(), actual.length() - 1), ',');
+        assertEquals(expectedCount, entries.length, actual);
+        return entries;
+    }
+
     protected static void assertNotEqualsIfAccessible(final Object expected, final Object actual) {
         assertNotEquals(isForceAccessible(), Objects.equals(expected, actual));
     }
@@ -128,6 +147,30 @@ class AbstractBuilderTest extends AbstractLangTest {
      */
     static String expectedIdentity(final Object object) {
         return object.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(object));
+    }
+
+    /**
+     * Supplies field-name filters and the distinct fields they select for inclusion or exclusion.
+     *
+     * @param single the field for single-name filters.
+     * @param first the first of two field names in alphabetical order.
+     * @param second the second of the two field names.
+     * @return the input names and the fields selected by each filter.
+     */
+    static Stream<Arguments> fieldNameFilters(final String single, final String first, final String second) {
+        final String[] none = ArrayUtils.EMPTY_STRING_ARRAY;
+        final String[] one = { single };
+        final String[] both = { first, second };
+        return Stream.of(
+                Arguments.of(null, none),
+                Arguments.of(ArrayUtils.EMPTY_STRING_ARRAY, none),
+                Arguments.of(new String[] { null }, none),
+                Arguments.of(new String[] { null, null }, none),
+                Arguments.of(new String[] { null, null, null, null }, none),
+                Arguments.of(new String[] { single }, one),
+                Arguments.of(new String[] { null, single, null }, one),
+                Arguments.of(new String[] { first, second }, both),
+                Arguments.of(new String[] { second, null, second, first }, both));
     }
 
     /**
