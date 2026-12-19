@@ -43,9 +43,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Tests {@link RecursiveToStringStyleTest}.
+ * Tests {@link RecursiveToStringStyle}.
  */
-class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
+class RecursiveToStringStyleTest extends AbstractToStringStyleTest {
 
     static class Job {
 
@@ -77,6 +77,8 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
          */
         Job job;
     }
+
+    private static final String BASE_IDENTITY = expectedIdentity(BASE);
 
     /**
      * Supplies wrapper arrays and the expected output when each is nested in an object array.
@@ -111,45 +113,28 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
                 arrayWithSuffix(new Boolean[] { true, false }, booleanSuffix));
     }
 
-    private final Integer base = Integer.valueOf(5);
-
-    private final String baseStr = expectedIdentity(base);
+    RecursiveToStringStyleTest() {
+        super(new RecursiveToStringStyle(), BASE_IDENTITY);
+    }
 
     @Override
-    ToStringStyle getStyle() {
-        return new RecursiveToStringStyle();
+    @Test
+    void testCollection() {
+        final List<Integer> list = new ArrayList<>();
+        final String detailPrefix = BASE_IDENTITY + "[a=" + expectedIdentity(list);
+        assertSummaryAndDetail(BASE, list, BASE_IDENTITY + "[a=<size=0>]", detailPrefix + "{}]");
+        list.add(3);
+        assertSummaryAndDetail(BASE, list, BASE_IDENTITY + "[a=<size=1>]", detailPrefix + "{3}]");
+        list.add(4);
+        assertSummaryAndDetail(BASE, list, BASE_IDENTITY + "[a=<size=2>]", detailPrefix + "{3,4}]");
     }
 
     @Test
-    void testAppendSuper() {
-        assertEquals(baseStr + "[]", new ToStringBuilder(base).appendSuper("Integer@8888[]").toString());
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).appendSuper("Integer@8888[<null>]").toString());
-
-        assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendSuper("Integer@8888[]").append("a", "hello").toString());
-        assertEquals(baseStr + "[<null>,a=hello]", new ToStringBuilder(base).appendSuper("Integer@8888[<null>]").append("a", "hello").toString());
-        assertEquals(baseStr + "[a=hello]", new ToStringBuilder(base).appendSuper(null).append("a", "hello").toString());
-    }
-
-    @Test
-    void testBlank() {
-        assertEquals(baseStr + "[]", new ToStringBuilder(base).toString());
-    }
-
-    @Test
-    void testLong() {
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append(3L).toString());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", 3L).toString());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", 3L).append("b", 4L).toString());
-    }
-
-    @Test
-    void testLongArray() {
-        assertLongArray(base, baseStr + "[{1,2,-3,4}]", baseStr + "[<null>]");
-    }
-
-    @Test
-    void testLongArrayArray() {
-        assertNestedLongArray(base, baseStr + "[{{1,2},<null>,{5}}]", baseStr + "[<null>]");
+    void testEmptyHashMapAndStringArray() {
+        final String summary = BASE_IDENTITY + "[a=<size=0>]";
+        final String detail = BASE_IDENTITY + "[a={}]";
+        assertSummaryAndDetail(BASE, new HashMap<>(), summary, detail);
+        assertSummaryAndDetail(BASE, new String[0], summary, detail);
     }
 
     @Test
@@ -157,10 +142,10 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         final Object rendered = new Object();
         final Object truncated = new Object();
         final String identity = expectedIdentity(rendered);
-        final String prefix = baseStr + "[" + identity + "[],";
+        final String prefix = BASE_IDENTITY + "[" + identity + "[],";
         final RecursiveToStringStyle style = RecursiveToStringStyle.builder().setMaxOutputLength(prefix.length()).get();
         assertEquals(prefix + "...<truncated>,...<truncated>," + identity + "]",
-                new ToStringBuilder(base, style).append(rendered).append(truncated).append(truncated).append(rendered).toString());
+                new ToStringBuilder(BASE, style).append(rendered).append(truncated).append(truncated).append(rendered).toString());
     }
 
     /**
@@ -173,35 +158,9 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         for (int i = 0; i < 100; i++) {
             list.add(new ArrayList<>(Collections.singletonList("item" + i)));
         }
-        final String s = new ToStringBuilder(base, RecursiveToStringStyle.builder().setMaxOutputLength(200).get()).append("g", list, true).toString();
+        final String s = new ToStringBuilder(BASE, RecursiveToStringStyle.builder().setMaxOutputLength(200).get()).append("g", list, true).toString();
         assertTrue(s.contains("...<truncated>"), "Truncation marker expected: " + s);
         assertTrue(s.length() < 10_000, "Output must be throttled, was " + s.length());
-    }
-
-    @Test
-    void testObject() {
-        final Integer i3 = Integer.valueOf(3);
-        final Integer i4 = Integer.valueOf(4);
-        final ArrayList<Object> emptyList = new ArrayList<>();
-
-        assertEquals(baseStr + "[<null>]", new ToStringBuilder(base).append((Object) null).toString());
-        assertEquals(baseStr + "[3]", new ToStringBuilder(base).append(i3).toString());
-        assertEquals(baseStr + "[a=<null>]", new ToStringBuilder(base).append("a", (Object) null).toString());
-        assertEquals(baseStr + "[a=3]", new ToStringBuilder(base).append("a", i3).toString());
-        assertEquals(baseStr + "[a=3,b=4]", new ToStringBuilder(base).append("a", i3).append("b", i4).toString());
-        assertEquals(baseStr + "[a=<Integer>]", new ToStringBuilder(base).append("a", i3, false).toString());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", emptyList, false).toString());
-        assertEquals(baseStr + "[a=" + expectedIdentity(emptyList) + "{}]",
-                new ToStringBuilder(base).append("a", emptyList, true).toString());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", new HashMap<>(), false).toString());
-        assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", new HashMap<>(), true).toString());
-        assertEquals(baseStr + "[a=<size=0>]", new ToStringBuilder(base).append("a", (Object) new String[0], false).toString());
-        assertEquals(baseStr + "[a={}]", new ToStringBuilder(base).append("a", (Object) new String[0], true).toString());
-    }
-
-    @Test
-    void testObjectArray() {
-        assertObjectArray(base, baseStr + "[{<null>,5,{3,6}}]", baseStr + "[<null>]");
     }
 
     @Test
@@ -214,7 +173,7 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
         p.job.title = "Manager";
         final String baseStr = expectedIdentity(p);
         final String jobStr = expectedIdentity(p.job);
-        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(p, new RecursiveToStringStyle());
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(p, getStyle());
         final String expected = baseStr + (builder.isForceAccessible() ? "[age=33,job=" + jobStr + "[title=Manager],name=John Doe,smoker=false]"
                 : "[age=<null>,job=<null>,name=<null>,smoker=<null>]");
         assertEquals(expected, builder.toString());
@@ -236,7 +195,7 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
             }
         };
         final Object[] values = { BigInteger.TEN, Boolean.TRUE, 'x' };
-        assertEquals(baseStr + "[{10,true,x},{10,true,x}]", new ToStringBuilder(base, style).append(values).append(values).toString());
+        assertEquals(BASE_IDENTITY + "[{10,true,x},{10,true,x}]", new ToStringBuilder(BASE, style).append(values).append(values).toString());
     }
 
     /**
@@ -247,8 +206,8 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
     void testSharedReferenceDetailedOnce() {
         final ArrayList<Object> shared = new ArrayList<>(Collections.singletonList("x"));
         final String sharedStr = expectedIdentity(shared);
-        assertEquals(baseStr + "[a=" + sharedStr + "{x},b=" + sharedStr + "]",
-                new ToStringBuilder(base).append("a", shared, true).append("b", shared, true).toString());
+        assertEquals(BASE_IDENTITY + "[a=" + sharedStr + "{x},b=" + sharedStr + "]",
+                new ToStringBuilder(BASE).append("a", shared, true).append("b", shared, true).toString());
     }
 
     /**
@@ -265,7 +224,7 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
             parent.add(child);
             child = parent;
         }
-        final String s = new ToStringBuilder(base).append("g", child, true).toString();
+        final String s = new ToStringBuilder(BASE).append("g", child, true).toString();
         assertTrue(s.contains("leaf"), "The graph content must still be rendered");
         assertTrue(s.length() < 100_000, "Output must be linear in graph size, was " + s.length());
     }
@@ -273,6 +232,6 @@ class RecursiveToStringStyleTest extends AbstractDefaultStyleTest {
     @ParameterizedTest(name = "{0} with suffix {1}")
     @MethodSource("wrapperArrays")
     void testWrapperArray(final Object[] array, final String expectedSuffix) {
-        assertEquals(baseStr + expectedSuffix, new ToStringBuilder(base).append(new Object[] { null, base, array }).toString());
+        assertEquals(BASE_IDENTITY + expectedSuffix, new ToStringBuilder(BASE).append(new Object[] { null, BASE, array }).toString());
     }
 }
