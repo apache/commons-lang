@@ -17,14 +17,15 @@
 package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Tests {@link lang3.builder.HashCodeBuilder} and
- * {@link org.apache.commons.lang3.builder.EqualsBuilderTest} to ensure that equal
- * objects must have equal hash codes.
+ * Tests that objects considered equal by {@link EqualsBuilder} have equal, consistent hash codes from {@link HashCodeBuilder}.
  */
 class HashCodeBuilderAndEqualsBuilderTest extends AbstractLangTest {
 
@@ -75,28 +76,25 @@ class HashCodeBuilderAndEqualsBuilderTest extends AbstractLangTest {
     }
 
     /**
-     * Asserts that if {@code lhs} equals {@code rhs}
-     * then their hash codes MUST be identical.
+     * Asserts that the objects are equal and their hash codes remain equal across repeated calls.
      *
-     * @param lhs The Left-Hand-Side of the equals test
-     * @param rhs The Right-Hand-Side of the equals test
-     * @param testTransients whether to test transient fields
+     * @param lhs the left-hand object.
+     * @param rhs the right-hand object.
+     * @param testTransients whether to include transient fields.
      */
-    private void assertEqualsAndHashCodeContract(final Object lhs, final Object rhs, final boolean testTransients) {
-        if (EqualsBuilder.reflectionEquals(lhs, rhs, testTransients)) {
-            // test a couple of times for consistency.
-            assertEquals(HashCodeBuilder.reflectionHashCode(lhs, testTransients), HashCodeBuilder.reflectionHashCode(rhs, testTransients));
-            assertEquals(HashCodeBuilder.reflectionHashCode(lhs, testTransients), HashCodeBuilder.reflectionHashCode(rhs, testTransients));
-            assertEquals(HashCodeBuilder.reflectionHashCode(lhs, testTransients), HashCodeBuilder.reflectionHashCode(rhs, testTransients));
+    private static void assertEqualsAndHashCodeContract(final Object lhs, final Object rhs, final boolean testTransients) {
+        assertTrue(EqualsBuilder.reflectionEquals(lhs, rhs, testTransients));
+        final int expected = HashCodeBuilder.reflectionHashCode(lhs, testTransients);
+        assertEquals(expected, HashCodeBuilder.reflectionHashCode(rhs, testTransients));
+        for (int i = 0; i < 2; i++) {
+            assertEquals(expected, HashCodeBuilder.reflectionHashCode(lhs, testTransients), "Left hash code changed");
+            assertEquals(expected, HashCodeBuilder.reflectionHashCode(rhs, testTransients), "Right hash code changed");
         }
     }
 
-    @Test
-    void testFixture() {
-        testFixture(false);
-    }
-
-    private void testFixture(final boolean testTransients) {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testFixture(final boolean testTransients) {
         assertEqualsAndHashCodeContract(new TestFixture(2, 'c', "Test", (short) 2), new TestFixture(2, 'c', "Test", (short) 2), testTransients);
         assertEqualsAndHashCodeContract(
             new AllTransientFixture(2, 'c', "Test", (short) 2),
@@ -110,28 +108,14 @@ class HashCodeBuilderAndEqualsBuilderTest extends AbstractLangTest {
             new SubAllTransientFixture(2, 'c', "Test", (short) 2, "Same"),
             new SubAllTransientFixture(2, 'c', "Test", (short) 2, "Same"),
             testTransients);
-
     }
 
-    @Test
-    void testFixtureWithTransients() {
-        testFixture(true);
-    }
-
-    @Test
-    void testInteger() {
-        testInteger(false);
-    }
-
-    private void testInteger(final boolean testTransients) {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testInteger(final boolean testTransients) {
         final Integer i1 = Integer.valueOf(12345);
         final Integer i2 = Integer.valueOf(12345);
         assertEqualsAndHashCodeContract(i1, i2, testTransients);
-    }
-
-    @Test
-    void testIntegerWithTransients() {
-        testInteger(true);
     }
 
     @Test

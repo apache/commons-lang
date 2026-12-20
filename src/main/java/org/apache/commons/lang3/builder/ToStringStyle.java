@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import org.apache.commons.lang3.CharUtils;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
@@ -194,6 +195,20 @@ public abstract class ToStringStyle implements Serializable {
         }
 
         @Override
+        protected void appendDetail(final StringBuffer buffer, final String fieldName, final double value) {
+            if (!appendNonFinite(buffer, value)) {
+                super.appendDetail(buffer, fieldName, value);
+            }
+        }
+
+        @Override
+        protected void appendDetail(final StringBuffer buffer, final String fieldName, final float value) {
+            if (!appendNonFinite(buffer, value)) {
+                super.appendDetail(buffer, fieldName, value);
+            }
+        }
+
+        @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final Map<?, ?> map) {
             if (map == null) {
                 appendNullText(buffer, fieldName);
@@ -226,6 +241,9 @@ public abstract class ToStringStyle implements Serializable {
                 appendValueAsString(buffer, value.toString());
                 return;
             }
+            if ((value instanceof Double || value instanceof Float) && appendNonFinite(buffer, ((Number) value).doubleValue())) {
+                return;
+            }
             if (value instanceof Number || value instanceof Boolean) {
                 buffer.append(value);
                 return;
@@ -252,6 +270,34 @@ public abstract class ToStringStyle implements Serializable {
                 throw new UnsupportedOperationException("FullDetail must be true when using JsonToStringStyle");
             }
             super.appendFieldStart(buffer, FIELD_NAME_QUOTE + escapeJson(fieldName) + FIELD_NAME_QUOTE);
+        }
+
+        /**
+         * Quotes non-finite values, which have the same text for {@code float} and {@code double}.
+         *
+         * @param buffer the buffer to populate.
+         * @param value the floating-point value to check.
+         * @return whether the value was written as a JSON string.
+         */
+        private boolean appendNonFinite(final StringBuffer buffer, final double value) {
+            if (Double.isFinite(value)) {
+                return false;
+            }
+            appendValueAsString(buffer, Double.toString(value));
+            return true;
+        }
+
+        @Override
+        boolean appendRootArray(final StringBuffer buffer, final Object array) {
+            final String opening = getContentStart();
+            if (!Strings.CS.endsWith(buffer, opening)) {
+                return super.appendRootArray(buffer, array);
+            }
+            final int start = buffer.length();
+            appendReflectedArray(buffer, array);
+            // Keep the opening brace until the array succeeds so a builder override can recover from a failed append.
+            buffer.delete(start - opening.length(), start);
+            return true;
         }
 
         /**
@@ -472,10 +518,20 @@ public abstract class ToStringStyle implements Serializable {
             super(root);
             this.builder = builder;
         }
+
+        /**
+         * Releases this output's share of the root registration.
+         *
+         * @param root the object being formatted.
+         */
+        private void release(final Object root) {
+            releaseRoot(root, registration);
+            registration = null;
+        }
     }
 
     /**
-     * Builders sharing one registration of a root. A later registration of the same object has its own identity.
+     * Tracks outputs sharing one registration of a root. A later registration of the same object has its own identity.
      */
     static final class RootRegistration extends WeakReference<Object> {
 
@@ -517,6 +573,21 @@ public abstract class ToStringStyle implements Serializable {
         private RootRegistration single;
 
         /**
+         * The registration of the output being started, or {@code null} for a null root or an output tracked by buffer.
+         */
+        private RootRegistration starting;
+
+        /**
+         * The buffer being started, including when a style delegates to another style.
+         */
+        private StringBuffer startingBuffer;
+
+        /**
+         * The builder's style until it enters {@link ToStringStyle#appendStart(StringBuffer, Object)}.
+         */
+        private ToStringStyle startingStyle;
+
+        /**
          * Gets a registration by object identity, including one whose style has not yet registered the root.
          *
          * @param root the object being formatted.
@@ -527,6 +598,29 @@ public abstract class ToStringStyle implements Serializable {
                 return single != null && single.get() == root ? single : null;
             }
             return registrations.get(new VisitedReference(root, null));
+        }
+
+        /**
+         * Finds the output tracking this root on the given buffer.
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         * @return the matching output, or {@code null}.
+         */
+        private Output getOutput(final StringBuffer buffer, final Object root) {
+            final Output output = outputs == null ? null : outputs.get(buffer);
+            return output != null && output.get() == root ? output : null;
+        }
+
+        /**
+         * Tests whether a callback is writing the opening elements of the current output.
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         * @return whether this buffer and root belong to the current start.
+         */
+        private boolean isStarting(final StringBuffer buffer, final Object root) {
+            return startingBuffer == buffer && (starting != null ? starting.get() == root : getOutput(buffer, root) != null);
         }
 
         /**
@@ -560,17 +654,22 @@ public abstract class ToStringStyle implements Serializable {
          * @param root the object being formatted.
          */
         private void registerOutput(final StringBuffer buffer, final Object root) {
-            final Output output = outputs.get(buffer);
-            if (output != null && output.get() == root && (output.registration == null || !isRegistered(root))) {
-                output.registration = registerRoot(root);
+            final Output output = getOutput(buffer, root);
+            if (output != null) {
+                if (output.registration == null || !isRegistered(root)) {
+                    output.registration = registerRoot(root);
+                }
+            } else if (starting != null && starting.get() == root && get(root) == null) {
+                // A nested output ended the old registration. Its owners have no share in this one.
+                starting = registerRoot(root);
             }
         }
 
         /**
-         * Joins an existing registration or starts a new one for a builder.
+         * Joins an existing registration or starts a new one for this output.
          *
          * @param root the object being formatted.
-         * @return the builder's registration.
+         * @return the output's registration.
          */
         private RootRegistration registerRoot(final Object root) {
             final boolean registered = isRegistered(root);
@@ -585,6 +684,34 @@ public abstract class ToStringStyle implements Serializable {
         }
 
         /**
+         * Starts tracking an output.
+         *
+         * <p>
+         * Outputs tracked by buffer join the registration when the style writes the root to that buffer.
+         * </p>
+         *
+         * @param buffer the output buffer.
+         * @param root the object being formatted.
+         * @param builder whether a builder will close this output.
+         * @param part whether the builder formats one part of a larger output.
+         * @return the registration, or {@code null} for a null root or an output tracked by buffer.
+         */
+        private RootRegistration registerRoot(final StringBuffer buffer, final Object root, final boolean builder, final boolean part) {
+            if (root == null) {
+                return null;
+            }
+            if (!part && !sharesRoot(buffer, root)) {
+                return registerRoot(root);
+            }
+            if (outputs == null) {
+                // A diff normally needs just two buffers.
+                outputs = new WeakHashMap<>(4);
+            }
+            outputs.put(buffer, new Output(root, builder));
+            return null;
+        }
+
+        /**
          * Releases this buffer's share. A style can write after calling {@code super.appendEnd()}, so a builder closes its buffer separately.
          *
          * @param buffer the output buffer.
@@ -593,8 +720,8 @@ public abstract class ToStringStyle implements Serializable {
          * @return whether the buffer belongs to a tracked output.
          */
         private boolean releaseOutput(final StringBuffer buffer, final Object root, final boolean close) {
-            final Output output = outputs == null ? null : outputs.get(buffer);
-            if (output == null || output.get() != root) {
+            final Output output = getOutput(buffer, root);
+            if (output == null) {
                 return false;
             }
             if (close || !output.builder) {
@@ -604,8 +731,7 @@ public abstract class ToStringStyle implements Serializable {
                 }
             }
             removeIfEmpty();
-            releaseRoot(root, output.registration);
-            output.registration = null;
+            output.release(root);
             return true;
         }
 
@@ -633,7 +759,7 @@ public abstract class ToStringStyle implements Serializable {
          * Releases the thread's state when all roots and output buffers have been released.
          */
         private void removeIfEmpty() {
-            if (outputs == null && single == null && (registrations == null || registrations.isEmpty())) {
+            if (startingBuffer == null && starting == null && outputs == null && single == null && (registrations == null || registrations.isEmpty())) {
                 ROOTS.remove();
             }
         }
@@ -699,11 +825,6 @@ public abstract class ToStringStyle implements Serializable {
             }
         }
 
-        private void clear() {
-            visited = null;
-            collected = null;
-        }
-
         /**
          * Tests whether an object has been visited without marking it.
          *
@@ -718,8 +839,32 @@ public abstract class ToStringStyle implements Serializable {
             return visited.contains(new VisitedReference(value, null));
         }
 
+        /**
+         * Saves earlier visits when starting a nested output.
+         *
+         * @return a copy of the traversal, or {@code null} if there are no visits to restore.
+         */
+        private Traversal copyIfVisited() {
+            if (visited == null) {
+                return null;
+            }
+            final Traversal copy = new Traversal();
+            copy.addAll(this);
+            return copy;
+        }
+
         Set<VisitedReference> getVisited() {
             return visited;
+        }
+
+        /**
+         * Restores the saved visits and their matching reference queue.
+         *
+         * @param previous the saved traversal, or {@code null} to clear all visits.
+         */
+        private void restore(final Traversal previous) {
+            visited = previous == null ? null : previous.visited;
+            collected = previous == null ? null : previous.collected;
         }
     }
 
@@ -832,6 +977,16 @@ public abstract class ToStringStyle implements Serializable {
      * </p>
      *
      * <p>
+     * For primitive and boxed {@code float} and {@code double} values, this style writes finite values as JSON numbers and non-finite values as the
+     * JSON strings {@code "NaN"}, {@code "Infinity"}, and {@code "-Infinity"}.
+     * </p>
+     *
+     * <p>
+     * When {@link ReflectionToStringBuilder} formats an array as the root value, this style writes a JSON array. Named array fields remain properties
+     * of the enclosing JSON object.
+     * </p>
+     *
+     * <p>
      * When this style detects a cyclic reference, it writes the object's {@linkplain ObjectUtils#identityToString(Object) identity} as a JSON string.
      * </p>
      *
@@ -905,7 +1060,7 @@ public abstract class ToStringStyle implements Serializable {
      */
     static void clearTraversal(final StringBuffer buffer, final Traversal traversal) {
         if (traversal != TRAVERSAL_ACTIVE.get()) {
-            traversal.clear();
+            traversal.restore(null);
             final Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
             if (direct != null) {
                 direct.remove(buffer);
@@ -981,6 +1136,24 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Gets the end of an identity hash code written by {@link #appendIdentityHashCode(StringBuffer, Object)}.
+     *
+     * @param source the formatted object.
+     * @param start the candidate position of the at sign.
+     * @return the index after the hexadecimal digits, or -1 if there is no identity hash code at this position.
+     */
+    private static int getIdentityHashCodeEnd(final String source, final int start) {
+        if (!source.startsWith("@", start)) {
+            return -1;
+        }
+        int end = start + 1;
+        while (end < source.length() && CharUtils.isHex(source.charAt(end))) {
+            end++;
+        }
+        return end == start + 1 ? -1 : end;
+    }
+
+    /**
      * Gets the registry of objects being traversed by the {@code reflectionToString} methods in the current thread.
      *
      * @return Set the registry of objects being traversed.
@@ -1024,6 +1197,18 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Tests whether a direct style call is retaining the traversal on this buffer.
+     *
+     * @param buffer the output buffer.
+     * @param traversal the traversal to check.
+     * @return whether the direct output is still open.
+     */
+    static boolean isDirectTraversal(final StringBuffer buffer, final Traversal traversal) {
+        final Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
+        return direct != null && direct.get(buffer) == traversal;
+    }
+
+    /**
      * Tests whether the value's type is excluded from cycle detection.
      *
      * @param value the value to test.
@@ -1062,41 +1247,32 @@ public abstract class ToStringStyle implements Serializable {
      */
     private static void register(final StringBuffer buffer, final Object object) {
         final RootRegistry roots = ROOTS.get();
-        if (roots != null && roots.outputs != null) {
+        if (roots != null) {
             roots.registerOutput(buffer, object);
         }
         register(object);
     }
 
     /**
-     * Starts tracking a builder. For overlapping outputs, the style joins the registration when it writes the root to this buffer.
+     * Releases an unfinished output whether its registration is tracked by buffer or by root.
      *
-     * @param buffer the builder's buffer.
+     * @param buffer the output buffer.
      * @param root the object being formatted.
-     * @param part whether the builder formats one part of a larger output.
-     * @return the registration, or {@code null} for a null root or an output tracked by buffer.
+     * @param registration the output's registration, or {@code null} for a null root or an output tracked by buffer.
      */
-    static RootRegistration registerRoot(final StringBuffer buffer, final Object root, final boolean part) {
-        if (root == null) {
-            return null;
+    static void releaseOutput(final StringBuffer buffer, final Object root, final RootRegistration registration) {
+        if (registration == null) {
+            closeOutput(buffer, root);
+        } else {
+            releaseRoot(root, registration);
         }
-        final RootRegistry roots = roots();
-        if (!part && !roots.sharesRoot(buffer, root)) {
-            return roots.registerRoot(root);
-        }
-        if (roots.outputs == null) {
-            // A diff normally needs just two buffers.
-            roots.outputs = new WeakHashMap<>(4);
-        }
-        roots.outputs.put(buffer, new Output(root, true));
-        return null;
     }
 
     /**
-     * Releases only the given builder's registration, preserving the work of callbacks on the same root.
+     * Releases this output's share of the registration, preserving the work of callbacks on the same root.
      *
      * @param root the object being formatted.
-     * @param registration the builder's registration.
+     * @param registration the output's registration.
      */
     static void releaseRoot(final Object root, final RootRegistration registration) {
         final RootRegistry roots = ROOTS.get();
@@ -1132,9 +1308,24 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
-     * Gets or creates the current thread's builder registrations.
+     * Retains a direct style's traversal between calls on the same buffer.
      *
-     * @return the builder registrations.
+     * @param buffer the output buffer.
+     * @param traversal the traversal to retain.
+     */
+    static void retainTraversal(final StringBuffer buffer, final Traversal traversal) {
+        Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
+        if (direct == null) {
+            direct = new WeakHashMap<>();
+            DIRECT_TRAVERSALS.set(direct);
+        }
+        direct.put(buffer, traversal);
+    }
+
+    /**
+     * Gets or creates the current thread's root registry.
+     *
+     * @return the root registry.
      */
     private static RootRegistry roots() {
         RootRegistry roots = ROOTS.get();
@@ -1143,6 +1334,37 @@ public abstract class ToStringStyle implements Serializable {
             ROOTS.set(roots);
         }
         return roots;
+    }
+
+    /**
+     * Saves visits before construction invokes the style and configuration setters.
+     *
+     * <p>
+     * A nested builder shares the active traversal, but the supplied buffer may already have a traversal of its own.
+     * A failed append or completion in a setter can clear the buffer's visits and remove its direct style association.
+     * </p>
+     *
+     * @param buffer the supplied buffer, or {@code null} for a new buffer.
+     * @return an action to restore the borrowed state on failure, or {@code null} for a new traversal.
+     */
+    static Runnable saveTraversal(final StringBuffer buffer) {
+        final Traversal active = getActiveTraversal();
+        final Traversal existing = buffer == null ? null : findTraversal(buffer);
+        if (active == null && existing == null) {
+            return null;
+        }
+        final Traversal previous = active == null ? null : active.copyIfVisited();
+        final Traversal separate = existing == active ? null : existing;
+        final Traversal saved = separate == null ? null : separate.copyIfVisited();
+        final boolean retained = separate != null && isDirectTraversal(buffer, separate);
+        return () -> {
+            if (active != null) {
+                active.restore(previous);
+            }
+            if (separate != null && (!retained || isDirectTraversal(buffer, separate))) {
+                separate.restore(saved);
+            }
+        };
     }
 
     /**
@@ -2244,35 +2466,96 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Appends a reflected root array before any other content. By default, the array goes inside the usual object delimiters.
+     *
+     * @param buffer the buffer to populate.
+     * @param array the root array to append.
+     * @return whether the style wrote the complete root value and the builder should skip {@link #appendEnd(StringBuffer, Object)}.
+     */
+    boolean appendRootArray(final StringBuffer buffer, final Object array) {
+        appendReflectedArray(buffer, array);
+        return false;
+    }
+
+    /**
      * Appends to the {@code toString} the start of data indicator.
      *
      * <p>
      * Direct calls open traversal state for this buffer. Complete the output with {@link #appendEnd(StringBuffer, Object)} or the owning builder's
-     * {@link ToStringBuilder#toString()} to release its traversal state.
+     * {@link ToStringBuilder#toString()} to release that state.
+     * </p>
+     *
+     * <p>
+     * If a start callback throws, this method releases the registration and traversal state it acquired. Any text already appended remains in the buffer.
      * </p>
      *
      * @param buffer The {@link StringBuffer} to populate.
      * @param object The {@link Object} to build a {@code toString} for.
      */
     public void appendStart(final StringBuffer buffer, final Object object) {
-        if (TRAVERSAL_ACTIVE.get() == null) {
-            Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
-            if (direct == null) {
-                direct = new WeakHashMap<>();
-                DIRECT_TRAVERSALS.set(direct);
-            }
-            direct.put(buffer, getTraversal(buffer));
-        }
+        final Traversal active = TRAVERSAL_ACTIVE.get();
+        final Traversal traversal = active == null ? getTraversal(buffer) : active;
         if (object != null) {
-            final RootRegistry roots = ROOTS.get();
-            if (roots != null && roots.sharesRoot(buffer, object)) {
-                roots.outputs.put(buffer, new Output(object, false));
+            final RootRegistry roots = roots();
+            final boolean sameOutput = roots.isStarting(buffer, object);
+            if (sameOutput && roots.startingStyle == this) {
+                roots.startingStyle = null;
+                appendStartDetails(buffer, object);
+                return;
             }
-            appendClassName(buffer, object);
-            appendIdentityHashCode(buffer, object);
-            appendContentStart(buffer);
-            if (isFieldSeparatorAtStart()) {
-                appendFieldSeparator(buffer);
+            appendStartDirect(buffer, object, traversal, sameOutput ? roots : null);
+            if (sameOutput) {
+                // The enclosing call retains the traversal only if all its callbacks succeed.
+                return;
+            }
+        }
+        // The local reference keeps the traversal alive during startup. Retain it between calls only after success.
+        if (active == null) {
+            retainTraversal(buffer, traversal);
+        }
+    }
+
+    /**
+     * Writes the opening elements for a non-null root.
+     *
+     * @param buffer the output buffer.
+     * @param object the object being formatted.
+     */
+    private void appendStartDetails(final StringBuffer buffer, final Object object) {
+        appendClassName(buffer, object);
+        appendIdentityHashCode(buffer, object);
+        appendContentStart(buffer);
+        if (isFieldSeparatorAtStart()) {
+            appendFieldSeparator(buffer);
+        }
+    }
+
+    /**
+     * Starts a direct output and restores the enclosing output's state if a callback fails.
+     *
+     * @param buffer the output buffer.
+     * @param object the object being formatted.
+     * @param traversal the traversal shared by the callbacks.
+     * @param enclosing the enclosing start on this buffer and root, or {@code null} for a separate output.
+     */
+    private void appendStartDirect(final StringBuffer buffer, final Object object, final Traversal traversal, final RootRegistry enclosing) {
+        final Traversal previous = traversal.copyIfVisited();
+        final boolean delegated = enclosing != null && enclosing.starting != null;
+        final RootRegistration registered = delegated ? getRootRegistration(object) : null;
+        boolean started = false;
+        try {
+            if (delegated) {
+                appendStartDetails(buffer, object);
+            } else {
+                start(null, buffer, object, false);
+            }
+            started = true;
+        } finally {
+            if (!started) {
+                if (delegated && enclosing.starting != registered) {
+                    releaseRoot(object, enclosing.starting);
+                }
+                traversal.restore(previous);
             }
         }
     }
@@ -2450,9 +2733,10 @@ public abstract class ToStringStyle implements Serializable {
         if (toString == null) {
             return;
         }
-        int start = toString.indexOf(getContentStart()) + getContentStart().length();
+        final String opening = getContentStart();
         final int end = toString.lastIndexOf(getContentEnd());
-        if (start == end || start < 0 || end < 0) {
+        int start = getContentStartIndex(toString, opening, end) + opening.length();
+        if (start < 0 || start >= end) {
             return;
         }
         final boolean atStart = isFieldSeparatorAtStart();
@@ -2523,6 +2807,58 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected String getContentStart() {
         return contentStart;
+    }
+
+    /**
+     * Finds the opening delimiter, skipping brackets in an array class name.
+     *
+     * @param source the formatted object.
+     * @param opening the opening delimiter.
+     * @param end the index of the closing delimiter.
+     * @return the delimiter index, or -1 if it is absent.
+     */
+    private int getContentStartIndex(final String source, final String opening, final int end) {
+        final int first = source.indexOf(opening);
+        if (first < 0 || !(opening.startsWith("[") || opening.startsWith("]")) || !isUseClassName()) {
+            return first;
+        }
+        final int bracket = source.indexOf('[');
+        if (bracket < 0 || bracket > first) {
+            return first;
+        }
+        final boolean identity = isUseIdentityHashCode();
+        // Brackets after the identity hash code belong to the content, even when the value looks like another array prefix.
+        if (identity && getIdentityHashCodeEnd(source, source.lastIndexOf('@', bracket)) == bracket) {
+            return first;
+        }
+        int nameEnd = bracket;
+        if (isUseShortClassName()) {
+            while (source.startsWith("[]", nameEnd)) {
+                nameEnd += 2;
+            }
+            if (!identity) {
+                // The last [] may enclose empty content. Keep the opening delimiter entirely before the closing delimiter.
+                return nameEnd > first ? source.lastIndexOf(opening, Math.min(nameEnd, end - opening.length())) : first;
+            }
+        } else {
+            // A buffer can already contain text before the class name. Leave an ordinary class name intact.
+            if (!identity && bracket > 0 && Character.isJavaIdentifierPart(source.codePointBefore(bracket))) {
+                return first;
+            }
+            // Class.getName() prefixes the component type with one bracket per dimension.
+            while (source.startsWith("[", nameEnd)) {
+                nameEnd++;
+            }
+            if (source.startsWith("L", nameEnd)) {
+                nameEnd = source.indexOf(';', nameEnd) + 1;
+            } else if (nameEnd < source.length() && "BCDFIJSZ".indexOf(source.charAt(nameEnd)) >= 0) {
+                nameEnd++;
+            } else {
+                return first;
+            }
+        }
+        final int index = identity ? getIdentityHashCodeEnd(source, nameEnd) : nameEnd;
+        return index > first && source.startsWith(opening, index) ? index : first;
     }
 
     /**
@@ -3028,5 +3364,55 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected void setUseShortClassName(final boolean useShortClassName) {
         this.useShortClassName = useShortClassName;
+    }
+
+    /**
+     * Starts an output while preserving the enclosing registration.
+     *
+     * <p>
+     * Builders invoke {@link #appendStart(StringBuffer, Object)} so that overrides run. Direct calls have already entered that method.
+     * </p>
+     *
+     * @param builder the builder starting this output, or {@code null} for a direct call.
+     * @param buffer the output buffer.
+     * @param object the object being formatted.
+     * @param part whether the builder formats one part of a larger output.
+     * @return the registration joined by this output, or {@code null} for an output tracked by buffer or a null root.
+     */
+    final RootRegistration start(final ToStringBuilder builder, final StringBuffer buffer, final Object object, final boolean part) {
+        final RootRegistry roots = roots();
+        final Output borrowed = builder == null ? roots.getOutput(buffer, object) : null;
+        final RootRegistration borrowedRegistration = borrowed == null ? null : borrowed.registration;
+        final RootRegistration previous = roots.starting;
+        final StringBuffer previousBuffer = roots.startingBuffer;
+        final ToStringStyle previousStyle = roots.startingStyle;
+        roots.starting = borrowed == null ? roots.registerRoot(buffer, object, builder != null, part) : null;
+        roots.startingBuffer = buffer;
+        roots.startingStyle = builder == null ? null : this;
+        boolean started = false;
+        try {
+            if (builder == null) {
+                appendStartDetails(buffer, object);
+            } else {
+                builder.appenTraversal(() -> appendStart(buffer, object));
+            }
+            started = true;
+            return roots.starting;
+        } finally {
+            final RootRegistration registration = roots.starting;
+            roots.startingStyle = previousStyle;
+            roots.startingBuffer = previousBuffer;
+            roots.starting = previous;
+            if (borrowed != null) {
+                if (!started && borrowed.registration != borrowedRegistration) {
+                    borrowed.release(object);
+                }
+            } else if (!started) {
+                releaseOutput(buffer, object, registration);
+            } else if (registration != null && !isRegistered(object)) {
+                releaseRoot(object, registration);
+            }
+            roots.removeIfEmpty();
+        }
     }
 }

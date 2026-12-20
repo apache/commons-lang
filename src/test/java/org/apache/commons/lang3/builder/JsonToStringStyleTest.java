@@ -18,7 +18,9 @@ package org.apache.commons.lang3.builder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -35,6 +37,7 @@ import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
 import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -146,7 +149,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     private final Integer base = Integer.valueOf(5);
 
     /**
-     * Checks that unnamed arrays are rejected and the same builder can then format a named array as JSON.
+     * Checks the same JSON array as a reflected root and a named field, and verifies that unnamed appends are rejected.
      *
      * @param <T> the array type.
      * @param array the test array.
@@ -157,6 +160,7 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
      */
     private <T> void assertAppendArray(final T array, final String fieldName, final String expected, final BiConsumer<ToStringBuilder, T> append,
             final TriFunction<ToStringBuilder, String, T, ToStringBuilder> appendNamed) {
+        assertEquals(expected, ToStringBuilder.reflectionToString(array));
         final ToStringBuilder builder = new ToStringBuilder(base);
         assertThrows(UnsupportedOperationException.class, () -> append.accept(builder, array));
         assertThrows(UnsupportedOperationException.class, () -> append.accept(builder, null));
@@ -215,22 +219,15 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testArray() {
-        final Person p = new Person();
-        p.name = "Jane Doe";
-        p.age = 25;
-        p.smoker = true;
-
-        assertEquals(
-                "{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true,\"groups\":['admin', 'manager', 'user']}",
-                new ToStringBuilder(p).append("name", p.name)
-                        .append("age", p.age).append("smoker", p.smoker)
-                        .append("groups", new Object() {
-                            @Override
-                            public String toString() {
-                                return "['admin', 'manager', 'user']";
-                            }
-                        })
-                        .toString());
+        final Person person = new Person("Jane Doe", 25, true);
+        final Object groups = new Object() {
+            @Override
+            public String toString() {
+                return "['admin', 'manager', 'user']";
+            }
+        };
+        assertEquals("{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true,\"groups\":['admin', 'manager', 'user']}",
+                personBuilder(person).append("groups", groups).toString());
     }
 
     @Test
@@ -354,7 +351,9 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
     void testCyclicObjectArray() {
         final Object[] array = new Object[1];
         array[0] = array;
-        final String expected = "{\"array\":[\"" + expectedIdentity(array) + "\"]}";
+        final String value = "[\"" + expectedIdentity(array) + "\"]";
+        assertEquals(value, ReflectionToStringBuilder.toString(array, getStyle()));
+        final String expected = "{\"array\":" + value + "}";
         assertEquals(expected, new ToStringBuilder(base).append("array", (Object) array).toString());
         assertEquals(expected, new ToStringBuilder(base).append("array", array).toString());
         assertEquals(expected, new ToStringBuilder(base).append("array", array, true).toString());
@@ -369,7 +368,9 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
                 return new ToStringBuilder(this).append("back", array).toString();
             }
         };
-        final String expected = "{\"array\":[{\"back\":\"" + expectedIdentity(array) + "\"}]}";
+        final String value = "[{\"back\":\"" + expectedIdentity(array) + "\"}]";
+        assertEquals(value, ReflectionToStringBuilder.toString(array, getStyle()));
+        final String expected = "{\"array\":" + value + "}";
         assertEquals(expected, new ToStringBuilder(base).append("array", array).toString());
         assertEquals(expected, new ToStringBuilder(base).append("array", (Object) array).toString());
     }
@@ -388,8 +389,8 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testDoubleArray() {
-        final double[] array = { 1, 2, -3, 4 };
-        assertAppendArray(array, "doubleArray", "[1.0,2.0,-3.0,4.0]", ToStringBuilder::append, ToStringBuilder::append);
+        final double[] array = { 1, 2, -3, 4, -0.0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY };
+        assertAppendArray(array, "doubleArray", "[1.0,2.0,-3.0,4.0,-0.0,\"NaN\",\"Infinity\",\"-Infinity\"]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
@@ -412,8 +413,15 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testFloatArray() {
-        final float[] array = { 1, 2, -3, 4 };
-        assertAppendArray(array, "floatArray", "[1.0,2.0,-3.0,4.0]", ToStringBuilder::append, ToStringBuilder::append);
+        final float[] array = { 1, 2, -3, 4, 0.1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY };
+        assertAppendArray(array, "floatArray", "[1.0,2.0,-3.0,4.0,0.1,\"NaN\",\"Infinity\",\"-Infinity\"]", ToStringBuilder::append, ToStringBuilder::append);
+    }
+
+    @Test
+    void testFloatingPointValuesInContainers() {
+        final List<Number> values = Arrays.asList(0.1f, Double.NaN, Float.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, new BigDecimal("1E+400"));
+        assertEquals("{\"map\":{\"values\":[0.1,\"NaN\",\"Infinity\",\"-Infinity\",1E+400]}}",
+                new ToStringBuilder(base).append("map", Collections.singletonMap("values", values)).toString());
     }
 
     @Test
@@ -511,22 +519,29 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testNestingPerson() {
-        final Person p = new Person() {
+        final Person person = new Person("Jane Doe", 25, true) {
             @Override
             public String toString() {
-                return new ToStringBuilder(this).append("name", this.name).append("age", this.age).append("smoker", this.smoker).toString();
+                return personBuilder(this).toString();
             }
         };
-        p.name = "Jane Doe";
-        p.age = 25;
-        p.smoker = true;
 
         final NestingPerson nestP = new NestingPerson();
         nestP.pid = "#1@Jane";
-        nestP.person = p;
+        nestP.person = person;
 
         assertEquals("{\"pid\":\"#1@Jane\",\"person\":{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true}}",
                 new ToStringBuilder(nestP).append("pid", nestP.pid).append("person", nestP.person).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = { Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
+    void testNonFiniteFloatingPoint(final double value) {
+        final String expected = "{\"value\":\"" + value + "\"}";
+        assertEquals(expected, new ToStringBuilder(base).append("value", value).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("value", (float) value).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("value", Double.valueOf(value)).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("value", Float.valueOf((float) value)).toString());
     }
 
     @Test
@@ -600,16 +615,101 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "Jane Doe";
-        p.age = 25;
-        p.smoker = true;
+        final Person person = new Person("Jane Doe", 25, true);
+        assertEquals("{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true}", personBuilder(person).toString());
+    }
 
-        assertEquals(
-                "{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true}",
-                new ToStringBuilder(p).append("name", p.name)
-                        .append("age", p.age).append("smoker", p.smoker)
-                        .toString());
+    @Test
+    void testReflectedArray() {
+        assertEquals("[]", ReflectionToStringBuilder.toString(new Object[0], getStyle()));
+        final Object[] array = { new int[0], "\"\n", null };
+        final String value = "[[],\"\\\"\\n\",null]";
+        final StringBuffer buffer = new StringBuffer("prefix");
+        assertEquals("prefix" + value, new ReflectionToStringBuilder(array, getStyle(), buffer).build());
+        assertEquals("prefix" + value, buffer.toString());
+        assertEquals(value, new ReflectionToStringBuilder(array, getStyle()).reflectionAppendArray(array).build());
+        assertEquals("{\"values\":" + value + "}", new ToStringBuilder(array, getStyle()).append("values", array).build());
+    }
+
+    @Test
+    void testReflectedArrayFailurePreservesEnclosingRegistration() {
+        final int[] array = { 1, 2 };
+        final ToStringBuilder enclosing = new ToStringBuilder(array, ToStringStyle.DEFAULT_STYLE);
+        try {
+            final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(array, getStyle()) {
+                @Override
+                public StringBuffer getStringBuffer() {
+                    final StringBuffer buffer = super.getStringBuffer();
+                    if (buffer.length() > 0 && buffer.charAt(buffer.length() - 1) == ']') {
+                        throw new IllegalStateException("Cannot read completed array");
+                    }
+                    return buffer;
+                }
+            };
+            assertThrows(IllegalStateException.class, builder::build);
+            assertTrue(ToStringStyle.isRegistered(array));
+        } finally {
+            enclosing.build();
+        }
+    }
+
+    @Test
+    void testReflectedArrayOverrideAppendsNamedField() {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new int[] { 1, 2 }, getStyle()) {
+            @Override
+            public ReflectionToStringBuilder reflectionAppendArray(final Object array) {
+                append("values", array);
+                return this;
+            }
+        };
+        assertEquals("{\"values\":[1,2]}", builder.build());
+    }
+
+    @Test
+    void testReflectedArrayOverrideKeepsLiteralBrace() {
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new int[] { 1, 2 }, getStyle()) {
+            @Override
+            public ReflectionToStringBuilder reflectionAppendArray(final Object array) {
+                getStringBuffer().append("\"text\":\"{");
+                super.reflectionAppendArray(array);
+                getStringBuffer().append("}\"");
+                return this;
+            }
+        };
+        assertEquals("{\"text\":\"{[1,2]}\"}", builder.build());
+    }
+
+    @Test
+    void testReflectedArrayOverrideRecoversFromFailure() {
+        final Object broken = new Object() {
+            @Override
+            public String toString() {
+                throw new IllegalStateException();
+            }
+        };
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new Object[] { broken }, getStyle()) {
+            @Override
+            public ReflectionToStringBuilder reflectionAppendArray(final Object array) {
+                final int length = getStringBuffer().length();
+                assertThrows(IllegalStateException.class, () -> super.reflectionAppendArray(array));
+                getStringBuffer().setLength(length);
+                append("fallback", true);
+                return this;
+            }
+        };
+        assertEquals("{\"fallback\":true}", builder.build());
+    }
+
+    @Test
+    void testReflectedArrayPreservesEnclosingRegistration() {
+        final int[] array = { 1, 2 };
+        final ToStringBuilder enclosing = new ToStringBuilder(array, ToStringStyle.DEFAULT_STYLE);
+        try {
+            assertEquals("[1,2]", ReflectionToStringBuilder.toString(array, getStyle()));
+            assertTrue(ToStringStyle.isRegistered(array));
+        } finally {
+            enclosing.build();
+        }
     }
 
     @Test
@@ -643,20 +743,9 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
         assertEquals("{\"\\u6D4B\\u8BD5\":\"value\"}", new ToStringBuilder(base).append("\u6D4B\u8BD5", "value").toString());
     }
 
-    @Test
-    void testUnicodeString() {
-        assertEquals("{\"name\":\"\\u6D4B\\u8BD5\"}", new ToStringBuilder(base).append("name", "\u6D4B\u8BD5").toString());
-    }
-
-    @Test
-    void testUnicodeStringWithEscapedCharacters() {
-        final String value = "\u6D4B\u8BD5 \"\\\n\r\t\b\f";
-        final String expected = "{\"name\":\"\\u6D4B\\u8BD5 \\\"\\\\\\n\\r\\t\\b\\f\"}";
-        assertEquals(expected, new ToStringBuilder(base).append("name", value).toString());
-    }
-
-    @Test
-    void testUnicodeSupplementaryCharacter() {
-        assertEquals("{\"name\":\"\\uD83D\\uDE00\"}", new ToStringBuilder(base).append("name", "\uD83D\uDE00").toString());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("jsonUnicodeEscapes")
+    void testUnicodeString(final String value, final String escaped) {
+        assertCharSequenceEscaped(value, "{\"name\":\"" + escaped + "\"}");
     }
 }

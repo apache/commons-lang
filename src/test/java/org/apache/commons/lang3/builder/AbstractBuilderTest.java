@@ -213,6 +213,18 @@ class AbstractBuilderTest extends AbstractLangTest {
     }
 
     /**
+     * Supplies Unicode strings and their expected JSON escapes for direct and reflective formatting.
+     *
+     * @return the named inputs and escaped values without surrounding quotes.
+     */
+    static Stream<Arguments> jsonUnicodeEscapes() {
+        return Stream.of(
+                Arguments.of(Named.of("Chinese text", "\u6D4B\u8BD5"), "\\u6D4B\\u8BD5"),
+                Arguments.of(Named.of("Chinese text with JSON escapes", "\u6D4B\u8BD5 \"\\\n\r\t\b\f"), "\\u6D4B\\u8BD5 \\\"\\\\\\n\\r\\t\\b\\f"),
+                Arguments.of(Named.of("Supplementary character", "\uD83D\uDE00"), "\\uD83D\\uDE00"));
+    }
+
+    /**
      * Supplies arrays of primitive rows, including ragged arrays and rows held in an {@code Object[]}.
      *
      * @return the array comparison cases.

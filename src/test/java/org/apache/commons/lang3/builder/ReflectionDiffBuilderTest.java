@@ -27,12 +27,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
+import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.ClearSystemProperty;
 
@@ -291,6 +295,23 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
     }
 
     /**
+     * Checks that changing the returned array affects neither the exclusions nor the resulting differences.
+     *
+     * @param builder the configured builder.
+     * @param expectedNames the sorted exclusions, including duplicates.
+     * @param expectedDiffs the names of the fields that should still differ.
+     */
+    private static void assertExcludedFields(final ReflectionDiffBuilder<?> builder, final String[] expectedNames, final String[] expectedDiffs) {
+        final String[] names = builder.getExcludeFieldNames();
+        assertArrayEquals(expectedNames, names);
+        Arrays.fill(names, "other");
+        assertArrayEquals(expectedNames, builder.getExcludeFieldNames());
+        final DiffResult<?> result = builder.build();
+        assertEquals(expectedDiffs.length, result.getNumberOfDiffs());
+        assertArrayEquals(expectedDiffs, result.getDiffs().stream().map(Diff::getFieldName).sorted().toArray(String[]::new));
+    }
+
+    /**
      * Checks that the single difference retains the original wrapped objects.
      *
      * @param <T> the wrapper type.
@@ -302,6 +323,28 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
         final Diff<?> diff = assertDiffCount(1, left, right).getDiffs().get(0);
         assertSame(value.apply(left), diff.getKey());
         assertSame(value.apply(right), diff.getValue());
+    }
+
+    /**
+     * Supplies input names, the expected exclusions, and the fields remaining in the diff.
+     *
+     * @return the field exclusion cases.
+     */
+    static Stream<Arguments> excludeFieldNames() {
+        final String[] none = ArrayUtils.EMPTY_STRING_ARRAY;
+        final String[] charOnly = { "charField" };
+        final String[] intOnly = { "intField" };
+        final String[] repeated = { "intField", "intField" };
+        final String[] both = { "charField", "intField" };
+        return Stream.of(
+                Arguments.of(null, none, both),
+                Arguments.of(none, none, both),
+                Arguments.of(new String[] { null, null }, none, both),
+                Arguments.of(new String[] { "charField", null }, charOnly, intOnly),
+                Arguments.of(intOnly, intOnly, charOnly),
+                Arguments.of(repeated, repeated, charOnly),
+                Arguments.of(new String[] { "intField", "charField" }, both, none),
+                Arguments.of(new String[] { "intField", null, "charField", "intField" }, new String[] { "charField", "intField", "intField" }, none));
     }
 
     /**
@@ -498,65 +541,36 @@ class ReflectionDiffBuilderTest extends AbstractBuilderTest {
         assertWrappedValueDiff(a, new ValueWrapper<>(new FloatWrapper(2f)), wrapper -> wrapper.value);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("excludeFieldNames")
+    void testGetExcludeFieldNames(final String[] names, final String[] expectedNames, final String[] expectedDiffs) {
+        final TypeTestClass left = new TypeTestClass();
+        left.charField = 'b';
+        left.intField = 2;
+        final TypeTestClass right = new TypeTestClass();
+        final ReflectionDiffBuilder.Builder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder().setDiffBuilder(left.diffBuilder(right));
+        final ReflectionDiffBuilder<TypeTestClass> deprecated = new ReflectionDiffBuilder<>(left, right, SHORT_STYLE);
+        // Clearing the exclusions must make the change to charField visible again.
+        final String[] input = ArrayUtils.clone(names);
+        builder.setExcludeFieldNames("charField", "excludedField").setExcludeFieldNames(input);
+        assertArrayEquals(names, input, "Builder");
+        deprecated.setExcludeFieldNames("charField", "excludedField").setExcludeFieldNames(input);
+        assertArrayEquals(names, input, "Deprecated setter");
+        if (input != null) {
+            Arrays.fill(input, "other");
+        }
+        assertExcludedFields(builder.build(), expectedNames, expectedDiffs);
+        assertExcludedFields(deprecated, expectedNames, expectedDiffs);
+    }
+
     @Test
     void testGetExcludeFieldNamesEmpty() {
-        final ReflectionDiffBuilder<?> reflectionDiffBuilder = new ReflectionDiffBuilder<>(new TypeTestClass(), new TypeTestChildClass(), SHORT_STYLE);
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(0, excludeFieldNames.length);
-    }
-
-    @Test
-    void testGetExcludeFieldNamesWithNullExcludedFieldNames() {
-        final ReflectionDiffBuilder.Builder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder()
-                .setDiffBuilder(new TypeTestClass().diffBuilder(new TypeTestChildClass()));
-        assertEquals(0, builder.build().getExcludeFieldNames().length);
-        builder.setExcludeFieldNames("charField");
-        final ReflectionDiffBuilder<TypeTestClass> result = builder.setExcludeFieldNames((String[]) null).build();
-        assertEquals(0, result.getExcludeFieldNames().length);
-        assertNotNull(result.build());
-    }
-
-    @Test
-    void testGetExcludeFieldNamesWithNullExcludedFieldNamesCtor() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder =
-                new ReflectionDiffBuilder<>(new TypeTestClass(), new TypeTestChildClass(), SHORT_STYLE);
-        // @formatter:on
-        reflectionDiffBuilder.setExcludeFieldNames((String[]) null);
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(0, excludeFieldNames.length);
-        assertNotNull(reflectionDiffBuilder.build());
-    }
-
-    @Test
-    void testGetExcludeFieldNamesWithNullValuesInExcludedFieldNames() {
-        final TypeTestClass first = new TypeTestClass();
-        first.charField = 'b';
-        final String[] names = { "intField", null, "charField", "intField" };
-        final ReflectionDiffBuilder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder()
-                .setDiffBuilder(first.diffBuilder(new TypeTestClass()))
-                .setExcludeFieldNames(names)
-                .build();
-        assertArrayEquals(new String[] { "intField", null, "charField", "intField" }, names);
-        names[2] = "other";
-        assertArrayEquals(new String[] { "charField", "intField", "intField" }, builder.getExcludeFieldNames());
-        assertEquals(0, builder.build().getNumberOfDiffs());
-    }
-
-    @Test
-    void testGetExcludeFieldNamesWithNullValuesInExcludedFieldNamesCtor() {
-        // @formatter:off
-        final ReflectionDiffBuilder<TypeTestClass> reflectionDiffBuilder =
-                new ReflectionDiffBuilder<>(new TypeTestClass(), new TypeTestChildClass(), SHORT_STYLE);
-        // @formatter:on
-        reflectionDiffBuilder.setExcludeFieldNames("charField", null);
-        final String[] excludeFieldNames = reflectionDiffBuilder.getExcludeFieldNames();
-        assertNotNull(excludeFieldNames);
-        assertEquals(1, excludeFieldNames.length);
-        assertEquals("charField", excludeFieldNames[0]);
-        assertNotNull(reflectionDiffBuilder.build());
+        final TypeTestClass left = new TypeTestClass();
+        final TypeTestClass right = new TypeTestChildClass();
+        final ReflectionDiffBuilder<TypeTestClass> builder = ReflectionDiffBuilder.<TypeTestClass>builder().setDiffBuilder(left.diffBuilder(right)).build();
+        final String[] none = ArrayUtils.EMPTY_STRING_ARRAY;
+        assertExcludedFields(builder, none, none);
+        assertExcludedFields(new ReflectionDiffBuilder<>(left, right, SHORT_STYLE), none, none);
     }
 
     @ParameterizedTest(name = "{0} vs {1}")

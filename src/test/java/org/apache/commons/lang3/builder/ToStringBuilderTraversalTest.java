@@ -20,6 +20,7 @@ package org.apache.commons.lang3.builder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -89,10 +90,91 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         // @formatter:on
     }
 
+    /**
+     * Fails the last setter invoked by the selected reflection builder constructor.
+     *
+     * @param root the object being formatted.
+     * @param style the style used to start the output.
+     * @param buffer the output buffer.
+     * @param value the value visited by the failing setter.
+     * @param configureNulls whether to use the constructor with the null exclusion setting.
+     */
+    private static void assertConfigurationFailure(final Object root, final ToStringStyle style, final StringBuffer buffer, final Object value,
+            final boolean configureNulls) {
+        final IllegalStateException failure = new IllegalStateException("Cannot configure builder");
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> {
+            if (configureNulls) {
+                new ReflectionToStringBuilder(root, style, buffer, null, false, false, false) {
+                    @Override
+                    public void setExcludeNullValues(final boolean excludeNullValues) {
+                        append(value);
+                        throw failure;
+                    }
+                };
+            } else {
+                new ReflectionToStringBuilder(root, style, buffer, null, false, false) {
+                    @Override
+                    public void setAppendStatics(final boolean appendStatics) {
+                        append(value);
+                        throw failure;
+                    }
+                };
+            }
+        }));
+    }
+
+    /**
+     * Starts a direct output that visits a value before throwing from its content callback.
+     *
+     * @param buffer the output buffer.
+     * @param root the object being formatted.
+     * @param value the value visited by the callback.
+     */
+    private static void assertDirectStartFailure(final StringBuffer buffer, final Object root, final Object value) {
+        final IllegalStateException failure = new IllegalStateException("Cannot start output");
+        final ToStringStyle style = new RecursiveToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendContentStart(final StringBuffer output) {
+                if (output == buffer) {
+                    append(output, "prefix", value, Boolean.TRUE);
+                    throw failure;
+                }
+                super.appendContentStart(output);
+            }
+        };
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> style.appendStart(buffer, root)));
+    }
+
     private static void assertNoVisitedObjects() {
         assertNull(ToStringStyle.getActiveTraversal(), "The traversal must have ended");
         final Map<?, ?> direct = ToStringStyle.getDirectTraversals().get();
         assertTrue(direct == null || direct.isEmpty(), "Completed direct style output must release its traversal");
+    }
+
+    /**
+     * Checks startup failure with and without a builder managing the style.
+     *
+     * @param builder whether to start through a builder.
+     * @param style the failing style.
+     * @param root the object being formatted.
+     */
+    private static void assertStartFailure(final boolean builder, final ToStringStyle style, final Object root) {
+        if (builder) {
+            assertThrows(IllegalStateException.class, () -> new ToStringBuilder(root, style));
+        } else {
+            assertThrows(IllegalStateException.class, () -> style.appendStart(new StringBuffer(), root));
+        }
+    }
+
+    /**
+     * Supplies each combination of two independent output settings.
+     *
+     * @return all four boolean pairs.
+     */
+    static Stream<Arguments> booleanPairs() {
+        return Stream.of(Arguments.of(false, false), Arguments.of(false, true), Arguments.of(true, false), Arguments.of(true, true));
     }
 
     /**
@@ -195,6 +277,35 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
     }
 
     private final Object orphan = new Object();
+
+    /**
+     * Checks that a failure on a borrowed buffer preserves its registration and only the earlier visits.
+     *
+     * @param shared the value to retry after the failure.
+     * @param failure the failing operation on the open buffer and root.
+     */
+    private void assertDirectTraversalPreserved(final Object shared, final BiConsumer<StringBuffer, Object> failure) {
+        final StringBuffer buffer = new StringBuffer();
+        final ToStringStyle style = new RecursiveToStringStyle();
+        final Object root = new Object();
+        final Object previous = new Object();
+        style.appendStart(buffer, root);
+        try {
+            style.append(buffer, "previous", previous, Boolean.TRUE);
+            final ToStringStyle.Traversal traversal = ToStringStyle.getTraversal(buffer);
+            failure.accept(buffer, root);
+            assertTrue(ToStringStyle.isRegistered(root));
+            assertNotNull(ToStringStyle.getDirectTraversals().get());
+            assertSame(traversal, ToStringStyle.getDirectTraversals().get().get(buffer));
+            assertTrue(traversal.contains(previous));
+            assertEquals(1, traversal.getVisited().size());
+            style.append(buffer, "next", shared, Boolean.TRUE);
+            assertTrue(buffer.toString().contains("next=" + identityDetailPrefix(shared)), buffer::toString);
+        } finally {
+            style.appendEnd(buffer, root);
+        }
+        assertOnlyOrphanRegistered();
+    }
 
     /**
      * Checks that the registry contains only the root registered before the test.
@@ -398,6 +509,31 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         assertNoVisitedObjects();
     }
 
+    @ParameterizedTest(name = "builder={0}, registerFirst={1}")
+    @MethodSource("booleanPairs")
+    void testConstructorAndDirectStyleFailureAfterDelegation(final boolean builder, final boolean registerFirst) {
+        final StringBuilder root = new StringBuilder("root value");
+        final ToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendClassName(final StringBuffer buffer, final Object object) {
+                if (registerFirst) {
+                    super.appendClassName(buffer, object);
+                }
+                DEFAULT_STYLE.appendStart(buffer, object);
+                throw new IllegalStateException("Cannot start output");
+            }
+        };
+        try {
+            assertStartFailure(builder, style, root);
+            assertEquals("root value", new ToStringBuilder(new Object(), ToStringStyle.SIMPLE_STYLE).append(root).toString());
+            assertOnlyOrphanRegistered();
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
     @ParameterizedTest
     @MethodSource("builderFactories")
     void testConstructorFailureKeepsNestedBuilderRegistration(final BiFunction<Object, ToStringStyle, ToStringBuilder> factory) {
@@ -565,6 +701,187 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         builder.getStyle().appendEnd(builder.getStringBuffer(), builder.getObject());
         assertNull(builderVisited(builder));
         assertNoVisitedObjects();
+    }
+
+    @ParameterizedTest(name = "builder={0}, nestedFailure={1}")
+    @MethodSource("booleanPairs")
+    void testDirectStyleStartBeforeEnclosingRegistration(final boolean builder, final boolean nestedFailure) {
+        final Object root = new Object();
+        final ToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendClassName(final StringBuffer buffer, final Object object) {
+                final StringBuffer nested = new StringBuffer();
+                if (nestedFailure) {
+                    assertDirectStartFailure(nested, object, new Object());
+                } else {
+                    SIMPLE_STYLE.appendStart(nested, object);
+                    SIMPLE_STYLE.appendEnd(nested, object);
+                }
+                assertOnlyOrphanRegistered();
+                super.appendClassName(buffer, object);
+                throw new IllegalStateException("Cannot start output");
+            }
+        };
+        try {
+            assertStartFailure(builder, style, root);
+            assertOnlyOrphanRegistered();
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testDirectStyleStartFailureAfterNestedCompletion(final boolean replace) {
+        final Object root = new Object();
+        final ToStringBuilder nested = new ToStringBuilder(root);
+        final ToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendClassName(final StringBuffer buffer, final Object object) {
+                nested.toString();
+                if (replace) {
+                    new ToStringBuilder(object);
+                }
+                super.appendClassName(buffer, object);
+                throw new IllegalStateException("Cannot start output");
+            }
+        };
+        try {
+            assertThrows(IllegalStateException.class, () -> style.appendStart(new StringBuffer(), root));
+            assertEquals(replace, ToStringStyle.isRegistered(root));
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @Test
+    void testDirectStyleStartFailureBeforeSuperCall() {
+        final Object root = new Object();
+        final ToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void appendStart(final StringBuffer buffer, final Object object) {
+                assertDirectStartFailure(buffer, object, new Object());
+                assertOnlyOrphanRegistered();
+                super.appendStart(buffer, object);
+                throw new IllegalStateException("Cannot start output");
+            }
+        };
+        try {
+            assertThrows(IllegalStateException.class, () -> new ToStringBuilder(root, style));
+            assertOnlyOrphanRegistered();
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @ParameterizedTest(name = "sameRoot={0}, sameBuffer={1}")
+    @MethodSource("booleanPairs")
+    void testDirectStyleStartFailureInsideBuilderCallback(final boolean sameRoot, final boolean sameBuffer) {
+        final Object owner = new Object();
+        final Object root = sameRoot ? owner : new Object();
+        final Object shared = new Object();
+        final ToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendContentStart(final StringBuffer buffer) {
+                assertDirectStartFailure(sameBuffer ? buffer : new StringBuffer(), root, shared);
+                assertTrue(ToStringStyle.isRegistered(owner));
+                super.appendContentStart(buffer);
+            }
+        };
+        try {
+            final ToStringBuilder builder = new ToStringBuilder(owner, style);
+            final Set<?> visited = builderVisited(builder);
+            builder.toString();
+            assertNull(visited);
+            assertOnlyOrphanRegistered();
+        } finally {
+            ToStringStyle.unregister(owner);
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @Test
+    void testDirectStyleStartFailureKeepsDirectTraversal() {
+        final Object shared = new Object();
+        assertDirectTraversalPreserved(shared, (buffer, root) -> assertDirectStartFailure(buffer, root, shared));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testDirectStyleStartFailureKeepsNestedRegistration(final boolean builder) {
+        final Object root = new IdentityOnly();
+        final StringBuffer nested = new StringBuffer();
+        final ToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendContentStart(final StringBuffer buffer) {
+                if (builder) {
+                    new ToStringBuilder(root, DEFAULT_STYLE, nested);
+                } else {
+                    DEFAULT_STYLE.appendStart(nested, root);
+                }
+                throw new IllegalStateException("Cannot start output");
+            }
+        };
+        try {
+            assertThrows(IllegalStateException.class, () -> style.appendStart(new StringBuffer(), root));
+            assertTrue(ToStringStyle.isRegistered(root));
+        } finally {
+            ToStringStyle.DEFAULT_STYLE.appendEnd(nested, root);
+        }
+        assertOnlyOrphanRegistered();
+        assertNoVisitedObjects();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testDirectStyleStartFailureKeepsPartUnregistered(final boolean sameRoot) {
+        final Object owner = new Object();
+        final Object root = sameRoot ? owner : new Object();
+        try (ToStringBuilder.Part part = new ToStringBuilder.Part(owner, ToStringStyle.SIMPLE_STYLE)) {
+            assertDirectStartFailure(part.getStringBuffer(), root, new Object());
+            assertOnlyOrphanRegistered();
+            assertNull(builderVisited(part));
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @ParameterizedTest(name = "alreadyRegistered={0}, reuseBuffer={1}")
+    @MethodSource("booleanPairs")
+    void testDirectStyleStartFailureReleasesTraversal(final boolean alreadyRegistered, final boolean reuseBuffer) {
+        final Object root = alreadyRegistered ? orphan : new StringBuilder("root value");
+        final StringBuffer buffer = new StringBuffer();
+        final Object previous = new Object();
+        final ToStringBuilder enclosing = reuseBuffer ? new ToStringBuilder(orphan, new RecursiveToStringStyle(), buffer).append(previous) : null;
+        final Object shared = new Object();
+        try {
+            assertDirectStartFailure(buffer, root, shared);
+            assertOnlyOrphanRegistered();
+            assertNoVisitedObjects();
+            if (enclosing != null) {
+                assertTrue(enclosing.getTraversal().contains(previous));
+                assertEquals(1, builderVisited(enclosing).size());
+                enclosing.toString();
+            }
+            if (!alreadyRegistered) {
+                assertEquals("root value", new ToStringBuilder(new Object(), ToStringStyle.SIMPLE_STYLE).append(root).toString());
+            }
+            buffer.setLength(0);
+            final String result = new ToStringBuilder(new Object(), new RecursiveToStringStyle(), buffer).append(shared).toString();
+            assertTrue(result.contains(identityDetailPrefix(shared)), result);
+        } finally {
+            ToStringStyle.unregister(root);
+        }
     }
 
     @Test
@@ -738,6 +1055,138 @@ class ToStringBuilderTraversalTest extends AbstractBuilderTest {
         builder.reflectionAppendArray(new Object[] { shared });
         assertNoVisitedObjects();
         assertEquals(1, StringUtils.countMatches(builder.toString(), identityDetailPrefix(shared)));
+        assertNoVisitedObjects();
+    }
+
+    @Test
+    void testReflectionConstructorFailurePreservesActiveTraversal() {
+        final Object root = new Object();
+        final Object previous = new Object();
+        final Object fromStyle = new Object();
+        final Object fromSetter = new Object();
+        final StringBuffer buffer = new StringBuffer();
+        final StringBuffer nested = new StringBuffer();
+        final ToStringStyle style = new RecursiveToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendContentStart(final StringBuffer output) {
+                super.appendContentStart(output);
+                if (output == buffer) {
+                    append(output, "previous", previous, Boolean.TRUE);
+                    assertConfigurationFailure(root, this, nested, fromSetter, false);
+                    assertTrue(ToStringStyle.isRegistered(root));
+                } else if (output == nested) {
+                    append(output, "opening", fromStyle, Boolean.TRUE);
+                }
+            }
+        };
+        final String result = new ToStringBuilder(root, style, buffer).append("again", previous)
+                .append("style", fromStyle).append("setter", fromSetter).toString();
+        assertEquals(1, StringUtils.countMatches(result, identityDetailPrefix(previous)));
+        assertTrue(result.contains("style=" + identityDetailPrefix(fromStyle)), result);
+        assertTrue(result.contains("setter=" + identityDetailPrefix(fromSetter)), result);
+        assertOnlyOrphanRegistered();
+    }
+
+    @Test
+    void testReflectionConstructorFailurePreservesDirectOutput() {
+        final Object shared = new Object();
+        assertDirectTraversalPreserved(shared, (buffer, root) -> assertConfigurationFailure(root, new RecursiveToStringStyle(), buffer, shared, true));
+    }
+
+    @ParameterizedTest(name = "configureNulls={0}, sharedRoot={1}")
+    @MethodSource("booleanPairs")
+    void testReflectionConstructorFailureReleasesTraversal(final boolean configureNulls, final boolean sharedRoot) {
+        final StringBuilder root = new StringBuilder("root value");
+        final StringBuffer buffer = new StringBuffer();
+        final ToStringStyle.Traversal traversal = ToStringStyle.getTraversal(buffer);
+        try {
+            try (ToStringBuilder.Part owner = sharedRoot ? new ToStringBuilder.Part(root, ToStringStyle.DEFAULT_STYLE) : null) {
+                assertConfigurationFailure(root, new RecursiveToStringStyle(), buffer, new Object(), configureNulls);
+                assertEquals(owner != null, ToStringStyle.isRegistered(root));
+            }
+            assertOnlyOrphanRegistered();
+            assertNull(traversal.getVisited());
+            assertNoVisitedObjects();
+            assertEquals("root value", new ToStringBuilder(new Object(), ToStringStyle.SIMPLE_STYLE).append(root).toString());
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @Test
+    void testReflectionConstructorRecoversFromCaughtAppendFailure() {
+        final Object shared = new Object();
+        final Object failure = new Object();
+        final ReflectionToStringBuilder builder = new ReflectionToStringBuilder(new Object(), new FailingStyle(failure), null, null, false, false) {
+            @Override
+            public void setAppendStatics(final boolean appendStatics) {
+                assertThrows(IllegalStateException.class, () -> append(new Object[] { shared, failure }));
+            }
+        };
+        final String result = builder.append("retry", shared).toString();
+        assertTrue(result.contains("retry=" + identityDetailPrefix(shared)), result);
+        assertOnlyOrphanRegistered();
+    }
+
+    @ParameterizedTest(name = "complete={0}")
+    @ValueSource(booleans = { false, true })
+    void testReflectionConstructorSetterFailuresPreserveDirectOutput(final boolean complete) {
+        final Object shared = new Object();
+        assertDirectTraversalPreserved(shared, (buffer, root) -> {
+            final ToStringStyle style = complete ? new RecursiveToStringStyle() : new FailingStyle(shared);
+            assertThrows(IllegalStateException.class, () -> new ReflectionToStringBuilder(root, style, buffer, null, false, false) {
+                @Override
+                public void setAppendStatics(final boolean appendStatics) {
+                    append(shared);
+                    if (complete) {
+                        setIncludeFieldNames("id").setExcludeFieldNames("id").toString();
+                    }
+                }
+            });
+        });
+    }
+
+    @Test
+    void testReflectionConstructorSetterHandlesCompletionFailure() {
+        final Object root = new Object();
+        try {
+            new ReflectionToStringBuilder(root, ToStringStyle.DEFAULT_STYLE, null, null, false, false) {
+                @Override
+                public void setAppendStatics(final boolean appendStatics) {
+                    setIncludeFieldNames("id").setExcludeFieldNames("id");
+                    assertThrows(IllegalStateException.class, this::toString);
+                }
+            };
+            assertOnlyOrphanRegistered();
+        } finally {
+            ToStringStyle.unregister(root);
+        }
+    }
+
+    @ParameterizedTest(name = "failAfterCompletion={0}")
+    @ValueSource(booleans = { false, true })
+    void testReflectionConstructorSetterReleasesCompletedBuffer(final boolean failAfterCompletion) {
+        final Object root = new Object();
+        final StringBuffer buffer = new StringBuffer();
+        final ToStringStyle style = new RecursiveToStringStyle();
+        style.appendStart(buffer, root);
+        final Runnable construct = () -> new ReflectionToStringBuilder(root, style, buffer, null, false, false) {
+            @Override
+            public void setAppendStatics(final boolean appendStatics) {
+                toString();
+                if (failAfterCompletion) {
+                    throw new IllegalStateException("Already completed");
+                }
+            }
+        };
+        if (failAfterCompletion) {
+            assertThrows(IllegalStateException.class, construct::run);
+        } else {
+            construct.run();
+        }
+        assertOnlyOrphanRegistered();
         assertNoVisitedObjects();
     }
 

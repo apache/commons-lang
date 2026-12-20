@@ -27,6 +27,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -508,13 +509,17 @@ class EqualsBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testArrayUsesOverriddenAppend() {
+        final List<Integer> leftValues = new ArrayList<>();
         final EqualsBuilder builder = new EqualsBuilder() {
             @Override
             public EqualsBuilder append(final int lhs, final int rhs) {
+                leftValues.add(lhs);
                 return super.append(Math.abs(lhs), Math.abs(rhs));
             }
         };
         assertTrue(builder.append(new int[] { -1 }, new int[] { 1 }).isEquals());
+        assertFalse(builder.append(new int[] { 2, 3, 4 }, new int[] { 2, 4, 3 }).isEquals());
+        assertEquals(Arrays.asList(-1, 2, 3), leftValues);
     }
 
     @Test

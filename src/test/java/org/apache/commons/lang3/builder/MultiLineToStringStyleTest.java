@@ -103,12 +103,9 @@ class MultiLineToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "Jane Doe";
-        p.age = 25;
-        p.smoker = true;
-        final String baseStr = expectedIdentity(p);
-        assertEquals(baseStr + "[" + System.lineSeparator() + "  name=Jane Doe" + System.lineSeparator() + "  age=25" + System.lineSeparator() + "  smoker=true" + System.lineSeparator() + "]", new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
+        final Person person = new Person("Jane Doe", 25, true);
+        final String expected = String.join(System.lineSeparator(), expectedIdentity(person) + "[", "  name=Jane Doe", "  age=25", "  smoker=true", "]");
+        assertEquals(expected, personBuilder(person).toString());
     }
 
 }

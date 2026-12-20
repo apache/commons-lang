@@ -32,11 +32,7 @@ class DefaultToStringStyleTest extends AbstractToStringStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "John Doe";
-        p.age = 33;
-        p.smoker = false;
-        assertEquals(expectedIdentity(p) + "[name=John Doe,age=33,smoker=false]",
-                new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
+        final Person person = new Person("John Doe", 33, false);
+        assertEquals(expectedIdentity(person) + "[name=John Doe,age=33,smoker=false]", personBuilder(person).toString());
     }
 }

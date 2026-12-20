@@ -183,11 +183,7 @@ class StandardToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "Suzy Queue";
-        p.age = 19;
-        p.smoker = false;
-        final String baseStr = "ToStringStyleTest.Person";
-        assertEquals(baseStr + "[name=Suzy Queue,age=19,smoker=false]", new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
+        final Person person = new Person("Suzy Queue", 19, false);
+        assertEquals("ToStringStyleTest.Person[name=Suzy Queue,age=19,smoker=false]", personBuilder(person).toString());
     }
 }

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.Arrays;
 import java.util.Collections;
 
+import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -101,6 +102,16 @@ abstract class AbstractDefaultStyleTest extends AbstractBuilderTest {
     static void assertSummaryAndDetail(final Object base, final Object value, final String summary, final String detail) {
         assertEquals(summary, new ToStringBuilder(base).append("a", value, false).toString());
         assertEquals(detail, new ToStringBuilder(base).append("a", value, true).toString());
+    }
+
+    /**
+     * Appends the person's fields in display order using the current default style.
+     *
+     * @param person the person to format.
+     * @return the builder so tests can append additional fields.
+     */
+    static ToStringBuilder personBuilder(final Person person) {
+        return new ToStringBuilder(person).append("name", person.name).append("age", person.age).append("smoker", person.smoker);
     }
 
     private ToStringStyle previousStyle;

@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.function.BiConsumer;
 
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.ObjectUtils;
 
 /**
  * Assists in implementing {@link Object#toString()} methods using reflection.
@@ -113,7 +114,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @see ToStringSummary
      */
     public static String toString(final Object object) {
-        return toString(object, null, false, false, null);
+        return toString(object, null);
     }
 
     /**
@@ -143,7 +144,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @see ToStringSummary
      */
     public static String toString(final Object object, final ToStringStyle style) {
-        return toString(object, style, false, false, null);
+        // Recursive styles use this overload for every nested object. With no setters to invoke, no traversal snapshot is needed.
+        return new ReflectionToStringBuilder(object, style).toString();
     }
 
     /**
@@ -415,6 +417,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     private boolean appendTransients;
 
     /**
+     * Buffer position after the style starts an array root, or {@code -1} for other roots.
+     */
+    @ToStringExclude
+    private final transient int arrayContentStart = ObjectUtils.isArray(super.getObject()) ? super.getStringBuffer().length() : -1;
+
+    /**
      * Whether or not to append fields that are null.
      */
     private boolean excludeNullValues;
@@ -432,6 +440,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     protected String[] includeFieldNames;
+
+    /**
+     * Whether the style wrote the complete root value, including its delimiters.
+     */
+    @ToStringExclude
+    private transient boolean rootValueWritten;
 
     /**
      * The last super class to stop appending fields for.
@@ -512,10 +526,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     public <T> ReflectionToStringBuilder(
             final T object, final ToStringStyle style, final StringBuffer buffer,
             final Class<? super T> reflectUpToClass, final boolean outputTransients, final boolean outputStatics) {
-        super(object, style, buffer);
-        setUpToClass(reflectUpToClass);
-        setAppendTransients(outputTransients);
-        setAppendStatics(outputStatics);
+        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics, null, ToStringStyle.saveTraversal(buffer));
     }
 
     /**
@@ -543,8 +554,32 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
             final T object, final ToStringStyle style, final StringBuffer buffer,
             final Class<? super T> reflectUpToClass, final boolean outputTransients, final boolean outputStatics,
             final boolean excludeNullValues) {
-        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics);
-        setExcludeNullValues(excludeNullValues);
+        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics, excludeNullValues, ToStringStyle.saveTraversal(buffer));
+    }
+
+    /**
+     * Applies the constructor settings in order and releases the output if a setter fails.
+     *
+     * @param object the object being formatted.
+     * @param style the style to use, or {@code null} for the default.
+     * @param buffer the output buffer, or {@code null} to create one.
+     * @param reflectUpToClass the last superclass to include.
+     * @param outputTransients whether to include transient fields.
+     * @param outputStatics whether to include static fields.
+     * @param excludeNullValues whether to exclude null values, or {@code null} to skip the setter.
+     * @param restoreTraversal restores earlier visits on failure, or {@code null} for a new traversal.
+     */
+    private ReflectionToStringBuilder(final Object object, final ToStringStyle style, final StringBuffer buffer, final Class<?> reflectUpToClass,
+            final boolean outputTransients, final boolean outputStatics, final Boolean excludeNullValues, final Runnable restoreTraversal) {
+        super(object, style, buffer);
+        configure(restoreTraversal, () -> {
+            setUpToClass(reflectUpToClass);
+            setAppendTransients(outputTransients);
+            setAppendStatics(outputStatics);
+            if (excludeNullValues != null) {
+                setExcludeNullValues(excludeNullValues);
+            }
+        });
     }
 
     /**
@@ -583,7 +618,9 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      */
     protected void appendFieldsIn(final Class<?> clazz) {
         if (clazz.isArray()) {
-            reflectionAppendArray(getObject());
+            if (!rootValueWritten) {
+                reflectionAppendArray(getObject());
+            }
             return;
         }
         for (final Field field : getSortedDeclaredFields(clazz)) {
@@ -678,14 +715,26 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     }
 
     /**
-     * Appends to the {@code toString} an {@link Object} array.
+     * Appends a primitive or object array to the {@code toString}.
+     *
+     * <p>
+     * If the style writes the array as a complete root value, {@link #toString()} does not append it again.
+     * </p>
      *
      * @param array
      *            the array to add to the {@code toString}
      * @return {@code this} instance.
      */
     public ReflectionToStringBuilder reflectionAppendArray(final Object array) {
-        appenTraversal(() -> getStyle().appendReflectedArray(getStringBuffer(), array));
+        appenTraversal(() -> {
+            final ToStringStyle style = getStyle();
+            final StringBuffer buffer = getStringBuffer();
+            if (isRootOutput(style, buffer, array) && buffer.length() == arrayContentStart) {
+                rootValueWritten = style.appendRootArray(buffer, array);
+            } else {
+                style.appendReflectedArray(buffer, array);
+            }
+        });
         return this;
     }
 
@@ -784,7 +833,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
                 // Consult the overridable limit only when there is a superclass to visit.
                 clazz = clazz == Object.class ? null : nextSuperclass(clazz, getUpToClass());
             } while (clazz != null);
-            return toStringInTraversal();
+            return rootValueWritten ? toStringRootValue() : toStringInTraversal();
         });
     }
 
