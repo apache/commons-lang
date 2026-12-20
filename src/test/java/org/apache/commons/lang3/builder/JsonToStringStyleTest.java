@@ -37,6 +37,7 @@ import org.apache.commons.lang3.builder.ToStringStyleTest.Person;
 import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -742,20 +743,9 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
         assertEquals("{\"\\u6D4B\\u8BD5\":\"value\"}", new ToStringBuilder(base).append("\u6D4B\u8BD5", "value").toString());
     }
 
-    @Test
-    void testUnicodeString() {
-        assertEquals("{\"name\":\"\\u6D4B\\u8BD5\"}", new ToStringBuilder(base).append("name", "\u6D4B\u8BD5").toString());
-    }
-
-    @Test
-    void testUnicodeStringWithEscapedCharacters() {
-        final String value = "\u6D4B\u8BD5 \"\\\n\r\t\b\f";
-        final String expected = "{\"name\":\"\\u6D4B\\u8BD5 \\\"\\\\\\n\\r\\t\\b\\f\"}";
-        assertEquals(expected, new ToStringBuilder(base).append("name", value).toString());
-    }
-
-    @Test
-    void testUnicodeSupplementaryCharacter() {
-        assertEquals("{\"name\":\"\\uD83D\\uDE00\"}", new ToStringBuilder(base).append("name", "\uD83D\uDE00").toString());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("jsonUnicodeEscapes")
+    void testUnicodeString(final String value, final String escaped) {
+        assertCharSequenceEscaped(value, "{\"name\":\"" + escaped + "\"}");
     }
 }

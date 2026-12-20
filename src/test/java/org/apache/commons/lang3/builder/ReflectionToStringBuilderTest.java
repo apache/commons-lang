@@ -26,16 +26,16 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link ReflectionToStringBuilder}.
  */
-class ReflectionToStringBuilderTest extends AbstractLangTest {
+class ReflectionToStringBuilderTest extends AbstractBuilderTest {
 
     private static final class Graph {
 
@@ -97,23 +97,10 @@ class ReflectionToStringBuilderTest extends AbstractLangTest {
         assertEquals("{\"value\":null}", builder.toString());
     }
 
-    @Test
-    void testJsonStyleUnicodeString() {
-        assertEquals("{\"value\":\"\\u6D4B\\u8BD5\"}",
-                ReflectionToStringBuilder.toString(new JsonValue("\u6D4B\u8BD5"), ToStringStyle.JSON_STYLE));
-    }
-
-    @Test
-    void testJsonStyleUnicodeStringWithEscapedCharacters() {
-        final JsonValue object = new JsonValue("\u6D4B\u8BD5 \"\\\n\r\t\b\f");
-        final String expected = "{\"value\":\"\\u6D4B\\u8BD5 \\\"\\\\\\n\\r\\t\\b\\f\"}";
-        assertEquals(expected, ReflectionToStringBuilder.toString(object, ToStringStyle.JSON_STYLE));
-    }
-
-    @Test
-    void testJsonStyleUnicodeSupplementaryCharacter() {
-        assertEquals("{\"value\":\"\\uD83D\\uDE00\"}",
-                ReflectionToStringBuilder.toString(new JsonValue("\uD83D\uDE00"), ToStringStyle.JSON_STYLE));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("jsonUnicodeEscapes")
+    void testJsonStyleUnicodeString(final String value, final String escaped) {
+        assertEquals("{\"value\":\"" + escaped + "\"}", ReflectionToStringBuilder.toString(new JsonValue(value), ToStringStyle.JSON_STYLE));
     }
 
     @ParameterizedTest
