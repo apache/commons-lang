@@ -16,6 +16,7 @@
  */
 package org.apache.commons.lang3.builder;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -404,10 +405,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final boolean[] lhs, final boolean[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -437,10 +436,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final byte[] lhs, final byte[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -470,10 +467,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final char[] lhs, final char[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -516,10 +511,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final double[] lhs, final double[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -562,10 +555,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final float[] lhs, final float[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -595,10 +586,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final int[] lhs, final int[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -630,10 +619,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final long[] lhs, final long[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -686,7 +673,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final Object[] lhs, final Object[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
+        final int length = checkArrays(lhs, rhs);
+        if (length == 0) {
             return this;
         }
         final Object[] path = CYCLE_GUARD.path();
@@ -695,7 +683,7 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
             return this;
         }
         try {
-            for (int i = 0; i < lhs.length && isEquals; ++i) {
+            for (int i = 0; i < length && isEquals; ++i) {
                 append(lhs[i], rhs[i]);
             }
         } finally {
@@ -728,10 +716,8 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
      * @return {@code this} instance.
      */
     public EqualsBuilder append(final short[] lhs, final short[] rhs) {
-        if (!checkReferences(lhs, rhs) || !checkArrayLengths(lhs.length, rhs.length)) {
-            return this;
-        }
-        for (int i = 0; i < lhs.length && isEquals; ++i) {
+        final int length = checkArrays(lhs, rhs);
+        for (int i = 0; i < length && isEquals; ++i) {
             append(lhs[i], rhs[i]);
         }
         return this;
@@ -808,18 +794,23 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
     }
 
     /**
-     * Checks the array lengths and records a mismatch if they differ.
+     * Checks the array references and lengths, recording the result if they determine the comparison.
      *
-     * @param lhsLength the length of the left-hand array.
-     * @param rhsLength the length of the right-hand array.
-     * @return whether to compare the elements.
+     * @param lhs the left-hand array.
+     * @param rhs the right-hand array.
+     * @return the common array length, or zero if no elements need to be compared.
      */
-    private boolean checkArrayLengths(final int lhsLength, final int rhsLength) {
+    private int checkArrays(final Object lhs, final Object rhs) {
+        if (!checkReferences(lhs, rhs)) {
+            return 0;
+        }
+        final int lhsLength = Array.getLength(lhs);
+        final int rhsLength = Array.getLength(rhs);
         if (lhsLength != rhsLength) {
             setEquals(false);
-            return false;
+            return 0;
         }
-        return true;
+        return lhsLength;
     }
 
     /**

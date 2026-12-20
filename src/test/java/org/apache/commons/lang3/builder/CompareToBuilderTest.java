@@ -26,7 +26,10 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.ToIntFunction;
 
@@ -269,13 +272,16 @@ class CompareToBuilderTest extends AbstractBuilderTest {
 
     @Test
     void testArrayUsesOverriddenAppend() {
+        final List<Integer> leftValues = new ArrayList<>();
         final CompareToBuilder builder = new CompareToBuilder() {
             @Override
             public CompareToBuilder append(final int lhs, final int rhs) {
+                leftValues.add(lhs);
                 return super.append(rhs, lhs);
             }
         };
-        assertEquals(1, builder.append(new int[] { 1 }, new int[] { 2 }).toComparison());
+        assertEquals(1, builder.append(new int[] { 1, 2, 3 }, new int[] { 1, 3, 2 }).toComparison());
+        assertEquals(Arrays.asList(1, 2), leftValues);
     }
 
     @Test
