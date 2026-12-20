@@ -779,11 +779,6 @@ public abstract class ToStringStyle implements Serializable {
             }
         }
 
-        private void clear() {
-            visited = null;
-            collected = null;
-        }
-
         /**
          * Tests whether an object has been visited without marking it.
          *
@@ -799,7 +794,7 @@ public abstract class ToStringStyle implements Serializable {
         }
 
         /**
-         * Saves earlier visits when a direct call borrows a buffer from an open output.
+         * Saves earlier visits when starting a nested output.
          *
          * @return a copy of the traversal, or {@code null} if there are no visits to restore.
          */
@@ -814,6 +809,16 @@ public abstract class ToStringStyle implements Serializable {
 
         Set<VisitedReference> getVisited() {
             return visited;
+        }
+
+        /**
+         * Restores the saved visits and their matching reference queue.
+         *
+         * @param previous the saved traversal, or {@code null} to clear all visits.
+         */
+        private void restore(final Traversal previous) {
+            visited = previous == null ? null : previous.visited;
+            collected = previous == null ? null : previous.collected;
         }
     }
 
@@ -999,7 +1004,7 @@ public abstract class ToStringStyle implements Serializable {
      */
     static void clearTraversal(final StringBuffer buffer, final Traversal traversal) {
         if (traversal != TRAVERSAL_ACTIVE.get()) {
-            traversal.clear();
+            traversal.restore(null);
             final Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
             if (direct != null) {
                 direct.remove(buffer);
@@ -1118,6 +1123,18 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Tests whether a direct style call is retaining the traversal on this buffer.
+     *
+     * @param buffer the output buffer.
+     * @param traversal the traversal to check.
+     * @return whether the direct output is still open.
+     */
+    static boolean isDirectTraversal(final StringBuffer buffer, final Traversal traversal) {
+        final Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
+        return direct != null && direct.get(buffer) == traversal;
+    }
+
+    /**
      * Tests whether the value's type is excluded from cycle detection.
      *
      * @param value the value to test.
@@ -1163,6 +1180,21 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Releases an unfinished output whether its registration is tracked by buffer or by root.
+     *
+     * @param buffer the output buffer.
+     * @param root the object being formatted.
+     * @param registration the output's registration, or {@code null} for a null root or an output tracked by buffer.
+     */
+    static void releaseOutput(final StringBuffer buffer, final Object root, final RootRegistration registration) {
+        if (registration == null) {
+            closeOutput(buffer, root);
+        } else {
+            releaseRoot(root, registration);
+        }
+    }
+
+    /**
      * Releases this output's share of the registration, preserving the work of callbacks on the same root.
      *
      * @param root the object being formatted.
@@ -1202,6 +1234,21 @@ public abstract class ToStringStyle implements Serializable {
     }
 
     /**
+     * Retains a direct style's traversal between calls on the same buffer.
+     *
+     * @param buffer the output buffer.
+     * @param traversal the traversal to retain.
+     */
+    static void retainTraversal(final StringBuffer buffer, final Traversal traversal) {
+        Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
+        if (direct == null) {
+            direct = new WeakHashMap<>();
+            DIRECT_TRAVERSALS.set(direct);
+        }
+        direct.put(buffer, traversal);
+    }
+
+    /**
      * Gets or creates the current thread's root registry.
      *
      * @return the root registry.
@@ -1213,6 +1260,37 @@ public abstract class ToStringStyle implements Serializable {
             ROOTS.set(roots);
         }
         return roots;
+    }
+
+    /**
+     * Saves visits before construction invokes the style and configuration setters.
+     *
+     * <p>
+     * A nested builder shares the active traversal, but the supplied buffer may already have a traversal of its own.
+     * A failed append or completion in a setter can clear the buffer's visits and remove its direct style association.
+     * </p>
+     *
+     * @param buffer the supplied buffer, or {@code null} for a new buffer.
+     * @return an action to restore the borrowed state on failure, or {@code null} for a new traversal.
+     */
+    static Runnable saveTraversal(final StringBuffer buffer) {
+        final Traversal active = getActiveTraversal();
+        final Traversal existing = buffer == null ? null : findTraversal(buffer);
+        if (active == null && existing == null) {
+            return null;
+        }
+        final Traversal previous = active == null ? null : active.copyIfVisited();
+        final Traversal separate = existing == active ? null : existing;
+        final Traversal saved = separate == null ? null : separate.copyIfVisited();
+        final boolean retained = separate != null && isDirectTraversal(buffer, separate);
+        return () -> {
+            if (active != null) {
+                active.restore(previous);
+            }
+            if (separate != null && (!retained || isDirectTraversal(buffer, separate))) {
+                separate.restore(saved);
+            }
+        };
     }
 
     /**
@@ -2347,12 +2425,7 @@ public abstract class ToStringStyle implements Serializable {
         }
         // The local reference keeps the traversal alive during startup. Retain it between calls only after success.
         if (active == null) {
-            Map<StringBuffer, Traversal> direct = DIRECT_TRAVERSALS.get();
-            if (direct == null) {
-                direct = new WeakHashMap<>();
-                DIRECT_TRAVERSALS.set(direct);
-            }
-            direct.put(buffer, traversal);
+            retainTraversal(buffer, traversal);
         }
     }
 
@@ -2396,10 +2469,7 @@ public abstract class ToStringStyle implements Serializable {
                 if (delegated && enclosing.starting != registered) {
                     releaseRoot(object, enclosing.starting);
                 }
-                traversal.clear();
-                if (previous != null) {
-                    traversal.addAll(previous);
-                }
+                traversal.restore(previous);
             }
         }
     }
@@ -3198,9 +3268,9 @@ public abstract class ToStringStyle implements Serializable {
                 if (!started && borrowed.registration != borrowedRegistration) {
                     borrowed.release(object);
                 }
-            } else if (!started && registration == null) {
-                closeOutput(buffer, object);
-            } else if (registration != null && (!started || !isRegistered(object))) {
+            } else if (!started) {
+                releaseOutput(buffer, object, registration);
+            } else if (registration != null && !isRegistered(object)) {
                 releaseRoot(object, registration);
             }
             roots.removeIfEmpty();

@@ -172,11 +172,6 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     static final class Part extends ToStringBuilder implements AutoCloseable {
 
         /**
-         * Whether the builder has started completing this output.
-         */
-        private boolean completionStarted;
-
-        /**
          * Starts a part and tracks its buffer until the caller closes it.
          *
          * @param object the object to format.
@@ -188,18 +183,24 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
 
         @Override
         public void close() {
-            // Completion releases this output even when the style throws. Another output may then reuse the buffer.
-            if (!completionStarted) {
-                ToStringStyle.closeOutput(getStringBuffer(), getObject());
-                ToStringStyle.clearTraversal(getStringBuffer(), getTraversal());
-            }
+            abortOutput(null);
         }
+    }
 
-        @Override
-        public String toString() {
-            completionStarted = true;
-            return super.toString();
-        }
+    /**
+     * Tracks cleanup only while a constructor or a diff part can still abandon its output.
+     */
+    private static final class PendingOutput {
+
+        /**
+         * Whether a failed completion already released this output's registration.
+         */
+        private boolean completionFailed;
+
+        /**
+         * Whether a failed operation interrupted a direct style call on this buffer.
+         */
+        private boolean interruptedDirectOutput;
     }
 
     /**
@@ -339,6 +340,12 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     private final Object object;
 
     /**
+     * Cleanup state during reflection builder configuration or while a diff part is open.
+     */
+    @ToStringExclude
+    private transient PendingOutput pendingOutput;
+
+    /**
      * The registration joined at construction, or {@code null} for a null root or a root tracked by output buffer.
      */
     private final ToStringStyle.RootRegistration registration;
@@ -370,6 +377,9 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
         this.object = builder.object;
         this.traversal = ToStringStyle.getTraversal(buffer);
         this.registration = style.start(this, buffer, object, part);
+        if (part) {
+            pendingOutput = new PendingOutput();
+        }
     }
 
     /**
@@ -416,6 +426,30 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      */
     public ToStringBuilder(final Object object, final ToStringStyle style, final StringBuffer buffer) {
         this(builder().setObject(object).setStyle(style).setBuffer(buffer));
+    }
+
+    /**
+     * Releases an unfinished output and restores any state borrowed from an enclosing output.
+     *
+     * @param restoreTraversal restores earlier visits, or {@code null} for a new traversal.
+     */
+    final void abortOutput(final Runnable restoreTraversal) {
+        // Completion releases the registration even when the style throws. Another output may then reuse the buffer.
+        if (pendingOutput == null) {
+            return;
+        }
+        if (!pendingOutput.completionFailed) {
+            ToStringStyle.releaseOutput(buffer, object, registration);
+            if (restoreTraversal == null) {
+                ToStringStyle.clearTraversal(buffer, traversal);
+            }
+        }
+        if (restoreTraversal != null) {
+            if (pendingOutput.interruptedDirectOutput) {
+                ToStringStyle.retainTraversal(buffer, traversal);
+            }
+            restoreTraversal.run();
+        }
     }
 
     /**
@@ -1126,6 +1160,9 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
             completed = true;
             return this;
         } finally {
+            if (!completed) {
+                recordFailure(false);
+            }
             ToStringStyle.endTraversal(buffer, traversal, owner, !completed);
         }
     }
@@ -1154,8 +1191,11 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
         final ToStringStyle.RootRegistration current = ToStringStyle.getRootRegistration(object);
         final StringBuffer previous = current == null ? null : current.setCompletingBuffer(buffer);
         try {
-            return output.get();
+            final String result = output.get();
+            pendingOutput = null;
+            return result;
         } catch (final RuntimeException | Error ex) {
+            recordFailure(true);
             ToStringStyle.restoreRoot(object, current);
             ToStringStyle.releaseRoot(object, registration);
             throw ex;
@@ -1167,6 +1207,26 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
                 current.setCompletingBuffer(previous);
             }
             ToStringStyle.endTraversal(buffer, traversal, owner, true);
+        }
+    }
+
+    /**
+     * Runs the constructor setters and rolls back the output if a setter fails.
+     *
+     * @param restoreTraversal restores earlier visits, or {@code null} for a new traversal.
+     * @param setters the setters to run in order.
+     */
+    final void configure(final Runnable restoreTraversal, final Runnable setters) {
+        pendingOutput = new PendingOutput();
+        boolean configured = false;
+        try {
+            setters.run();
+            configured = true;
+        } finally {
+            if (!configured) {
+                abortOutput(restoreTraversal);
+            }
+            pendingOutput = null;
         }
     }
 
@@ -1206,6 +1266,22 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
      */
     ToStringStyle.Traversal getTraversal() {
         return traversal;
+    }
+
+    /**
+     * Records which resources a failed operation releases before the enclosing output can be abandoned.
+     *
+     * @param completing whether the operation was completing the output.
+     */
+    private void recordFailure(final boolean completing) {
+        if (pendingOutput != null) {
+            if (completing) {
+                pendingOutput.completionFailed = true;
+            }
+            if (ToStringStyle.isDirectTraversal(buffer, traversal)) {
+                pendingOutput.interruptedDirectOutput = true;
+            }
+        }
     }
 
     /**

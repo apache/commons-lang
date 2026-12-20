@@ -113,7 +113,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @see ToStringSummary
      */
     public static String toString(final Object object) {
-        return toString(object, null, false, false, null);
+        return toString(object, null);
     }
 
     /**
@@ -143,7 +143,8 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @see ToStringSummary
      */
     public static String toString(final Object object, final ToStringStyle style) {
-        return toString(object, style, false, false, null);
+        // Recursive styles use this overload for every nested object. With no setters to invoke, no traversal snapshot is needed.
+        return new ReflectionToStringBuilder(object, style).toString();
     }
 
     /**
@@ -512,10 +513,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     public <T> ReflectionToStringBuilder(
             final T object, final ToStringStyle style, final StringBuffer buffer,
             final Class<? super T> reflectUpToClass, final boolean outputTransients, final boolean outputStatics) {
-        super(object, style, buffer);
-        setUpToClass(reflectUpToClass);
-        setAppendTransients(outputTransients);
-        setAppendStatics(outputStatics);
+        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics, null, ToStringStyle.saveTraversal(buffer));
     }
 
     /**
@@ -543,8 +541,32 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
             final T object, final ToStringStyle style, final StringBuffer buffer,
             final Class<? super T> reflectUpToClass, final boolean outputTransients, final boolean outputStatics,
             final boolean excludeNullValues) {
-        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics);
-        setExcludeNullValues(excludeNullValues);
+        this(object, style, buffer, reflectUpToClass, outputTransients, outputStatics, excludeNullValues, ToStringStyle.saveTraversal(buffer));
+    }
+
+    /**
+     * Applies the constructor settings in order and releases the output if a setter fails.
+     *
+     * @param object the object being formatted.
+     * @param style the style to use, or {@code null} for the default.
+     * @param buffer the output buffer, or {@code null} to create one.
+     * @param reflectUpToClass the last superclass to include.
+     * @param outputTransients whether to include transient fields.
+     * @param outputStatics whether to include static fields.
+     * @param excludeNullValues whether to exclude null values, or {@code null} to skip the setter.
+     * @param restoreTraversal restores earlier visits on failure, or {@code null} for a new traversal.
+     */
+    private ReflectionToStringBuilder(final Object object, final ToStringStyle style, final StringBuffer buffer, final Class<?> reflectUpToClass,
+            final boolean outputTransients, final boolean outputStatics, final Boolean excludeNullValues, final Runnable restoreTraversal) {
+        super(object, style, buffer);
+        configure(restoreTraversal, () -> {
+            setUpToClass(reflectUpToClass);
+            setAppendTransients(outputTransients);
+            setAppendStatics(outputStatics);
+            if (excludeNullValues != null) {
+                setExcludeNullValues(excludeNullValues);
+            }
+        });
     }
 
     /**
