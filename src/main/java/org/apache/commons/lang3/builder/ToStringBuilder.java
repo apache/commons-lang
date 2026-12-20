@@ -1269,6 +1269,18 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
     }
 
     /**
+     * Tests whether the output matches the one started by the constructor, even when a subclass overrides the getters.
+     *
+     * @param style the style being used.
+     * @param buffer the buffer being written.
+     * @param value the value being rendered.
+     * @return whether this is the original root output.
+     */
+    final boolean isRootOutput(final ToStringStyle style, final StringBuffer buffer, final Object value) {
+        return this.style == style && this.buffer == buffer && object == value;
+    }
+
+    /**
      * Records which resources a failed operation releases before the enclosing output can be abandoned.
      *
      * @param completing whether the operation was completing the output.
@@ -1324,5 +1336,17 @@ public class ToStringBuilder extends AbstractReflection implements Builder<Strin
             style.appendEnd(getStringBuffer(), getObject());
         }
         return getStringBuffer().toString();
+    }
+
+    /**
+     * Completes a root value whose formatter supplied both delimiters.
+     *
+     * @return the contents of the completed buffer.
+     */
+    final String toStringRootValue() {
+        // Read the buffer first. If that fails, completeTraversal releases this builder's share of the root.
+        final String result = getStringBuffer().toString();
+        ToStringStyle.releaseRoot(object, registration);
+        return result;
     }
 }

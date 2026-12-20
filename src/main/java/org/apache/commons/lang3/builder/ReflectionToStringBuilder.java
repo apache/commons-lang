@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.function.BiConsumer;
 
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.ObjectUtils;
 
 /**
  * Assists in implementing {@link Object#toString()} methods using reflection.
@@ -416,6 +417,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     private boolean appendTransients;
 
     /**
+     * Buffer position after the style starts an array root, or {@code -1} for other roots.
+     */
+    @ToStringExclude
+    private final transient int arrayContentStart = ObjectUtils.isArray(super.getObject()) ? super.getStringBuffer().length() : -1;
+
+    /**
      * Whether or not to append fields that are null.
      */
     private boolean excludeNullValues;
@@ -433,6 +440,12 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      * @since 3.13.0
      */
     protected String[] includeFieldNames;
+
+    /**
+     * Whether the style wrote the complete root value, including its delimiters.
+     */
+    @ToStringExclude
+    private transient boolean rootValueWritten;
 
     /**
      * The last super class to stop appending fields for.
@@ -605,7 +618,9 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
      */
     protected void appendFieldsIn(final Class<?> clazz) {
         if (clazz.isArray()) {
-            reflectionAppendArray(getObject());
+            if (!rootValueWritten) {
+                reflectionAppendArray(getObject());
+            }
             return;
         }
         for (final Field field : getSortedDeclaredFields(clazz)) {
@@ -700,14 +715,26 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
     }
 
     /**
-     * Appends to the {@code toString} an {@link Object} array.
+     * Appends a primitive or object array to the {@code toString}.
+     *
+     * <p>
+     * If the style writes the array as a complete root value, {@link #toString()} does not append it again.
+     * </p>
      *
      * @param array
      *            the array to add to the {@code toString}
      * @return {@code this} instance.
      */
     public ReflectionToStringBuilder reflectionAppendArray(final Object array) {
-        appenTraversal(() -> getStyle().appendReflectedArray(getStringBuffer(), array));
+        appenTraversal(() -> {
+            final ToStringStyle style = getStyle();
+            final StringBuffer buffer = getStringBuffer();
+            if (isRootOutput(style, buffer, array) && buffer.length() == arrayContentStart) {
+                rootValueWritten = style.appendRootArray(buffer, array);
+            } else {
+                style.appendReflectedArray(buffer, array);
+            }
+        });
         return this;
     }
 
@@ -806,7 +833,7 @@ public class ReflectionToStringBuilder extends ToStringBuilder {
                 // Consult the overridable limit only when there is a superclass to visit.
                 clazz = clazz == Object.class ? null : nextSuperclass(clazz, getUpToClass());
             } while (clazz != null);
-            return toStringInTraversal();
+            return rootValueWritten ? toStringRootValue() : toStringInTraversal();
         });
     }
 

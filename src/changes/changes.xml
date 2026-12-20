@@ -184,6 +184,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix ToStringStyle.appendSuper() and appendToString() duplicating field separators or truncating the preceding value with custom separators when fieldSeparatorAtEnd is enabled.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Release root registrations and traversal state when a direct call to ToStringStyle.appendStart() fails, so later calls print values instead of object identities.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix ReflectionToStringBuilder leaving stale cycle detection state when a configuration setter throws during construction, causing later calls to print object identities instead of values.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix ReflectionToStringBuilder producing invalid JSON by enclosing a root array in object braces when using ToStringStyle.JSON_STYLE.</action>
     <!-- ADD -->
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>

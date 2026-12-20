@@ -254,6 +254,19 @@ public abstract class ToStringStyle implements Serializable {
             super.appendFieldStart(buffer, FIELD_NAME_QUOTE + escapeJson(fieldName) + FIELD_NAME_QUOTE);
         }
 
+        @Override
+        boolean appendRootArray(final StringBuffer buffer, final Object array) {
+            final String opening = getContentStart();
+            if (!Strings.CS.endsWith(buffer, opening)) {
+                return super.appendRootArray(buffer, array);
+            }
+            final int start = buffer.length();
+            appendReflectedArray(buffer, array);
+            // Keep the opening brace until the array succeeds so a builder override can recover from a failed append.
+            buffer.delete(start - opening.length(), start);
+            return true;
+        }
+
         /**
          * Appends the given String enclosed in double-quotes to the given StringBuffer.
          *
@@ -928,6 +941,11 @@ public abstract class ToStringStyle implements Serializable {
      * <p>
      * Values implementing {@link CharSequence}, including {@link String}, {@link StringBuilder}, and {@link StringBuffer}, are quoted and escaped as JSON
      * strings, even when their text resembles a JSON object or array.
+     * </p>
+     *
+     * <p>
+     * When {@link ReflectionToStringBuilder} formats an array as the root value, this style writes a JSON array. Named array fields remain properties
+     * of the enclosing JSON object.
      * </p>
      *
      * <p>
@@ -2389,6 +2407,18 @@ public abstract class ToStringStyle implements Serializable {
         } else {
             reflectionAppendArrayDetail(buffer, null, array);
         }
+    }
+
+    /**
+     * Appends a reflected root array before any other content. By default, the array goes inside the usual object delimiters.
+     *
+     * @param buffer the buffer to populate.
+     * @param array the root array to append.
+     * @return whether the style wrote the complete root value and the builder should skip {@link #appendEnd(StringBuffer, Object)}.
+     */
+    boolean appendRootArray(final StringBuffer buffer, final Object array) {
+        appendReflectedArray(buffer, array);
+        return false;
     }
 
     /**
