@@ -236,6 +236,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class Bound<T extends List<? extends Comparable<?>>> {
     }
 
+    /**
+     * Declares a wildcard lower bound for testing chained type variable assignments.
+     */
+    private static class ChainedLowerBound<T, U, V extends List<? super T>> {
+    }
+
+    /**
+     * Declares a wildcard upper bound for testing chained type variable assignments.
+     */
+    private static class ChainedUpperBound<T, U, V extends List<? extends T>> {
+    }
+
     private static class ClassWildcardTypes<T extends List, U, V extends List<String>, W extends U> {
         Class<ArrayValues<String>> arrayValues;
         Class<ArrayValues<U>> variableArrayValues;
@@ -2124,6 +2136,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type box = TypeUtils.parameterize(StaticBound.Box.class, String.class);
         final Type boxes = TypeUtils.parameterize(List.class, box);
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, boxes)));
+    }
+
+    /**
+     * Tests that type variable assignments are substituted simultaneously in a wildcard bound, as specified by JLS Section 4.5.
+     *
+     * <p>
+     * When {@code T} maps to {@code U} and {@code U} maps to {@code String}, substituting {@code T} yields {@code U}.
+     * The substituted {@code U} remains an unbounded type variable because substitutions are simultaneous.
+     * Therefore, {@code List<String>} satisfies neither {@code List<? extends U>} nor {@code List<? super U>}.
+     * </p>
+     *
+     * @param declaration The class declaring the wildcard bound.
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedLowerBound.class, ChainedUpperBound.class })
+    void testTypesSatisfyVariablesChainedWildcardBound(final Class<?> declaration) {
+        final TypeVariable<?>[] variables = declaration.getTypeParameters();
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(variables[0], variables[1]);
+        typeVarAssigns.put(variables[1], String.class);
+        typeVarAssigns.put(variables[2], TypeUtils.parameterize(List.class, String.class));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
     }
 
     /**
