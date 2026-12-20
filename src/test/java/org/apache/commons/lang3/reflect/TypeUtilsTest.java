@@ -239,6 +239,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Declares a type argument for testing chained type variable assignments.
+     */
+    private static class ChainedBound<T, U, V extends List<T>> {
+    }
+
+    /**
      * Declares a wildcard lower bound for testing chained type variable assignments.
      */
     private static class ChainedLowerBound<T, U, V extends List<? super T>> {
@@ -2436,6 +2442,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type box = TypeUtils.parameterize(StaticBound.Box.class, String.class);
         final Type boxes = TypeUtils.parameterize(List.class, box);
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, boxes)));
+    }
+
+    /**
+     * Tests that type variable assignments are substituted simultaneously in a type argument, as specified by JLS Section 4.5: when {@code T} maps to
+     * {@code U}, the bound {@code List<T>} becomes {@code List<U>}, which {@code List<String>} does not satisfy, whatever {@code U} maps to. This also
+     * holds, without looping, when {@code U} maps back to {@code T}.
+     */
+    @Test
+    void testTypesSatisfyVariablesChainedTypeArgument() {
+        final TypeVariable<?>[] variables = ChainedBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(variables[0], variables[1]);
+        typeVarAssigns.put(variables[1], String.class);
+        typeVarAssigns.put(variables[2], TypeUtils.parameterize(List.class, String.class));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+        typeVarAssigns.put(variables[1], variables[0]);
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+        typeVarAssigns.put(variables[2], TypeUtils.parameterize(List.class, variables[1]));
+        assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
     }
 
     /**

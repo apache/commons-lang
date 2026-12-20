@@ -1968,7 +1968,8 @@ public class TypeUtils {
      * The result is only specified when every type variable that a bound mentions is a key of the map. A bound that is itself a type variable without
      * an assignment causes an {@link IllegalArgumentException}. Elsewhere in a bound, a type variable without an assignment is not replaced: as a type
      * argument of the bound it matches any type argument, and in a wildcard bound or an array component type it stands for itself and matches only the
-     * same type variable. To test against a type variable that stands for itself, map it to itself. Type variables in the mapped types are not replaced.
+     * same type variable. To test against a type variable that stands for itself, map it to itself. The assignments are substituted simultaneously, as
+     * in JLS 4.5: a type variable in a mapped type stands for itself and is not replaced, even if it is a key of the map.
      * </p>
      *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
@@ -1978,6 +1979,10 @@ public class TypeUtils {
      */
     public static boolean typesSatisfyVariables(final Map<TypeVariable<?>, Type> typeVariableMap) {
         Objects.requireNonNull(typeVariableMap, "typeVariableMap");
+        // Substitution is simultaneous (JLS 4.5): a type variable in an assigned type stands for itself and is not resolved again. A variable
+        // assigned null keeps that assignment.
+        final Map<TypeVariable<?>, Type> unresolved = new HashMap<>();
+        typeVariableMap.forEach((typeVar, type) -> unresolved.put(typeVar, type == null ? null : typeVar));
         // all types must be assignable to all the bounds of their mapped
         // type variable.
         for (final Map.Entry<TypeVariable<?>, Type> entry : typeVariableMap.entrySet()) {
@@ -1988,7 +1993,7 @@ public class TypeUtils {
                 // types. A bound that is a type variable must have an assignment; a type variable nested in the bound that has none is kept.
                 final Type toType = bound instanceof TypeVariable<?> ? substituteTypeVariables(bound, typeVariableMap)
                         : substituteOnce(typeVariableMap, bound);
-                if (!isAssignable(type, toType, typeVariableMap)) {
+                if (!isAssignable(type, toType, unresolved)) {
                     return false;
                 }
             }
