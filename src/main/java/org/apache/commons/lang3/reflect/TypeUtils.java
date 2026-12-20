@@ -581,6 +581,8 @@ public class TypeUtils {
      * The Java reflection API defines {@link GenericArrayType} for arrays whose component type is a parameterized type or a type variable.
      * This method also supports primitive component types. For example, {@code genericArrayType(boolean.class)} creates a synthetic
      * representation of {@code boolean[]}, which the Java reflection API represents as {@code boolean[].class}.
+     * {@link #isAssignable(Type, Type)} and {@link #isInstance(Object, Type)} treat such a type like the array class, and the primitive component type
+     * must match exactly. The synthetic type is not equal to the array class.
      * </p>
      *
      * @param componentType The component type of the array.
@@ -882,7 +884,8 @@ public class TypeUtils {
      *
      * <p>
      * This method returns {@code null} if {@code type} is not assignable to {@code toClass}. It returns an empty map if none of the classes or interfaces in
-     * its inheritance hierarchy specify any type arguments.
+     * its inheritance hierarchy specify any type arguments. For a {@link GenericArrayType} the type arguments are those of its component type, so the
+     * result may be {@code null} for {@link Cloneable} and {@link Serializable} although every array is assignable to them.
      * </p>
      *
      * <p>
@@ -947,6 +950,23 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether following the owner types of the given type leads back to a type that was already seen. Only a custom {@link ParameterizedType} can do that.
+     *
+     * @param type The type whose owner chain to check.
+     * @return Whether the owner chain of {@code type} is cyclic.
+     */
+    private static boolean hasCyclicOwnerChain(final ParameterizedType type) {
+        final Set<Type> seen = newIdentitySet();
+        seen.add(type);
+        for (Type owner = type.getOwnerType(); owner instanceof ParameterizedType; owner = ((ParameterizedType) owner).getOwnerType()) {
+            if (!seen.add(owner)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Tests whether {@code type} is a raw type, or has a raw type among the supertypes that lead from it to {@code toClass}.
      *
      * @param type    The type to test, assignable to {@code toClass}.
@@ -974,23 +994,6 @@ public class TypeUtils {
             // the first bound that is assignable to the target class supplies the type arguments
             if (isAssignable(bound, toClass)) {
                 return hasRawSupertype(bound, toClass);
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Tests whether following the owner types of the given type leads back to a type that was already seen. Only a custom {@link ParameterizedType} can do that.
-     *
-     * @param type The type whose owner chain to check.
-     * @return Whether the owner chain of {@code type} is cyclic.
-     */
-    private static boolean hasCyclicOwnerChain(final ParameterizedType type) {
-        final Set<Type> seen = newIdentitySet();
-        seen.add(type);
-        for (Type owner = type.getOwnerType(); owner instanceof ParameterizedType; owner = ((ParameterizedType) owner).getOwnerType()) {
-            if (!seen.add(owner)) {
-                return true;
             }
         }
         return false;
@@ -1049,8 +1052,8 @@ public class TypeUtils {
         // the only classes to which a generic array type can be assigned
         // are class Object, the interfaces every array implements, and array classes
         if (type instanceof GenericArrayType) {
-            return toClass.equals(Object.class) || toClass.equals(Cloneable.class) || toClass.equals(Serializable.class)
-                    || toClass.isArray() && isAssignable(((GenericArrayType) type).getGenericComponentType(), toClass.getComponentType());
+            return toClass.equals(Object.class) || toClass.equals(Cloneable.class) || toClass.equals(Serializable.class) || toClass.isArray()
+                    && isAssignableArrayComponent(((GenericArrayType) type).getGenericComponentType(), toClass.getComponentType(), null, true);
         }
         // wildcard types are not assignable to a class (though one would think
         // "? super Object" would be assignable to Object)
@@ -1086,13 +1089,12 @@ public class TypeUtils {
         final Type toComponentType = toGenericArrayType.getGenericComponentType();
         if (type instanceof Class<?>) {
             final Class<?> cls = (Class<?>) type;
-            // compare the component types; boxing does not apply to the component type of an array
-            return cls.isArray() && !cls.getComponentType().isPrimitive()
-                    && isAssignable(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
+            // compare the component types
+            return cls.isArray() && isAssignableArrayComponent(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
         }
         if (type instanceof GenericArrayType) {
             // compare the component types
-            return isAssignable(((GenericArrayType) type).getGenericComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
+            return isAssignableArrayComponent(((GenericArrayType) type).getGenericComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
         }
         if (type instanceof WildcardType) {
             // so long as one of the upper bounds is assignable, it's good
@@ -1214,11 +1216,13 @@ public class TypeUtils {
         // A raw type has no type arguments of its own, so the type arguments it passes to its supertypes are only known as far as they do not mention
         // its type parameters. Those are compared leniently, as unchecked conversion applies to a raw type and to its subtypes.
         final boolean allowUncheckedArguments = allowUnchecked && hasRawSupertype(type, toClass);
+        // the map also holds the caller's assignments, which are not type arguments of the target type
+        final Set<TypeVariable<?>> toTypeParameters = typeVarAssigns == null ? toTypeVarAssigns.keySet()
+                : getTypeArguments(toParameterizedType, toClass, null).keySet();
         // now to check each type argument
         for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
             final TypeVariable<?> var = assignment.getKey();
-            // the map also holds the caller's assignments, which are not type arguments of the target type
-            if (!isTypeParameterOf(var, toClass)) {
+            if (!toTypeParameters.contains(var)) {
                 continue;
             }
             final Type toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
@@ -1246,6 +1250,24 @@ public class TypeUtils {
     /**
      * Tests if the subject type may be implicitly cast to the target type following the Java generics rules. If both types are {@link Class} objects, the
      * method returns the result of {@link ClassUtils#isAssignable(Class, Class)}.
+     *
+     * <p>
+     * A raw type is assignable to a parameterized type by unchecked conversion, as in {@code List<String> list = new ArrayList();}, and so is a type that
+     * reaches the target class through a raw supertype. Unchecked conversion does not apply inside a type argument: {@code List<List>} is not assignable
+     * to {@code List<? extends List<String>>}.
+     * </p>
+     *
+     * <p>
+     * Boxing and primitive widening apply to a primitive subject type as in {@link ClassUtils#isAssignable(Class, Class)}, but not to the component type
+     * of an array: {@code int[]} is not assignable to {@code long[]}, {@code Integer[]} or {@code Object[]}. Every array type, including a
+     * {@link GenericArrayType}, is assignable to {@link Object}, {@link Cloneable} and {@link Serializable}.
+     * </p>
+     *
+     * <p>
+     * A {@link GenericArrayType} with a primitive component type, such as {@code genericArrayType(int.class)}, is treated like the array class
+     * {@code int[].class}: each is assignable to the other, and neither is assignable to an array type with another component type. The two are not
+     * {@link #equals(Type, Type) equal}, so as type arguments they match each other only through a wildcard.
+     * </p>
      *
      * @param type   The subject type to be assigned to the target type.
      * @param toType The target type.
@@ -1413,6 +1435,24 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether an array component type may be assigned to another array component type. Boxing and widening do not apply to array components, so a
+     * primitive component type matches only the same primitive type, for example {@code int[]} and {@code genericArrayType(int.class)}.
+     *
+     * @param componentType   The subject component type.
+     * @param toComponentType The target component type.
+     * @param typeVarAssigns  A map with type variables, may be {@code null}.
+     * @param allowUnchecked  Whether unchecked conversions are allowed.
+     * @return {@code true} if an array of {@code componentType} is assignable to an array of {@code toComponentType}.
+     */
+    private static boolean isAssignableArrayComponent(final Type componentType, final Type toComponentType, final Map<TypeVariable<?>, Type> typeVarAssigns,
+            final boolean allowUnchecked) {
+        if (isPrimitive(componentType) || isPrimitive(toComponentType)) {
+            return Objects.equals(componentType, toComponentType);
+        }
+        return isAssignable(componentType, toComponentType, typeVarAssigns, allowUnchecked);
+    }
+
+    /**
      * Tests whether the type argument {@code fromTypeArg} of a {@code Class} parameterized type satisfies the wildcard type
      * argument of a target {@code Class} parameterized type. Unchecked conversion does not apply inside a type argument,
      * including when checking the upper or lower bounds of a wildcard.
@@ -1460,18 +1500,13 @@ public class TypeUtils {
     }
 
     /**
-     * Gets the assignment of a type variable, or the type itself when it is not a type variable or has no assignment. A type variable without an assignment
-     * stands for itself.
+     * Tests whether a type is a primitive class.
      *
-     * @param type           The type to resolve.
-     * @param typeVarAssigns The map with type variables, may be {@code null}.
-     * @return The assigned type, or {@code type}.
+     * @param type The type to test.
+     * @return {@code true} if {@code type} is a primitive class.
      */
-    private static Type resolveTypeVariable(final Type type, final Map<TypeVariable<?>, Type> typeVarAssigns) {
-        if (type instanceof TypeVariable<?> && typeVarAssigns != null) {
-            return ObjectUtils.defaultIfNull(typeVarAssigns.get(type), type);
-        }
-        return type;
+    private static boolean isPrimitive(final Type type) {
+        return type instanceof Class<?> && ((Class<?>) type).isPrimitive();
     }
 
     /**
@@ -1507,25 +1542,6 @@ public class TypeUtils {
             }
         }
         return true;
-    }
-
-    /**
-     * Tests whether a type variable is a type parameter of a class or, for a non-static member class, of a class enclosing it. A static nested class does
-     * not see the type parameters of the classes enclosing it.
-     *
-     * @param typeVariable the type variable to test.
-     * @param cls          the class.
-     * @return {@code true} if {@code typeVariable} is a type parameter of {@code cls} or, for a non-static member class, of a class declaring it.
-     */
-    private static boolean isTypeParameterOf(final TypeVariable<?> typeVariable, final Class<?> cls) {
-        Class<?> c = cls;
-        while (c != null) {
-            if (typeVariable.getGenericDeclaration().equals(c)) {
-                return true;
-            }
-            c = Modifier.isStatic(c.getModifiers()) ? null : c.getDeclaringClass();
-        }
-        return false;
     }
 
     /**
@@ -1734,6 +1750,88 @@ public class TypeUtils {
     }
 
     /**
+     * Gets the assignment of a type variable, or the type itself when it is not a type variable or has no assignment. A type variable without an assignment
+     * stands for itself.
+     *
+     * @param type           The type to resolve.
+     * @param typeVarAssigns The map with type variables, may be {@code null}.
+     * @return The assigned type, or {@code type}.
+     */
+    private static Type resolveTypeVariable(final Type type, final Map<TypeVariable<?>, Type> typeVarAssigns) {
+        if (type instanceof TypeVariable<?> && typeVarAssigns != null) {
+            return ObjectUtils.defaultIfNull(typeVarAssigns.get(type), type);
+        }
+        return type;
+    }
+
+    /**
+     * Substitutes, once, the assignments of the type variables that a type mentions. Unlike {@link #unrollVariables(Map, Type)}, the substituted types are
+     * not themselves substituted again, and a type variable without an assignment is kept.
+     *
+     * @param typeVarAssigns The map with type variables.
+     * @param type           The type in which to substitute.
+     * @return The type with the assignments substituted, or {@code type} if it mentions no assigned type variable.
+     */
+    private static Type substituteOnce(final Map<TypeVariable<?>, Type> typeVarAssigns, final Type type) {
+        return substituteOnce(typeVarAssigns, type, newIdentitySet());
+    }
+
+    private static Type substituteOnce(final Map<TypeVariable<?>, Type> typeVarAssigns, final Type type, final Set<Type> visiting) {
+        if (type instanceof TypeVariable<?>) {
+            return ObjectUtils.defaultIfNull(typeVarAssigns.get(type), type);
+        }
+        if (type instanceof Class<?> || !visiting.add(type)) {
+            return type;
+        }
+        try {
+            if (type instanceof GenericArrayType) {
+                final Type component = ((GenericArrayType) type).getGenericComponentType();
+                final Type substituted = substituteOnce(typeVarAssigns, component, visiting);
+                if (substituted == component) {
+                    return type;
+                }
+                return substituted instanceof Class<?> ? Array.newInstance((Class<?>) substituted, 0).getClass() : genericArrayType(substituted);
+            }
+            if (type instanceof ParameterizedType) {
+                final ParameterizedType p = (ParameterizedType) type;
+                if (hasCyclicOwnerChain(p)) {
+                    return p;
+                }
+                final Type[] args = p.getActualTypeArguments();
+                final Type[] newArgs = args.clone();
+                boolean changed = false;
+                for (int i = 0; i < args.length; i++) {
+                    newArgs[i] = substituteOnce(typeVarAssigns, args[i], visiting);
+                    changed |= newArgs[i] != args[i];
+                }
+                final Type owner = p.getOwnerType();
+                final Type newOwner = owner != null && !(owner instanceof Class<?>) ? substituteOnce(typeVarAssigns, owner, visiting) : owner;
+                return changed || newOwner != owner ? parameterizeWithOwner(newOwner, (Class<?>) p.getRawType(), newArgs) : p;
+            }
+            if (type instanceof WildcardType) {
+                final WildcardType wild = (WildcardType) type;
+                final Type[] upper = wild.getUpperBounds();
+                final Type[] lower = wild.getLowerBounds();
+                final Type[] newUpper = upper.clone();
+                final Type[] newLower = lower.clone();
+                boolean changed = false;
+                for (int i = 0; i < upper.length; i++) {
+                    newUpper[i] = substituteOnce(typeVarAssigns, upper[i], visiting);
+                    changed |= newUpper[i] != upper[i];
+                }
+                for (int i = 0; i < lower.length; i++) {
+                    newLower[i] = substituteOnce(typeVarAssigns, lower[i], visiting);
+                    changed |= newLower[i] != lower[i];
+                }
+                return changed ? wildcardType().withUpperBounds(newUpper).withLowerBounds(newLower).build() : wild;
+            }
+            return type;
+        } finally {
+            visiting.remove(type);
+        }
+    }
+
+    /**
      * Finds the mapping for {@code type} in {@code typeVarAssigns}.
      *
      * @param type           The type to be replaced.
@@ -1858,12 +1956,25 @@ public class TypeUtils {
 
     /**
      * Determines whether or not specified types satisfy the bounds of their mapped type variables. When a type parameter extends another (such as
-     * {@code <T, S extends T>}), uses another as a type parameter (such as {@code <T, S extends Comparable>>}), or otherwise depends on another type variable
-     * to be specified, the dependencies must be included in {@code typeVarAssigns}.
+     * {@code <T, S extends T>}), uses another as a type parameter (such as {@code <T, S extends Comparable<T>>}), or otherwise depends on another type
+     * variable to be specified, the dependencies must be included in {@code typeVariableMap}.
+     *
+     * <p>
+     * The assignments are substituted into each bound, including its type arguments, wildcard bounds, array component types and owner types. Each mapped
+     * type is then tested against its bounds with the rules of {@link #isAssignable(Type, Type)}, so a raw type satisfies a parameterized bound.
+     * </p>
+     *
+     * <p>
+     * The result is only specified when every type variable that a bound mentions is a key of the map. A bound that is itself a type variable without
+     * an assignment causes an {@link IllegalArgumentException}. Elsewhere in a bound, a type variable without an assignment is not replaced: as a type
+     * argument of the bound it matches any type argument, and in a wildcard bound or an array component type it stands for itself and matches only the
+     * same type variable. To test against a type variable that stands for itself, map it to itself. Type variables in the mapped types are not replaced.
+     * </p>
      *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
      * @return whether or not the types can be assigned to their respective type variables.
      * @throws NullPointerException Thrown if {@code typeVariableMap} is {@code null}.
+     * @throws IllegalArgumentException Thrown if a bound is a type variable that has no assignment in {@code typeVariableMap}.
      */
     public static boolean typesSatisfyVariables(final Map<TypeVariable<?>, Type> typeVariableMap) {
         Objects.requireNonNull(typeVariableMap, "typeVariableMap");
@@ -1873,9 +1984,10 @@ public class TypeUtils {
             final TypeVariable<?> typeVar = entry.getKey();
             final Type type = entry.getValue();
             for (final Type bound : getImplicitBounds(typeVar)) {
-                // Substitute the assignments into the whole bound, including type arguments, wildcard bounds, array components and owner types. The
-                // bare bound must have an assignment; a variable nested in the bound that has none stands for itself.
-                final Type toType = unrollVariables(typeVariableMap, substituteTypeVariables(bound, typeVariableMap), new HashSet<>(), newIdentitySet(), true);
+                // Substitute the assignments, once, into the whole bound, including type arguments, wildcard bounds, array components and owner
+                // types. A bound that is a type variable must have an assignment; a type variable nested in the bound that has none is kept.
+                final Type toType = bound instanceof TypeVariable<?> ? substituteTypeVariables(bound, typeVariableMap)
+                        : substituteOnce(typeVariableMap, bound);
                 if (!isAssignable(type, toType, typeVariableMap)) {
                     return false;
                 }

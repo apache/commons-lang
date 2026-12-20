@@ -61,6 +61,7 @@ import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.testbed.Foo;
 import org.apache.commons.lang3.reflect.testbed.GenericParent;
 import org.apache.commons.lang3.reflect.testbed.GenericTypeHolder;
@@ -1992,6 +1993,57 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that a custom {@link GenericArrayType} without a component type is not assignable to a primitive array.
+     */
+    @Test
+    void testIsAssignableGenericArrayTypeWithoutComponentType() {
+        final GenericArrayType noComponent = () -> null;
+        assertFalse(TypeUtils.isAssignable(noComponent, int[].class));
+    }
+
+    /**
+     * Tests that the type arguments of a parameterized owner type are compared for a static nested class, as {@link TypeUtils#parameterizeWithOwner} accepts
+     * such an owner.
+     */
+    @Test
+    void testIsAssignableStaticNestedClassWithParameterizedOwner() {
+        final Type stringOwner = TypeUtils.parameterize(StaticBound.class, String.class);
+        final Type integerOwner = TypeUtils.parameterize(StaticBound.class, Integer.class);
+        final Type stringBox = TypeUtils.parameterizeWithOwner(stringOwner, StaticBound.Box.class, Integer.class);
+        assertFalse(TypeUtils.isAssignable(stringBox, TypeUtils.parameterizeWithOwner(integerOwner, StaticBound.Box.class, Integer.class)));
+        assertTrue(TypeUtils.isAssignable(stringBox, TypeUtils.parameterizeWithOwner(stringOwner, StaticBound.Box.class, Integer.class)));
+    }
+
+    /**
+     * Tests that boxing and widening do not apply to a primitive array component, whether the array is a {@link Class} or a synthetic
+     * {@link GenericArrayType} created by {@link TypeUtils#genericArrayType(Type)}.
+     *
+     * @param componentType The primitive component type.
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { boolean.class, byte.class, char.class, short.class, int.class, long.class, float.class, double.class })
+    void testIsAssignablePrimitiveArrayToOtherGenericArrayType(final Class<?> componentType) {
+        final Class<?> arrayClass = Array.newInstance(componentType, 0).getClass();
+        final Class<?> wrapperType = ClassUtils.primitiveToWrapper(componentType);
+        final Class<?> wrapperArrayClass = Array.newInstance(wrapperType, 0).getClass();
+        final Class<?> otherType = componentType == long.class ? int.class : long.class;
+        final GenericArrayType primitives = TypeUtils.genericArrayType(componentType);
+        final GenericArrayType wrappers = TypeUtils.genericArrayType(wrapperType);
+        assertFalse(TypeUtils.isAssignable(arrayClass, wrappers));
+        assertFalse(TypeUtils.isAssignable(arrayClass, TypeUtils.genericArrayType(otherType)));
+        assertFalse(TypeUtils.isAssignable(wrapperArrayClass, primitives));
+        assertFalse(TypeUtils.isAssignable(primitives, wrappers));
+        assertFalse(TypeUtils.isAssignable(wrappers, primitives));
+        assertFalse(TypeUtils.isAssignable(primitives, wrapperArrayClass));
+        assertFalse(TypeUtils.isAssignable(primitives, Array.newInstance(otherType, 0).getClass()));
+        assertTrue(TypeUtils.isAssignable(primitives, arrayClass));
+        assertTrue(TypeUtils.isAssignable(primitives, TypeUtils.genericArrayType(componentType)));
+        final Type to = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(primitives).build());
+        assertTrue(TypeUtils.isAssignable(TypeUtils.parameterize(List.class, arrayClass), to));
+        assertFalse(TypeUtils.isAssignable(TypeUtils.parameterize(List.class, wrapperArrayClass), to));
+    }
+
+    /**
      * Tests that a primitive array matches the synthetic array type built from its component type.
      *
      * <p>
@@ -2376,6 +2428,40 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type lists = TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, String.class));
         final ParameterizedType valid = TypeUtils.parameterize(LowerBound.class, String.class, lists);
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(valid)));
+    }
+
+    /**
+     * Tests that a type variable the map leaves out stands for itself when another bound depends on it: with only {@code V} assigned,
+     * {@code List<? super List<K>>} is satisfied by {@code List<List<K>>} and {@code List<Object>}, but not by {@code List<List<String>>}.
+     */
+    @Test
+    void testTypesSatisfyVariablesDependentLowerBoundWithoutDependency() {
+        final TypeVariable<?> key = LowerBound.class.getTypeParameters()[0];
+        final TypeVariable<?> variable = LowerBound.class.getTypeParameters()[1];
+        assertTrue(TypeUtils.typesSatisfyVariables(
+                Collections.singletonMap(variable, TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, key)))));
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, TypeUtils.parameterize(List.class, Object.class))));
+        assertFalse(TypeUtils.typesSatisfyVariables(
+                Collections.singletonMap(variable, TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, String.class)))));
+    }
+
+    /**
+     * Tests that a map value is substituted into a bound once, not again: for {@code LowerBound<V, List<List<V>>>} the bound {@code List<? super List<K>>}
+     * becomes {@code List<? super List<V>>}, and for {@code ClassWildcardTypes<?, W, ?, Number>} the bound of {@code W} is {@code W}, which
+     * {@code Number} does not satisfy.
+     */
+    @Test
+    void testTypesSatisfyVariablesSubstitutesMapValuesOnce() {
+        final TypeVariable<?>[] lowerBound = LowerBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(lowerBound[0], lowerBound[1]);
+        typeVarAssigns.put(lowerBound[1], TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, lowerBound[1])));
+        assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+        final TypeVariable<?>[] classWildcardTypes = ClassWildcardTypes.class.getTypeParameters();
+        typeVarAssigns.clear();
+        typeVarAssigns.put(classWildcardTypes[1], classWildcardTypes[3]);
+        typeVarAssigns.put(classWildcardTypes[3], Number.class);
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
     }
 
     /**
