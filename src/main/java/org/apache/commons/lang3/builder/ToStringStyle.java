@@ -194,6 +194,20 @@ public abstract class ToStringStyle implements Serializable {
         }
 
         @Override
+        protected void appendDetail(final StringBuffer buffer, final String fieldName, final double value) {
+            if (!appendNonFinite(buffer, value)) {
+                super.appendDetail(buffer, fieldName, value);
+            }
+        }
+
+        @Override
+        protected void appendDetail(final StringBuffer buffer, final String fieldName, final float value) {
+            if (!appendNonFinite(buffer, value)) {
+                super.appendDetail(buffer, fieldName, value);
+            }
+        }
+
+        @Override
         protected void appendDetail(final StringBuffer buffer, final String fieldName, final Map<?, ?> map) {
             if (map == null) {
                 appendNullText(buffer, fieldName);
@@ -226,6 +240,9 @@ public abstract class ToStringStyle implements Serializable {
                 appendValueAsString(buffer, value.toString());
                 return;
             }
+            if ((value instanceof Double || value instanceof Float) && appendNonFinite(buffer, ((Number) value).doubleValue())) {
+                return;
+            }
             if (value instanceof Number || value instanceof Boolean) {
                 buffer.append(value);
                 return;
@@ -252,6 +269,21 @@ public abstract class ToStringStyle implements Serializable {
                 throw new UnsupportedOperationException("FullDetail must be true when using JsonToStringStyle");
             }
             super.appendFieldStart(buffer, FIELD_NAME_QUOTE + escapeJson(fieldName) + FIELD_NAME_QUOTE);
+        }
+
+        /**
+         * Quotes non-finite values, which have the same text for {@code float} and {@code double}.
+         *
+         * @param buffer the buffer to populate.
+         * @param value the floating-point value to check.
+         * @return whether the value was written as a JSON string.
+         */
+        private boolean appendNonFinite(final StringBuffer buffer, final double value) {
+            if (Double.isFinite(value)) {
+                return false;
+            }
+            appendValueAsString(buffer, Double.toString(value));
+            return true;
         }
 
         @Override
@@ -941,6 +973,11 @@ public abstract class ToStringStyle implements Serializable {
      * <p>
      * Values implementing {@link CharSequence}, including {@link String}, {@link StringBuilder}, and {@link StringBuffer}, are quoted and escaped as JSON
      * strings, even when their text resembles a JSON object or array.
+     * </p>
+     *
+     * <p>
+     * For primitive and boxed {@code float} and {@code double} values, this style writes finite values as JSON numbers and non-finite values as the
+     * JSON strings {@code "NaN"}, {@code "Infinity"}, and {@code "-Infinity"}.
      * </p>
      *
      * <p>

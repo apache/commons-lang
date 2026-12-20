@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.math.BigDecimal;
 import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -394,8 +395,8 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testDoubleArray() {
-        final double[] array = { 1, 2, -3, 4 };
-        assertAppendArray(array, "doubleArray", "[1.0,2.0,-3.0,4.0]", ToStringBuilder::append, ToStringBuilder::append);
+        final double[] array = { 1, 2, -3, 4, -0.0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY };
+        assertAppendArray(array, "doubleArray", "[1.0,2.0,-3.0,4.0,-0.0,\"NaN\",\"Infinity\",\"-Infinity\"]", ToStringBuilder::append, ToStringBuilder::append);
     }
 
     @Test
@@ -418,8 +419,15 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testFloatArray() {
-        final float[] array = { 1, 2, -3, 4 };
-        assertAppendArray(array, "floatArray", "[1.0,2.0,-3.0,4.0]", ToStringBuilder::append, ToStringBuilder::append);
+        final float[] array = { 1, 2, -3, 4, 0.1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY };
+        assertAppendArray(array, "floatArray", "[1.0,2.0,-3.0,4.0,0.1,\"NaN\",\"Infinity\",\"-Infinity\"]", ToStringBuilder::append, ToStringBuilder::append);
+    }
+
+    @Test
+    void testFloatingPointValuesInContainers() {
+        final List<Number> values = Arrays.asList(0.1f, Double.NaN, Float.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, new BigDecimal("1E+400"));
+        assertEquals("{\"map\":{\"values\":[0.1,\"NaN\",\"Infinity\",\"-Infinity\",1E+400]}}",
+                new ToStringBuilder(base).append("map", Collections.singletonMap("values", values)).toString());
     }
 
     @Test
@@ -533,6 +541,16 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
         assertEquals("{\"pid\":\"#1@Jane\",\"person\":{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true}}",
                 new ToStringBuilder(nestP).append("pid", nestP.pid).append("person", nestP.person).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = { Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
+    void testNonFiniteFloatingPoint(final double value) {
+        final String expected = "{\"value\":\"" + value + "\"}";
+        assertEquals(expected, new ToStringBuilder(base).append("value", value).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("value", (float) value).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("value", Double.valueOf(value)).toString());
+        assertEquals(expected, new ToStringBuilder(base).append("value", Float.valueOf((float) value)).toString());
     }
 
     @Test
