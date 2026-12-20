@@ -218,22 +218,15 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testArray() {
-        final Person p = new Person();
-        p.name = "Jane Doe";
-        p.age = 25;
-        p.smoker = true;
-
-        assertEquals(
-                "{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true,\"groups\":['admin', 'manager', 'user']}",
-                new ToStringBuilder(p).append("name", p.name)
-                        .append("age", p.age).append("smoker", p.smoker)
-                        .append("groups", new Object() {
-                            @Override
-                            public String toString() {
-                                return "['admin', 'manager', 'user']";
-                            }
-                        })
-                        .toString());
+        final Person person = new Person("Jane Doe", 25, true);
+        final Object groups = new Object() {
+            @Override
+            public String toString() {
+                return "['admin', 'manager', 'user']";
+            }
+        };
+        assertEquals("{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true,\"groups\":['admin', 'manager', 'user']}",
+                personBuilder(person).append("groups", groups).toString());
     }
 
     @Test
@@ -525,19 +518,16 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testNestingPerson() {
-        final Person p = new Person() {
+        final Person person = new Person("Jane Doe", 25, true) {
             @Override
             public String toString() {
-                return new ToStringBuilder(this).append("name", this.name).append("age", this.age).append("smoker", this.smoker).toString();
+                return personBuilder(this).toString();
             }
         };
-        p.name = "Jane Doe";
-        p.age = 25;
-        p.smoker = true;
 
         final NestingPerson nestP = new NestingPerson();
         nestP.pid = "#1@Jane";
-        nestP.person = p;
+        nestP.person = person;
 
         assertEquals("{\"pid\":\"#1@Jane\",\"person\":{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true}}",
                 new ToStringBuilder(nestP).append("pid", nestP.pid).append("person", nestP.person).toString());
@@ -624,16 +614,8 @@ class JsonToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "Jane Doe";
-        p.age = 25;
-        p.smoker = true;
-
-        assertEquals(
-                "{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true}",
-                new ToStringBuilder(p).append("name", p.name)
-                        .append("age", p.age).append("smoker", p.smoker)
-                        .toString());
+        final Person person = new Person("Jane Doe", 25, true);
+        assertEquals("{\"name\":\"Jane Doe\",\"age\":25,\"smoker\":true}", personBuilder(person).toString());
     }
 
     @Test

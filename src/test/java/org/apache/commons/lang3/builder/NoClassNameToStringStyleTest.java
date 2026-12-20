@@ -32,11 +32,7 @@ class NoClassNameToStringStyleTest extends AbstractToStringStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "John Q. Public";
-        p.age = 45;
-        p.smoker = true;
-        assertEquals("[name=John Q. Public,age=45,smoker=true]",
-                new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
+        final Person person = new Person("John Q. Public", 45, true);
+        assertEquals("[name=John Q. Public,age=45,smoker=true]", personBuilder(person).toString());
     }
 }

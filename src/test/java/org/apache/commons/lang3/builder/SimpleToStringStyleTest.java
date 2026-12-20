@@ -99,11 +99,8 @@ class SimpleToStringStyleTest extends AbstractDefaultStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "Jane Q. Public";
-        p.age = 47;
-        p.smoker = false;
-        assertEquals("Jane Q. Public,47,false", new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
+        final Person person = new Person("Jane Q. Public", 47, false);
+        assertEquals("Jane Q. Public,47,false", personBuilder(person).toString());
     }
 
 }

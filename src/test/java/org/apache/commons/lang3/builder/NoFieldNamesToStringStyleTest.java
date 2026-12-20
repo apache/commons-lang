@@ -37,11 +37,7 @@ class NoFieldNamesToStringStyleTest extends AbstractToStringStyleTest {
 
     @Test
     void testPerson() {
-        final Person p = new Person();
-        p.name = "Ron Paul";
-        p.age = 72;
-        p.smoker = false;
-        assertEquals(expectedIdentity(p) + "[Ron Paul,72,false]",
-                new ToStringBuilder(p).append("name", p.name).append("age", p.age).append("smoker", p.smoker).toString());
+        final Person person = new Person("Ron Paul", 72, false);
+        assertEquals(expectedIdentity(person) + "[Ron Paul,72,false]", personBuilder(person).toString());
     }
 }

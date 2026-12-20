@@ -45,17 +45,30 @@ class ToStringStyleTest extends AbstractLangTest {
         /**
          * Test String field.
          */
-        String name;
+        final String name;
 
         /**
          * Test integer field.
          */
-        int age;
+        final int age;
 
         /**
          * Test boolean field.
          */
-        boolean smoker;
+        final boolean smoker;
+
+        /**
+         * Creates a person for the style tests.
+         *
+         * @param name the person's name.
+         * @param age the person's age.
+         * @param smoker whether the person smokes.
+         */
+        Person(final String name, final int age, final boolean smoker) {
+            this.name = name;
+            this.age = age;
+            this.smoker = smoker;
+        }
     }
 
     private static final class ToStringStyleImpl extends ToStringStyle {
