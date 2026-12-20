@@ -34,6 +34,8 @@ import java.util.function.Function;
 import org.apache.commons.lang3.ArrayUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Tests {@link DiffBuilder}.
@@ -439,61 +441,38 @@ class DiffBuilderTest extends AbstractBuilderTest {
         assertArrayDiff(Long[].class, obj -> obj.longArrayField = new long[] { 3L, 2L, 1L }, obj -> ArrayUtils.toObject(obj.longArrayField));
     }
 
-    @Test
-    void testNestedDiffableNo() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        assertEquals(0, list.getNumberOfDiffs());
-        final List<Diff<?>> diff = list.getDiffs();
-        assertTrue(diff.isEmpty());
-    }
-
-    @Test
-    void testNestedDiffableYesNestedNot() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.intField = 9;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
+    @ParameterizedTest(name = "outerChanged={0}, nestedChanged={1}")
+    @CsvSource({ "false, false", "true, false", "false, true", "true, true" })
+    void testNestedDiffable(final boolean outerChanged, final boolean nestedChanged) {
+        final TypeTestClass left = new TypeTestClass();
+        final TypeTestClass right = new TypeTestClass();
+        if (outerChanged) {
+            right.intField = 9;
+        }
+        if (nestedChanged) {
+            right.nestedDiffableField.booleanField = false;
+        }
+        final DiffResult<TypeTestClass> result = left.diff(right);
+        final List<Diff<?>> diffs = result.getDiffs();
+        final boolean forceAccessible = isForceAccessible();
+        final boolean expectOuter = forceAccessible && outerChanged;
+        final boolean expectNested = forceAccessible && nestedChanged;
+        final int expectedCount = (expectOuter ? 1 : 0) + (expectNested ? 1 : 0);
+        assertEquals(expectedCount, result.getNumberOfDiffs());
+        assertEquals(expectedCount, diffs.size());
+        if (expectOuter) {
+            final Diff<?> diff = diffs.get(0);
+            assertEquals("int", diff.getFieldName());
             assertEquals(Integer.class, diff.getType());
             assertEquals(1, diff.getLeft());
             assertEquals(9, diff.getRight());
         }
-    }
-
-    @Test
-    void testNestedDiffableYesNestedOnly() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.nestedDiffableField.booleanField = false;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        if (assertSingleAccessibleDiff(list)) {
-            final Diff<?> diff = list.getDiffs().get(0);
+        if (expectNested) {
+            final Diff<?> diff = diffs.get(expectOuter ? 1 : 0);
+            assertEquals("nestedDiffableField.boolean", diff.getFieldName());
             assertEquals(Object.class, diff.getType());
             assertEquals(Boolean.TRUE, diff.getLeft());
             assertEquals(Boolean.FALSE, diff.getRight());
-        }
-    }
-
-    @Test
-    void testNestedDiffableYesNestedYes() {
-        final TypeTestClass class1 = new TypeTestClass();
-        final TypeTestClass class2 = new TypeTestClass();
-        class2.intField = 9;
-        class2.nestedDiffableField.booleanField = false;
-        final DiffResult<TypeTestClass> list = class1.diff(class2);
-        assertEquals(isForceAccessible() ? 2 : 0, list.getNumberOfDiffs());
-        if (isForceAccessible()) {
-            final Diff<?> diff0 = list.getDiffs().get(0);
-            assertEquals(Integer.class, diff0.getType());
-            assertEquals(1, diff0.getLeft());
-            assertEquals(9, diff0.getRight());
-            final Diff<?> diff1 = list.getDiffs().get(1);
-            assertEquals(Object.class, diff1.getType());
-            assertEquals(Boolean.TRUE, diff1.getLeft());
-            assertEquals(Boolean.FALSE, diff1.getRight());
         }
     }
 
