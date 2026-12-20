@@ -432,6 +432,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Declares a chain of three type parameters, each bound by a list of the one before it.
+     */
+    private static class ListChain<A, B extends List<A>, C extends List<B>> {
+    }
+
+    /**
      * Declares a wildcard lower bound that depends on another type parameter.
      */
     private static class LowerBound<K, V extends List<? super List<K>>> {
@@ -2443,6 +2449,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, TypeUtils.parameterize(List.class, Object.class))));
         assertFalse(TypeUtils.typesSatisfyVariables(
                 Collections.singletonMap(variable, TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, String.class)))));
+    }
+
+    /**
+     * Tests that map values are not substituted along a chain of three type variables: for {@code ListChain<String, List<A>, ?>} the bound
+     * {@code List<B>} of {@code C} becomes {@code List<List<A>>}, not {@code List<List<String>>}, because {@code A} in the value of {@code B} is not
+     * substituted again.
+     */
+    @Test
+    void testTypesSatisfyVariablesSubstitutesChainedMapValuesOnce() {
+        final TypeVariable<?>[] listChain = ListChain.class.getTypeParameters();
+        final Type listOfA = TypeUtils.parameterize(List.class, listChain[0]);
+        final Type listOfString = TypeUtils.parameterize(List.class, String.class);
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(listChain[0], String.class);
+        typeVarAssigns.put(listChain[1], listOfA);
+        typeVarAssigns.put(listChain[2], TypeUtils.parameterize(List.class, listOfString));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+        typeVarAssigns.put(listChain[2], TypeUtils.parameterize(List.class, listChain[1]));
+        assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+        typeVarAssigns.put(listChain[1], listOfString);
+        typeVarAssigns.put(listChain[2], TypeUtils.parameterize(List.class, listOfString));
+        assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
     }
 
     /**
