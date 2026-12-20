@@ -24,10 +24,16 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
+ * Tests {@link MultilineRecursiveToStringStyle}.
  */
 class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
 
@@ -92,102 +98,52 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
         String[] stringArray;
     }
 
-    private enum WithArraysTestType {
-        NONE, BOOLEAN, BYTE, CHAR, DOUBLE, FLOAT, INT, LONG, SHORT, STRING
-    }
-
     static class WithMap {
         Map<String, String> map;
     }
 
     private static final String LS = System.lineSeparator();
 
-    private static final String BASE_WITH_ARRAYS_TO_STRING = "[" + LS
-            + "  boolArray=#BOOLEAN#," + LS
-            + "  byteArray=#BYTE#," + LS
-            + "  charArray=#CHAR#," + LS
-            + "  doubleArray=#DOUBLE#," + LS
-            + "  floatArray=#FLOAT#," + LS
-            + "  intArray=#INT#," + LS
-            + "  longArray=#LONG#," + LS
-            + "  shortArray=#SHORT#," + LS
-            + "  stringArray=#STRING#" + LS
+    private static final String NULL_ARRAYS_SUFFIX = "[" + LS
+            + "  boolArray=<null>," + LS
+            + "  byteArray=<null>," + LS
+            + "  charArray=<null>," + LS
+            + "  doubleArray=<null>," + LS
+            + "  floatArray=<null>," + LS
+            + "  intArray=<null>," + LS
+            + "  longArray=<null>," + LS
+            + "  shortArray=<null>," + LS
+            + "  stringArray=<null>" + LS
             + "]";
 
     /**
-     * Checks the multiline representation of a fixture with one populated array field.
+     * Pairs an array field initializer with its expected element text.
      *
-     * @param wa the fixture to format.
-     * @param arrayType the populated array field.
+     * @param fieldName the name of the array field.
+     * @param initializer the operation that populates the field.
      * @param elements the expected string representation of each element.
+     * @return the arguments for one array field.
      */
-    private void assertArray(final WithArrays wa, final WithArraysTestType arrayType, final String... elements) {
-        final String indent = LS + "    ";
-        final String expectedArray = "{" + indent + String.join("," + indent, elements) + LS + "  }";
-        assertEqualsIfAccessible(getExpectedToString(wa, arrayType, expectedArray), toString(wa));
-    }
-
-    @Test
-    public void boolArray() {
-        final WithArrays wa = new WithArrays();
-        wa.boolArray = new boolean[] { true, false, true };
-        assertArray(wa, WithArraysTestType.BOOLEAN, "true", "false", "true");
-    }
-
-    @Test
-    public void byteArray() {
-        final WithArrays wa = new WithArrays();
-        wa.byteArray = new byte[] { 1, 2 };
-        assertArray(wa, WithArraysTestType.BYTE, "1", "2");
-    }
-
-    @Test
-    public void charArray() {
-        final WithArrays wa = new WithArrays();
-        wa.charArray = new char[] { 'a', 'A' };
-        assertArray(wa, WithArraysTestType.CHAR, "a", "A");
-    }
-
-    @Test
-    public void doubleArray() {
-        final WithArrays wa = new WithArrays();
-        wa.doubleArray = new double[] { 1, 2 };
-        assertArray(wa, WithArraysTestType.DOUBLE, "1.0", "2.0");
-    }
-
-    @Test
-    public void floatArray() {
-        final WithArrays wa = new WithArrays();
-        wa.floatArray = new float[] { 1f, 2f };
-        assertArray(wa, WithArraysTestType.FLOAT, "1.0", "2.0");
+    private static Arguments arrayField(final String fieldName, final Consumer<WithArrays> initializer, final String... elements) {
+        return Arguments.of(fieldName, initializer, elements);
     }
 
     /**
-     * Gets the expected string representation for the given WithArrays instance.
-     * @param wa                 Instance
-     * @param arrayType          Type - empty used to indicate expect all nulls
-     * @param expectedArrayValue Expected value for the array type
-     * @return expected toString
+     * Supplies each primitive array type and a string array.
+     *
+     * @return the array fields, their initializers, and the expected elements.
      */
-    private String getExpectedToString(final WithArrays wa, final WithArraysTestType arrayType, final String expectedArrayValue) {
-        return expectedIdentity(wa)
-                + BASE_WITH_ARRAYS_TO_STRING
-                .replace("#" + arrayType + "#", expectedArrayValue)
-                .replaceAll("#[A-Z]+#", "<null>");
-    }
-
-    @Test
-    public void intArray() {
-        final WithArrays wa = new WithArrays();
-        wa.intArray = new int[] { 1, 2 };
-        assertArray(wa, WithArraysTestType.INT, "1", "2");
-    }
-
-    @Test
-    public void longArray() {
-        final WithArrays wa = new WithArrays();
-        wa.longArray = new long[] { 1L, 2L };
-        assertArray(wa, WithArraysTestType.LONG, "1", "2");
+    static Stream<Arguments> arrayFields() {
+        return Stream.of(
+                arrayField("boolArray", wa -> wa.boolArray = new boolean[] { true, false, true }, "true", "false", "true"),
+                arrayField("byteArray", wa -> wa.byteArray = new byte[] { 1, 2 }, "1", "2"),
+                arrayField("charArray", wa -> wa.charArray = new char[] { 'a', 'A' }, "a", "A"),
+                arrayField("doubleArray", wa -> wa.doubleArray = new double[] { 1, 2 }, "1.0", "2.0"),
+                arrayField("floatArray", wa -> wa.floatArray = new float[] { 1f, 2f }, "1.0", "2.0"),
+                arrayField("intArray", wa -> wa.intArray = new int[] { 1, 2 }, "1", "2"),
+                arrayField("longArray", wa -> wa.longArray = new long[] { 1L, 2L }, "1", "2"),
+                arrayField("shortArray", wa -> wa.shortArray = new short[] { 1, 2 }, "1", "2"),
+                arrayField("stringArray", wa -> wa.stringArray = new String[] { "a", "A" }, "a", "A"));
     }
 
     @Test
@@ -231,15 +187,7 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
     @Test
     public void noArray() {
         final WithArrays wa = new WithArrays();
-        final String exp = getExpectedToString(wa, WithArraysTestType.NONE, "");
-        assertEquals(exp, toString(wa));
-    }
-
-    @Test
-    public void shortArray() {
-        final WithArrays wa = new WithArrays();
-        wa.shortArray = new short[] { 1, 2 };
-        assertArray(wa, WithArraysTestType.SHORT, "1", "2");
+        assertEquals(expectedIdentity(wa) + NULL_ARRAYS_SUFFIX, toString(wa));
     }
 
     @Test
@@ -250,13 +198,6 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
                         + "  date=2014.10.15" + LS
                         + "]";
         assertEqualsIfAccessible(expected, toString(tx));
-    }
-
-    @Test
-    public void stringArray() {
-        final WithArrays wa = new WithArrays();
-        wa.stringArray = new String[] { "a", "A" };
-        assertArray(wa, WithArraysTestType.STRING, "a", "A");
     }
 
     @Test
@@ -276,6 +217,17 @@ class MultilineRecursiveToStringStyleTest extends AbstractBuilderTest {
         style.appendDetail(buffer, "field", value);
         assertEquals(value.toString(), buffer.toString());
         assertEquals(1, style.calls);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("arrayFields")
+    void testArrayField(final String fieldName, final Consumer<WithArrays> initializer, final String[] elements) {
+        final WithArrays wa = new WithArrays();
+        initializer.accept(wa);
+        final String indent = LS + "    ";
+        final String expectedArray = "{" + indent + String.join("," + indent, elements) + LS + "  }";
+        final String suffix = NULL_ARRAYS_SUFFIX.replace(fieldName + "=<null>", fieldName + "=" + accessibleString(expectedArray));
+        assertEquals(expectedIdentity(wa) + suffix, toString(wa));
     }
 
     @Test
