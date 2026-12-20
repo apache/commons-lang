@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import org.apache.commons.lang3.CharUtils;
 import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringEscapeUtils;
@@ -1132,6 +1133,24 @@ public abstract class ToStringStyle implements Serializable {
 
     static ThreadLocal<Map<StringBuffer, Traversal>> getDirectTraversals() {
         return DIRECT_TRAVERSALS;
+    }
+
+    /**
+     * Gets the end of an identity hash code written by {@link #appendIdentityHashCode(StringBuffer, Object)}.
+     *
+     * @param source the formatted object.
+     * @param start the candidate position of the at sign.
+     * @return the index after the hexadecimal digits, or -1 if there is no identity hash code at this position.
+     */
+    private static int getIdentityHashCodeEnd(final String source, final int start) {
+        if (!source.startsWith("@", start)) {
+            return -1;
+        }
+        int end = start + 1;
+        while (end < source.length() && CharUtils.isHex(source.charAt(end))) {
+            end++;
+        }
+        return end == start + 1 ? -1 : end;
     }
 
     /**
@@ -2714,9 +2733,10 @@ public abstract class ToStringStyle implements Serializable {
         if (toString == null) {
             return;
         }
-        int start = toString.indexOf(getContentStart()) + getContentStart().length();
+        final String opening = getContentStart();
         final int end = toString.lastIndexOf(getContentEnd());
-        if (start == end || start < 0 || end < 0) {
+        int start = getContentStartIndex(toString, opening, end) + opening.length();
+        if (start < 0 || start >= end) {
             return;
         }
         final boolean atStart = isFieldSeparatorAtStart();
@@ -2787,6 +2807,58 @@ public abstract class ToStringStyle implements Serializable {
      */
     protected String getContentStart() {
         return contentStart;
+    }
+
+    /**
+     * Finds the opening delimiter, skipping brackets in an array class name.
+     *
+     * @param source the formatted object.
+     * @param opening the opening delimiter.
+     * @param end the index of the closing delimiter.
+     * @return the delimiter index, or -1 if it is absent.
+     */
+    private int getContentStartIndex(final String source, final String opening, final int end) {
+        final int first = source.indexOf(opening);
+        if (first < 0 || !(opening.startsWith("[") || opening.startsWith("]")) || !isUseClassName()) {
+            return first;
+        }
+        final int bracket = source.indexOf('[');
+        if (bracket < 0 || bracket > first) {
+            return first;
+        }
+        final boolean identity = isUseIdentityHashCode();
+        // Brackets after the identity hash code belong to the content, even when the value looks like another array prefix.
+        if (identity && getIdentityHashCodeEnd(source, source.lastIndexOf('@', bracket)) == bracket) {
+            return first;
+        }
+        int nameEnd = bracket;
+        if (isUseShortClassName()) {
+            while (source.startsWith("[]", nameEnd)) {
+                nameEnd += 2;
+            }
+            if (!identity) {
+                // The last [] may enclose empty content. Keep the opening delimiter entirely before the closing delimiter.
+                return nameEnd > first ? source.lastIndexOf(opening, Math.min(nameEnd, end - opening.length())) : first;
+            }
+        } else {
+            // A buffer can already contain text before the class name. Leave an ordinary class name intact.
+            if (!identity && bracket > 0 && Character.isJavaIdentifierPart(source.codePointBefore(bracket))) {
+                return first;
+            }
+            // Class.getName() prefixes the component type with one bracket per dimension.
+            while (source.startsWith("[", nameEnd)) {
+                nameEnd++;
+            }
+            if (source.startsWith("L", nameEnd)) {
+                nameEnd = source.indexOf(';', nameEnd) + 1;
+            } else if (nameEnd < source.length() && "BCDFIJSZ".indexOf(source.charAt(nameEnd)) >= 0) {
+                nameEnd++;
+            } else {
+                return first;
+            }
+        }
+        final int index = identity ? getIdentityHashCodeEnd(source, nameEnd) : nameEnd;
+        return index > first && source.startsWith(opening, index) ? index : first;
     }
 
     /**

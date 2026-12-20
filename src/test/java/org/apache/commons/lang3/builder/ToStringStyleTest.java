@@ -77,21 +77,72 @@ class ToStringStyleTest extends AbstractLangTest {
     }
 
     /**
+     * Supplies array class names with and without an identity hash code.
+     *
+     * @return the style and array for each prefix.
+     */
+    static Stream<Arguments> arrayClassNames() {
+        final StandardToStringStyle fullName = classNameStyle(false, false);
+        return Stream.of(
+                Arguments.of(ToStringStyle.DEFAULT_STYLE, new int[0]),
+                Arguments.of(ToStringStyle.SHORT_PREFIX_STYLE, new int[0]),
+                Arguments.of(ToStringStyle.MULTI_LINE_STYLE, new String[0][]),
+                Arguments.of(fullName, new int[0][]),
+                Arguments.of(fullName, new String[0][]),
+                Arguments.of(classNameStyle(true, true), new String[0][]),
+                Arguments.of(ToStringStyle.SHORT_PREFIX_STYLE, new String[0][]));
+    }
+
+    /**
      * Compares appending a formatted object with appending its fields directly.
      *
+     * @param source the object whose formatted fields are copied.
      * @param style the style used for both objects.
      * @param value the first field value.
      */
-    private static void assertAppendToString(final ToStringStyle style, final String value) {
+    private static void assertAppendToString(final Object source, final ToStringStyle style, final String value) {
         final Object base = new Object();
-        final String empty = new ToStringBuilder(base, style).toString();
-        final String first = new ToStringBuilder(base, style).append("a", value).toString();
-        final String second = new ToStringBuilder(base, style).append("b", 2).toString();
+        final String empty = new ToStringBuilder(source, style).toString();
+        final String first = new ToStringBuilder(source, style).append("a", value).toString();
+        final String second = new ToStringBuilder(source, style).append("b", 2).toString();
         final String both = new ToStringBuilder(base, style).append("a", value).append("b", 2).toString();
-        assertEquals(first, new ToStringBuilder(base, style).appendSuper(first).toString());
+        assertEquals(new ToStringBuilder(base, style).append("a", value).toString(), new ToStringBuilder(base, style).appendSuper(first).toString());
         assertEquals(both, new ToStringBuilder(base, style).appendToString(first).append("b", 2).toString());
         assertEquals(both, new ToStringBuilder(base, style).append("a", value).appendSuper(second).toString());
         assertEquals(both, new ToStringBuilder(base, style).append("a", value).appendToString(empty).append("b", 2).toString());
+    }
+
+    /**
+     * Supplies values whose brackets could be mistaken for part of an array class name.
+     *
+     * @return the style and value to preserve.
+     */
+    static Stream<Arguments> bracketedValues() {
+        final StandardToStringStyle shortName = classNameStyle(true, true);
+        final StandardToStringStyle bracketEnd = classNameStyle(true, false);
+        bracketEnd.setContentEnd("[]");
+        return Stream.of(
+                Arguments.of(ToStringStyle.DEFAULT_STYLE, "][nested]"),
+                Arguments.of(ToStringStyle.DEFAULT_STYLE, "I[nested]"),
+                Arguments.of(ToStringStyle.NO_CLASS_NAME_STYLE, "I[nested]"),
+                Arguments.of(classNameStyle(false, false), "I[nested]"),
+                Arguments.of(shortName, "]@home"),
+                Arguments.of(shortName, "]@abc[nested]"),
+                Arguments.of(bracketEnd, "]"));
+    }
+
+    /**
+     * Creates a style for testing class name prefixes.
+     *
+     * @param shortName whether to use the short class name.
+     * @param identity whether to include the identity hash code.
+     * @return the configured style.
+     */
+    private static StandardToStringStyle classNameStyle(final boolean shortName, final boolean identity) {
+        final StandardToStringStyle style = new StandardToStringStyle();
+        style.setUseShortClassName(shortName);
+        style.setUseIdentityHashCode(identity);
+        return style;
     }
 
     /**
@@ -128,6 +179,40 @@ class ToStringStyleTest extends AbstractLangTest {
         return Arguments.of(Named.of(setterName, setter), getter);
     }
 
+    @ParameterizedTest
+    @MethodSource("arrayClassNames")
+    void testAppendToStringArrayClassName(final ToStringStyle style, final Object array) {
+        assertAppendToString(array, style, "[nested]");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "false, true, [[", "false, false, [I", "true, true, ][", "true, false, [][]" })
+    void testAppendToStringArrayClassNameCustomDelimiter(final boolean shortName, final boolean identity, final String opening) {
+        final StandardToStringStyle style = classNameStyle(shortName, identity);
+        style.setContentStart(opening);
+        style.setContentEnd("]]");
+        assertAppendToString(new int[0][], style, "[nested]");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "true, 'prefix: '", "false, 'prefix: '", "true, 'user@example.com: '" })
+    void testAppendToStringArrayClassNameWithPrefix(final boolean identity, final String prefix) {
+        final StandardToStringStyle style = classNameStyle(false, identity);
+        final Object base = new Object();
+        final String source = new ToStringBuilder(new int[0], style, new StringBuffer(prefix)).append("a", 1).toString();
+        final String expected = new ToStringBuilder(base, style).append("a", 1).toString();
+        assertEquals(expected, new ToStringBuilder(base, style).appendToString(source).toString());
+    }
+
+    @ParameterizedTest
+    @MethodSource("bracketedValues")
+    void testAppendToStringBracketsInValue(final ToStringStyle style, final String value) {
+        final Object base = new Object();
+        final String source = new ToStringBuilder(base, style).append(value).toString();
+        assertEquals(source, new ToStringBuilder(base, style).appendSuper(source).toString());
+        assertEquals(source, new ToStringBuilder(base, style).appendToString(source).toString());
+    }
+
     @ParameterizedTest(name = "leading separator=''{0}''")
     @ValueSource(strings = { ",", " " })
     void testAppendToStringConditionalFieldSeparator(final String leadingSeparator) {
@@ -145,7 +230,7 @@ class ToStringStyleTest extends AbstractLangTest {
         };
         style.setFieldSeparatorAtStart(true);
         style.setFieldSeparatorAtEnd(true);
-        assertAppendToString(style, "value");
+        assertAppendToString(new Object(), style, "value");
         final StringBuffer buffer = new StringBuffer("a=1,");
         style.appendToString(buffer, new ToStringBuilder(new Object(), style).append("b", 2).toString());
         assertEquals("a=1,b=2,", buffer.toString());
@@ -194,7 +279,7 @@ class ToStringStyleTest extends AbstractLangTest {
         style.setFieldSeparator(configured);
         style.setFieldSeparatorAtStart(atStart);
         style.setFieldSeparatorAtEnd(true);
-        assertAppendToString(style, "value" + configured);
+        assertAppendToString(new Object(), style, "value" + configured);
         // A missing separator must still be supplied by the override.
         final Object base = new Object();
         final String first = "[" + (atStart ? written : "") + "a=1]";
@@ -214,7 +299,7 @@ class ToStringStyleTest extends AbstractLangTest {
         style.setFieldSeparator("::");
         style.setFieldSeparatorAtStart(atStart);
         style.setFieldSeparatorAtEnd(atEnd);
-        assertAppendToString(style, "value");
+        assertAppendToString(new Object(), style, "value");
     }
 
     @Test
@@ -225,12 +310,38 @@ class ToStringStyleTest extends AbstractLangTest {
     }
 
     @Test
+    void testAppendToStringMissingContentEndAfterArrayClassName() {
+        final ToStringStyle style = classNameStyle(true, true);
+        final StringBuffer buffer = new StringBuffer("a=1,");
+        // The only closing bracket belongs to the array class name.
+        final String source = "int[]@abc[b=2";
+        style.appendSuper(buffer, source);
+        style.appendToString(buffer, source);
+        assertEquals("a=1,", buffer.toString());
+    }
+
+    @Test
     void testAppendToStringMissingTrailingSeparator() {
         final StandardToStringStyle style = new StandardToStringStyle();
         style.setFieldSeparatorAtEnd(true);
         final StringBuffer buffer = new StringBuffer();
         style.appendToString(buffer, "[a=1]");
         assertEquals("a=1,", buffer.toString());
+    }
+
+    @Test
+    void testAppendToStringOmittedContentStart() {
+        final StandardToStringStyle style = new StandardToStringStyle() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected void appendContentStart(final StringBuffer buffer) {
+                // This style writes only the closing delimiter.
+            }
+        };
+        style.setUseClassName(false);
+        style.setUseIdentityHashCode(false);
+        assertAppendToString(new Object(), style, "value");
     }
 
     @Test
@@ -260,6 +371,14 @@ class ToStringStyleTest extends AbstractLangTest {
         assertEquals("[,a=" + value + ",b=2,c=3,]", result);
         assertEquals(result, buffer.append(']').toString());
         assertEquals(result, new ToStringBuilder(new Object(), style).appendSuper("[,a=" + value + "]").append("b", 2).append("c", 3).toString());
+    }
+
+    @Test
+    void testAppendToStringSupplementaryClassName() {
+        final StringBuffer buffer = new StringBuffer();
+        // U+10400 is a Java identifier character represented by a surrogate pair.
+        classNameStyle(false, false).appendToString(buffer, "example.Item\uD801\uDC00[I[nested]]");
+        assertEquals("I[nested],", buffer.toString());
     }
 
     @Test
