@@ -399,6 +399,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class LowerBound<K, V extends List<? super List<K>>> {
     }
 
+    /**
+     * Declares a map bound with an array of {@code T} as the key and {@code T} as the value.
+     */
+    private static class MapArrayKeyBound<T, V extends Map<T[], T>> {
+    }
+
+    /**
+     * Declares a map bound with a list of {@code T} as the key and {@code T} as the value.
+     */
+    private static class MapListKeyBound<T, V extends Map<List<T>, T>> {
+    }
+
     interface MyComparator<T> {
     }
 
@@ -624,6 +636,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(array, TypeUtils.genericArrayType(otherList)),
                 Arguments.of(jdkArray, array),
                 Arguments.of(array, jdkArray));
+    }
+
+    /**
+     * Supplies map bounds and their key types after substituting {@code String} for {@code T}.
+     *
+     * @return The declarations and their substituted key types.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesBoundWithMappedTypeVariable() {
+        return Stream.of(
+                Arguments.of(MapArrayKeyBound.class, String[].class),
+                Arguments.of(MapListKeyBound.class, TypeUtils.parameterize(List.class, String.class)));
     }
 
     static Stream<Type> testTypeToString() {
@@ -2125,6 +2148,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         typeVarAssigns.put(getClass().getMethod("stub3").getTypeParameters()[0], Integer.class);
         assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
         assertNullPointerException(() -> TypeUtils.typesSatisfyVariables(null));
+    }
+
+    /**
+     * Tests that a type variable in a mapped type retains its identity during simultaneous substitution (JLS Section 4.5).
+     *
+     * <p>
+     * Substituting {@code String} for {@code T} in the bound of {@code V} requires a map with {@code String} values.
+     * The candidate map has the required key type, but its value type remains the unbounded variable {@code T}.
+     * </p>
+     *
+     * @param declaration The class declaring the map bound.
+     * @param keyType The key type required by the substituted bound.
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesBoundWithMappedTypeVariable(final Class<?> declaration, final Type keyType) {
+        final TypeVariable<?>[] variables = declaration.getTypeParameters();
+        final Map<TypeVariable<?>, Type> typeVarAssigns = new HashMap<>();
+        typeVarAssigns.put(variables[0], String.class);
+        typeVarAssigns.put(variables[1], TypeUtils.parameterize(Map.class, keyType, variables[0]));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
     }
 
     /**
