@@ -1225,11 +1225,12 @@ public class TypeUtils {
             if (!toTypeParameters.contains(var)) {
                 continue;
             }
-            final Type toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
+            // When bounds are validated (typeVarAssigns is not null), a type variable in the type arguments stands for itself, unless the subject is raw
+            // or has a raw supertype.
+            final boolean lenient = allowUnchecked && (typeVarAssigns == null || allowUncheckedArguments);
+            final Type toTypeArg = lenient ? unrollVariableAssignments(var, toTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), assignment.getValue());
-            // When bounds are validated (typeVarAssigns is not null), a type variable in the subject's type arguments stands for itself, unless the
-            // subject is raw or has a raw supertype.
-            final Type fromTypeArg = allowUnchecked && (typeVarAssigns == null || allowUncheckedArguments) ? unrollVariableAssignments(var, fromTypeVarAssigns)
+            final Type fromTypeArg = lenient ? unrollVariableAssignments(var, fromTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, fromTypeVarAssigns), fromTypeVarAssigns.get(var));
             if (!allowUnchecked && fromTypeArg == null && toTypeArg != null) {
                 return false;
