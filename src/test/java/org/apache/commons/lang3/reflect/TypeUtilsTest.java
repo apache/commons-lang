@@ -639,6 +639,20 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies map candidates with the required array or list key type and an incompatible {@code String} value type.
+     *
+     * @return The parameterized types with an external type variable.
+     */
+    static Stream<ParameterizedType> testTypesSatisfyVariablesBoundWithExternalTypeVariable() {
+        final TypeVariable<?> x = DependentBounds.class.getTypeParameters()[0];
+        final Type arrayMap = TypeUtils.parameterize(Map.class, TypeUtils.genericArrayType(x), String.class);
+        final Type listMap = TypeUtils.parameterize(Map.class, TypeUtils.parameterize(List.class, x), String.class);
+        return Stream.of(
+                TypeUtils.parameterize(MapArrayKeyBound.class, x, arrayMap),
+                TypeUtils.parameterize(MapListKeyBound.class, x, listMap));
+    }
+
+    /**
      * Supplies map bounds and their key types after substituting {@code String} for {@code T}.
      *
      * @return The declarations and their substituted key types.
@@ -2148,6 +2162,50 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         typeVarAssigns.put(getClass().getMethod("stub3").getTypeParameters()[0], Integer.class);
         assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
         assertNullPointerException(() -> TypeUtils.typesSatisfyVariables(null));
+    }
+
+    /**
+     * Tests that an externally declared type variable retains its identity when substituted into a bound.
+     *
+     * <p>
+     * Let {@code X} denote the first type variable of {@link DependentBounds}, bounded by {@link Number}. The assignment map binds {@code T} to {@code X}
+     * without a separate entry for {@code X}. Under <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5</a>,
+     * the type argument for {@code V} must be a subtype of its substituted bound, either {@code Map<X[], X>} or {@code Map<List<X>, X>}.
+     * </p>
+     *
+     * <p>
+     * For these parameterizations of {@link Map}, <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2</a>
+     * requires each type argument of the bound to contain the corresponding argument of the candidate. The key types match, but under
+     * <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1</a>, {@code X} does not contain {@code String}.
+     * Both candidates therefore fail the bound check.
+     * </p>
+     *
+     * <p>
+     * In the equivalent Java example below, the compiler accepts the first two field declarations and rejects the last two, which this test checks.
+     * </p>
+     *
+     * <pre>{@code
+     * import java.util.List;
+     * import java.util.Map;
+     *
+     * class Example<X extends Number> {
+     *     static class MapListKeyBound<T, V extends Map<List<T>, T>> {}
+     *     static class MapArrayKeyBound<T, V extends Map<T[], T>> {}
+     *
+     *     MapListKeyBound<X, Map<List<X>, X>> validList;
+     *     MapArrayKeyBound<X, Map<X[], X>> validArray;
+     *
+     *     MapListKeyBound<X, Map<List<X>, String>> invalidList;
+     *     MapArrayKeyBound<X, Map<X[], String>> invalidArray;
+     * }
+     * }</pre>
+     *
+     * @param type The parameterized type whose arguments are checked.
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesBoundWithExternalTypeVariable(final ParameterizedType type) {
+        assertFalse(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
     }
 
     /**
