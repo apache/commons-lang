@@ -283,7 +283,7 @@ abstract class CycleGuard {
      * @param right2 the right object of the second pair.
      * @return whether the pairs match by identity in either order.
      */
-    private static boolean isSamePair(final Object left1, final Object right1, final Object left2, final Object right2) {
+    static boolean isSamePair(final Object left1, final Object right1, final Object left2, final Object right2) {
         return left1 == left2 && right1 == right2 || left1 == right2 && right1 == left2;
     }
 

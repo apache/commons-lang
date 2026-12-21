@@ -2831,24 +2831,19 @@ public abstract class ToStringStyle implements Serializable {
         if (identity && getIdentityHashCodeEnd(source, source.lastIndexOf('@', bracket)) == bracket) {
             return first;
         }
+        final boolean shortName = isUseShortClassName();
+        // A full array name starts with a bracket. A bracket following a class identifier starts the content.
+        if (!identity && !shortName && bracket > 0 && Character.isJavaIdentifierPart(source.codePointBefore(bracket))) {
+            return first;
+        }
+        // Each dimension adds [] to a short name (int[][]) or [ to a full name ([[I).
+        final String dimension = shortName ? "[]" : "[";
         int nameEnd = bracket;
-        if (isUseShortClassName()) {
-            while (source.startsWith("[]", nameEnd)) {
-                nameEnd += 2;
-            }
-            if (!identity) {
-                // The last [] may enclose empty content. Keep the opening delimiter entirely before the closing delimiter.
-                return nameEnd > first ? source.lastIndexOf(opening, Math.min(nameEnd, end - opening.length())) : first;
-            }
-        } else {
-            // A buffer can already contain text before the class name. Leave an ordinary class name intact.
-            if (!identity && bracket > 0 && Character.isJavaIdentifierPart(source.codePointBefore(bracket))) {
-                return first;
-            }
-            // Class.getName() prefixes the component type with one bracket per dimension.
-            while (source.startsWith("[", nameEnd)) {
-                nameEnd++;
-            }
+        while (source.startsWith(dimension, nameEnd)) {
+            nameEnd += dimension.length();
+        }
+        if (!shortName) {
+            // Skip the primitive type code or the reference type name.
             if (source.startsWith("L", nameEnd)) {
                 nameEnd = source.indexOf(';', nameEnd) + 1;
             } else if (nameEnd < source.length() && "BCDFIJSZ".indexOf(source.charAt(nameEnd)) >= 0) {
@@ -2856,6 +2851,9 @@ public abstract class ToStringStyle implements Serializable {
             } else {
                 return first;
             }
+        } else if (!identity) {
+            // The last [] may enclose empty content. Keep the opening delimiter entirely before the closing delimiter.
+            return nameEnd > first ? source.lastIndexOf(opening, Math.min(nameEnd, end - opening.length())) : first;
         }
         final int index = identity ? getIdentityHashCodeEnd(source, nameEnd) : nameEnd;
         return index > first && source.startsWith(opening, index) ? index : first;

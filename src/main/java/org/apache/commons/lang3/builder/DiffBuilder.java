@@ -209,6 +209,11 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
     static final String TO_STRING_FORMAT = "%s differs from %s";
 
     /**
+     * Guards the initial equality check independently because {@code equals()} may use {@link ReflectionDiffBuilder} to compare the same pair.
+     */
+    private static final CycleGuard.ForPairs EQUALS_GUARD = CycleGuard.ofPairs();
+
+    /**
      * Constructs a new {@link Builder}.
      *
      * @param <T> type of the left and right object.
@@ -220,25 +225,32 @@ public class DiffBuilder<T> implements Builder<DiffResult<T>> {
     }
 
     /**
-     * Tests {@link Objects#equals(Object, Object)} on objects that are not the same, sharing the cycle guard of {@link ReflectionDiffBuilder} so that a pair
-     * already being diffed in this thread is treated as equal.
+     * Tests {@link Objects#equals(Object, Object)} unless an initial equality check for this pair is already in progress.
      *
      * @param left  the left object.
      * @param right the right object.
-     * @return whether the objects are equal or already being diffed.
+     * @return whether the objects are equal or already being tested for equality.
      */
     private static boolean equalsGuarded(final Object left, final Object right) {
-        final CycleGuard.ForPairs guard = ReflectionDiffBuilder.getCycleGuard();
-        final Object[] path = guard.path();
-        final int level = guard.enter(path, left, right);
+        final Object[] path = EQUALS_GUARD.path();
+        final int level = EQUALS_GUARD.enter(path, left, right);
         if (level == CycleGuard.CYCLE) {
             return true;
         }
         try {
             return Objects.equals(left, right);
         } finally {
-            guard.exit(path, level, left, right);
+            EQUALS_GUARD.exit(path, level, left, right);
         }
+    }
+
+    /**
+     * Gets the cycle guard for initial equality checks, for tests.
+     *
+     * @return the cycle guard.
+     */
+    static CycleGuard.ForPairs getEqualsGuard() {
+        return EQUALS_GUARD;
     }
 
     private final List<Diff<?>> diffs;

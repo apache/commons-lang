@@ -777,6 +777,17 @@ class EqualsBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testObjectRecursiveArrayAndNonArray() {
+        final Object value = new Object();
+        for (final Object array : new Object[] { new int[0], new Object[0] }) {
+            assertFalse(new EqualsBuilder().setTestRecursive(true).append(value, array).isEquals());
+            assertFalse(new EqualsBuilder().setTestRecursive(true).append(array, value).isEquals());
+            assertFalse(EqualsBuilder.reflectionEquals(value, array, false, null, true));
+            assertFalse(EqualsBuilder.reflectionEquals(array, value, false, null, true));
+        }
+    }
+
+    @Test
     void testObjectRecursiveCycle() {
         final TestRecursiveCycleObject o1A = new TestRecursiveCycleObject(1);
         final TestRecursiveCycleObject i1A = new TestRecursiveCycleObject(o1A, 100);
