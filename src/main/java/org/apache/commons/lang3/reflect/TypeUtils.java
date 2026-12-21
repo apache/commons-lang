@@ -1227,7 +1227,9 @@ public class TypeUtils {
             }
             final Type toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), assignment.getValue());
-            final Type fromTypeArg = allowUnchecked ? unrollVariableAssignments(var, fromTypeVarAssigns)
+            // When bounds are validated (typeVarAssigns is not null), a type variable in the subject's type arguments stands for itself, unless the
+            // subject is raw or has a raw supertype.
+            final Type fromTypeArg = allowUnchecked && (typeVarAssigns == null || allowUncheckedArguments) ? unrollVariableAssignments(var, fromTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, fromTypeVarAssigns), fromTypeVarAssigns.get(var));
             if (!allowUnchecked && fromTypeArg == null && toTypeArg != null) {
                 return false;
@@ -1238,9 +1240,11 @@ public class TypeUtils {
             // parameters must either be absent from the subject type, within
             // the bounds of the wildcard type, or be an exact match to the
             // parameters of the target type. Unchecked conversion does not
-            // apply inside a type argument, unless the subject type is raw.
+            // apply inside a type argument, unless the subject type is raw. The type arguments of a raw subject are compared without the
+            // assignments, so the type variables they mention stay lenient.
             if (fromTypeArg != null && toTypeArg != null && !toTypeArg.equals(fromTypeArg)
-                    && !(toTypeArg instanceof WildcardType && isAssignable(fromTypeArg, toTypeArg, typeVarAssigns, allowUncheckedArguments))) {
+                    && !(toTypeArg instanceof WildcardType
+                            && isAssignable(fromTypeArg, toTypeArg, allowUncheckedArguments ? null : typeVarAssigns, allowUncheckedArguments))) {
                 return false;
             }
         }

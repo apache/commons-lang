@@ -2557,7 +2557,8 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     /**
      * Tests that map values are not substituted along a chain of three type variables: for {@code ListChain<String, List<A>, ?>} the bound
      * {@code List<B>} of {@code C} becomes {@code List<List<A>>}, not {@code List<List<String>>}, because {@code A} in the value of {@code B} is not
-     * substituted again.
+     * substituted again. The value {@code List<A>} of {@code B} does not satisfy its own bound {@code List<String>} either, so javac rejects both
+     * maps with that value.
      */
     @Test
     void testTypesSatisfyVariablesSubstitutesChainedMapValuesOnce() {
@@ -2570,7 +2571,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         typeVarAssigns.put(listChain[2], TypeUtils.parameterize(List.class, listOfString));
         assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
         typeVarAssigns.put(listChain[2], TypeUtils.parameterize(List.class, listChain[1]));
-        assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+        assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
         typeVarAssigns.put(listChain[1], listOfString);
         typeVarAssigns.put(listChain[2], TypeUtils.parameterize(List.class, listOfString));
         assertTrue(TypeUtils.typesSatisfyVariables(typeVarAssigns));
