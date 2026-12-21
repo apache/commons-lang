@@ -898,9 +898,14 @@ public class EqualsBuilder extends AbstractReflection implements Builder<Boolean
             isEquals = false;
             return this;
         }
-        // Start with the more specific class so subclass fields are subject to the same filters as shared fields.
         final Class<?> lhsClass = lhs.getClass();
         final Class<?> rhsClass = rhs.getClass();
+        // An array is an Object, but dispatching a non-array left operand back to append() would recurse.
+        if (lhsClass.isArray() != rhsClass.isArray()) {
+            setEquals(false);
+            return this;
+        }
+        // Start with the more specific class so subclass fields are subject to the same filters as shared fields.
         final Class<?> testClass;
         if (lhsClass.isInstance(rhs)) {
             testClass = rhsClass;

@@ -23,7 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Comparator;
+
 import org.apache.commons.lang3.AbstractLangTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.ClearSystemProperty;
@@ -168,6 +171,7 @@ class BuilderCycleGuardTest extends AbstractLangTest {
 
     private static void assertNoReferences() {
         assertEquals(0, CompareToBuilder.getCycleGuard().countReferences());
+        assertEquals(0, DiffBuilder.getEqualsGuard().countReferences());
         assertEquals(0, EqualsBuilder.getCycleGuard().countReferences());
         assertEquals(0, HashCodeBuilder.getAppendGuard().countReferences());
         assertEquals(0, HashCodeBuilder.getReflectionGuard().countReferences());
@@ -236,6 +240,52 @@ class BuilderCycleGuardTest extends AbstractLangTest {
         assertTrue(ring(size, size + 1).compareTo(ring(size, size - 1)) > 0);
         assertNoReferences();
         assertThrows(IllegalStateException.class, () -> chainToBomb(size).compareTo(chainToBomb(size)));
+        assertNoReferences();
+    }
+
+    @ParameterizedTest
+    @MethodSource("pathSizes")
+    void compareToRingWithDelegatingComparator(final int size) {
+        final Comparator<Node> byLabel = Comparator.comparingInt(node -> node.label);
+        final Comparator<Node> comparator = new Comparator<Node>() {
+            @Override
+            public int compare(final Node left, final Node right) {
+                // Follow the ring until the same comparison recurs, then delegate each pair to the label comparator.
+                return new CompareToBuilder().append(left.next, right.next, this).append(left, right, byLabel).toComparison();
+            }
+        };
+        final Node left = ring(size, size - 1);
+        final Node right = ring(size, size + 1);
+        assertTrue(new CompareToBuilder().append(left, right, comparator).toComparison() < 0);
+        assertNoReferences();
+    }
+
+    @Test
+    @ClearSystemProperty(key = AbstractReflectionTest.FORCE_ACCESSIBLE)
+    void diffInitialEqualityCanUseReflectionDiff() {
+        final DiffObservation observation = new DiffObservation();
+        final DiffNode left = new DiffNode(1, observation);
+        final DiffNode right = new DiffNode(2, observation);
+        assertFalse(left.equals(right));
+        final DiffBuilder<DiffNode> builder = DiffBuilder.<DiffNode>builder().setLeft(left).setRight(right).build();
+        final DiffResult<DiffNode> result = builder.append("label", left.label, right.label).build();
+        assertEquals(1, result.getNumberOfDiffs());
+        assertEquals("label", result.getDiffs().get(0).getFieldName());
+        assertNoReferences();
+    }
+
+    @Test
+    void diffInitialEqualityGuardsSwappedPairAndReleasesItAfterFailure() {
+        final DiffObservation observation = new DiffObservation();
+        final DiffBomb left = new DiffBomb(observation);
+        final DiffBomb right = new DiffBomb(observation);
+        final DiffBuilder.Builder<DiffBomb> builder = DiffBuilder.<DiffBomb>builder().setLeft(left).setRight(right);
+        final IllegalStateException failure = new IllegalStateException();
+        observation.failure = () -> {
+            assertTrue(DiffBuilder.<DiffBomb>builder().setLeft(right).setRight(left).build().isTriviallyEqual());
+            throw failure;
+        };
+        assertSame(failure, assertThrows(IllegalStateException.class, builder::build));
         assertNoReferences();
     }
 

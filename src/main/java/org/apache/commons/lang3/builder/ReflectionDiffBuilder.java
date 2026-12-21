@@ -137,8 +137,7 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * Detects cycles among the object pairs on the current {@link #build()} and {@link DiffBuilder} path in this thread, so that a pair already on the path, in
-     * either order, is cut at its first repetition.
+     * Detects repeated object pairs in either order on the current thread's {@link #build()} path.
      */
     private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
 
@@ -154,7 +153,7 @@ public class ReflectionDiffBuilder<T> extends AbstractReflection implements Buil
     }
 
     /**
-     * Gets the cycle guard of this class, for tests and {@link DiffBuilder}.
+     * Gets the cycle guard of this class, for tests.
      *
      * @return the cycle guard of this class.
      */

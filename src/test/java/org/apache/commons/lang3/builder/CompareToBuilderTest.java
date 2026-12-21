@@ -37,11 +37,48 @@ import org.apache.commons.lang3.function.TriFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link CompareToBuilder}.
  */
 class CompareToBuilderTest extends AbstractBuilderTest {
+
+    /**
+     * Wraps a comparison in a builder. Multiple instances can form a finite chain of delegates.
+     */
+    private static final class DelegatingComparator implements Comparator<String> {
+        private final Comparator<String> delegate;
+
+        DelegatingComparator(final Comparator<String> delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public int compare(final String left, final String right) {
+            return new CompareToBuilder().append(left, right, delegate).toComparison();
+        }
+    }
+
+    /**
+     * Creates a fresh null-handling comparator on each visit, even when the successor points back to this node.
+     */
+    private static final class LinkedValue implements Comparable<LinkedValue> {
+        private static final Comparator<LinkedValue> BY_VALUE = Comparator.comparingInt(node -> node.value);
+
+        private LinkedValue next;
+        private final int value;
+
+        LinkedValue(final int value) {
+            this.value = value;
+        }
+
+        @Override
+        public int compareTo(final LinkedValue other) {
+            return new CompareToBuilder().append(next, other.next, Comparator.nullsFirst(Comparator.naturalOrder()))
+                    .append(this, other, BY_VALUE).toComparison();
+        }
+    }
 
     /**
      * Declares a field whose type the test class loader hides.
@@ -365,6 +402,42 @@ class CompareToBuilderTest extends AbstractBuilderTest {
     }
 
     @Test
+    void testCycleWithBranchingFreshComparators() {
+        final class BranchingComparator implements Comparator<String> {
+            private int visits;
+
+            @Override
+            public int compare(final String left, final String right) {
+                visits++;
+                assertTrue(visits <= 100, "Repeated delegation should stop before exploring every branch");
+                return new CompareToBuilder().append(left, right, Comparator.nullsFirst(this))
+                        .append(left, right, Comparator.nullsFirst(this)).toComparison();
+            }
+        }
+        assertEquals(0, new CompareToBuilder().append("a", "b", new BranchingComparator()).toComparison());
+        assertEquals(0, CompareToBuilder.getCycleGuard().countReferences());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 2, CycleGuard.LEVELS + 1, 100 })
+    void testCycleWithFreshComparator(final int size) {
+        final LinkedValue left = new LinkedValue(1);
+        final LinkedValue right = new LinkedValue(2);
+        for (final LinkedValue head : new LinkedValue[] { left, right }) {
+            LinkedValue tail = head;
+            for (int i = 1; i < size; i++) {
+                tail.next = new LinkedValue(0);
+                tail = tail.next;
+            }
+            tail.next = head;
+        }
+        assertTrue(left.compareTo(right) < 0);
+        assertTrue(right.compareTo(left) > 0);
+        assertTrue(new CompareToBuilder().append(left, right).toComparison() < 0);
+        assertEquals(0, CompareToBuilder.getCycleGuard().countReferences());
+    }
+
+    @Test
     void testDouble() {
         assertScalarComparison((builder, left, right) -> builder.append(left.doubleValue(), right.doubleValue()),
                 Double.NEGATIVE_INFINITY, -Double.MAX_VALUE, -Double.MIN_VALUE, -0.0, 0.0, Double.MIN_VALUE, 1.0, 2.0, Double.MAX_VALUE,
@@ -476,6 +549,45 @@ class CompareToBuilderTest extends AbstractBuilderTest {
         assertTrue(new CompareToBuilder().append(o1, null, String.CASE_INSENSITIVE_ORDER).toComparison() > 0);
         assertEquals(0, new CompareToBuilder().append(null, null, String.CASE_INSENSITIVE_ORDER).toComparison());
         assertTrue(new CompareToBuilder().append(null, o1, String.CASE_INSENSITIVE_ORDER).toComparison() < 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 2, 32, 33 })
+    void testObjectComparatorDelegatesToAnotherComparator(final int wrappers) {
+        Comparator<String> comparator = String.CASE_INSENSITIVE_ORDER;
+        for (int i = 0; i < wrappers; i++) {
+            comparator = new DelegatingComparator(comparator);
+        }
+        assertTrue(new CompareToBuilder().append("a", "B", comparator).toComparison() < 0);
+        assertTrue(new CompareToBuilder().append("B", "a", comparator).toComparison() > 0);
+    }
+
+    @Test
+    void testObjectComparatorDelegatesToNaturalOrder() {
+        final Comparator<String> comparator = new DelegatingComparator(null);
+        assertTrue(new CompareToBuilder().append("a", "B", comparator).toComparison() > 0);
+    }
+
+    @Test
+    void testObjectComparatorDelegationAfterFailure() {
+        final Comparator<String> delegate = new Comparator<String>() {
+            private boolean first = true;
+
+            @Override
+            public int compare(final String left, final String right) {
+                if (first) {
+                    first = false;
+                    throw new IllegalStateException();
+                }
+                return String.CASE_INSENSITIVE_ORDER.compare(left, right);
+            }
+        };
+        final Comparator<String> retry = (left, right) -> {
+            assertThrows(IllegalStateException.class, () -> new CompareToBuilder().append(left, right, delegate));
+            return new CompareToBuilder().append(left, right, delegate).toComparison();
+        };
+        assertTrue(new CompareToBuilder().append("a", "B", retry).toComparison() < 0);
+        assertEquals(0, CompareToBuilder.getCycleGuard().countReferences());
     }
 
     @Test

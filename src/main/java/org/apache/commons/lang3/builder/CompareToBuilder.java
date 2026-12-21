@@ -18,8 +18,10 @@ package org.apache.commons.lang3.builder;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 import org.apache.commons.lang3.ObjectUtils;
@@ -135,9 +137,67 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * Detects repeated object and array pairs in either order on the current thread's comparison path.
+     * Tracks comparators by identity only when a comparator delegates the same pair back to a builder.
+     */
+    private static final class Delegation {
+        private final List<Comparator<?>> active = new ArrayList<>();
+        private boolean limitReached;
+
+        /**
+         * Starts a path with the original comparator.
+         *
+         * @param comparator the original comparator, or null for natural ordering.
+         */
+        Delegation(final Comparator<?> comparator) {
+            active.add(comparator);
+        }
+
+        /**
+         * Enters a new delegate unless it is already active or keeps creating new instances of the same class.
+         *
+         * @param comparator the delegate, or null for natural ordering.
+         * @return whether to perform the comparison.
+         */
+        boolean enter(final Comparator<?> comparator) {
+            final boolean checkClass = comparator != null && (limitReached || active.size() > MAX_DELEGATIONS);
+            for (int i = 0; i < active.size(); i++) {
+                final Comparator<?> previous = active.get(i);
+                if (previous == comparator) {
+                    return false;
+                }
+                if (checkClass && previous != null && previous.getClass() == comparator.getClass()) {
+                    // Suppress repeated branches while unwinding, but still let another comparator decide the order.
+                    limitReached = true;
+                    return false;
+                }
+            }
+            active.add(comparator);
+            return true;
+        }
+
+        /**
+         * Releases the last delegate.
+         */
+        void exit() {
+            active.remove(active.size() - 1);
+        }
+    }
+
+    /**
+     * Tracks operand pairs independently of comparator instances so a cycle through different pairs is cut on the first repeated pair.
      */
     private static final CycleGuard.ForPairs CYCLE_GUARD = CycleGuard.ofPairs();
+
+    /**
+     * A comparator may create a new wrapper on every recursive call. Limit repeated comparator classes only for direct delegations of the same pair.
+     */
+    private static final int MAX_DELEGATIONS = 32;
+
+    /**
+     * The current left operand, right operand, initial comparator and optional delegation stack, in that order.
+     * Between calls the thread retains only an empty JDK array.
+     */
+    private static final ThreadLocal<Object[]> CURRENT = ThreadLocal.withInitial(() -> new Object[4]);
 
     /**
      * Constructs a new Builder.
@@ -606,6 +666,11 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * If {@code lhs} is an array, array comparison methods will be used. Otherwise {@code comparator} will be used to compare the objects. If
      * {@code comparator} is {@code null}, {@code lhs} must implement {@link Comparable} instead.
      * </p>
+     * <p>
+     * A comparator may delegate the same pair directly to another comparator or to natural ordering. The builder skips a repeated pair in either order
+     * if the same comparator is already active or the comparison has traversed another pair. To handle recursive calls that create a new comparator
+     * each time, after {@value #MAX_DELEGATIONS} nested delegations the builder also skips a comparator whose class is already active for that pair.
+     * </p>
      *
      * @param lhs        left-hand side object.
      * @param rhs        right-hand side object.
@@ -657,7 +722,8 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * </ol>
      * <p>
      * This method also compares multidimensional, ragged, and mixed-type arrays. If a comparison encounters the same pair of arrays again in either
-     * order on the current path, it skips that pair and continues with the remaining elements.
+     * order on the current path, it skips that pair and continues with the remaining elements. Direct comparator delegation follows the rules of
+     * {@link #append(Object, Object, Comparator)}.
      * </p>
      *
      * @param lhs        left-hand side array.
@@ -737,7 +803,7 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
     }
 
     /**
-     * Compares a pair unless it is already being compared in either order on this thread.
+     * Compares a pair, allowing direct delegation to a different comparator for the same operands.
      *
      * @param lhs the non-null left-hand object.
      * @param rhs the non-null right-hand object.
@@ -745,25 +811,41 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      * @return this builder.
      */
     private CompareToBuilder appendGuarded(final Object lhs, final Object rhs, final Comparator<?> comparator) {
+        final Object[] current = CURRENT.get();
         final Object[] path = CYCLE_GUARD.path();
         final int level = CYCLE_GUARD.enter(path, lhs, rhs);
         if (level == CycleGuard.CYCLE) {
-            return this;
-        }
-        try {
-            if (ObjectUtils.isArray(lhs)) {
-                appendArray(lhs, rhs, comparator);
-            } else if (comparator == null) {
-                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
-                final Comparable<Object> comparable = (Comparable<Object>) lhs;
-                comparison = comparable.compareTo(rhs);
-            } else {
-                @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
-                final Comparator<Object> comparator2 = (Comparator<Object>) comparator;
-                comparison = comparator2.compare(lhs, rhs);
+            if (current[2] == comparator || !CycleGuard.isSamePair(current[0], current[1], lhs, rhs)) {
+                return this;
             }
-            return this;
+            if (current[3] == null) {
+                current[3] = new Delegation((Comparator<?>) current[2]);
+            }
+            final Delegation delegation = (Delegation) current[3];
+            if (!delegation.enter(comparator)) {
+                return this;
+            }
+            try {
+                return appendValue(lhs, rhs, comparator);
+            } finally {
+                delegation.exit();
+            }
+        }
+        final Object previousLeft = current[0];
+        final Object previousRight = current[1];
+        final Object previousComparator = current[2];
+        final Object previousDelegation = current[3];
+        current[0] = lhs;
+        current[1] = rhs;
+        current[2] = comparator;
+        current[3] = null;
+        try {
+            return appendValue(lhs, rhs, comparator);
         } finally {
+            current[0] = previousLeft;
+            current[1] = previousRight;
+            current[2] = previousComparator;
+            current[3] = previousDelegation;
             CYCLE_GUARD.exit(path, level, lhs, rhs);
         }
     }
@@ -777,6 +859,29 @@ public class CompareToBuilder extends AbstractReflection implements Builder<Inte
      */
     public CompareToBuilder appendSuper(final int superCompareTo) {
         return isDecided() ? this : setComparison(superCompareTo);
+    }
+
+    /**
+     * Compares two values already on the comparison path.
+     *
+     * @param lhs the non-null left-hand object.
+     * @param rhs the non-null right-hand object.
+     * @param comparator the comparator, or null for natural ordering.
+     * @return this builder.
+     */
+    private CompareToBuilder appendValue(final Object lhs, final Object rhs, final Comparator<?> comparator) {
+        if (ObjectUtils.isArray(lhs)) {
+            appendArray(lhs, rhs, comparator);
+        } else if (comparator == null) {
+            @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
+            final Comparable<Object> comparable = (Comparable<Object>) lhs;
+            comparison = comparable.compareTo(rhs);
+        } else {
+            @SuppressWarnings("unchecked") // assume this can be done; if not throw CCE as per Javadoc
+            final Comparator<Object> comparator2 = (Comparator<Object>) comparator;
+            comparison = comparator2.compare(lhs, rhs);
+        }
+        return this;
     }
 
     /**
