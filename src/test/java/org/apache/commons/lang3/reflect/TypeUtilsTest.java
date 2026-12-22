@@ -1876,6 +1876,32 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that checking an array type against a wildcard upper bound does not box primitive array components.
+     *
+     * <p>
+     * For {@code List<int[]>} to be assignable to {@code List<? extends B>}, the array type {@code int[]} must be a subtype of {@code B}
+     * (JLS 4.5.1 and 4.10.2). Boxing converts {@code int} to {@link Integer} (JLS 5.1.7), but {@code int[]} is a subtype of neither
+     * {@code Comparable<String>[]} nor {@code Comparable<Integer>[]} (JLS 4.10.3).
+     * </p>
+     *
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.7">JLS 5.1.7, Boxing Conversion</a>
+     */
+    @Test
+    void testIsAssignablePrimitiveArrayArgumentToGenericArrayWildcard() {
+        final Type ints = TypeUtils.parameterize(List.class, int[].class);
+        final Type stringComparables = TypeUtils.genericArrayType(TypeUtils.parameterize(Comparable.class, String.class));
+        assertFalse(TypeUtils.isAssignable(ints, TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(stringComparables).build())));
+        final Type integerComparables = TypeUtils.genericArrayType(TypeUtils.parameterize(Comparable.class, Integer.class));
+        final Type to = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(integerComparables).build());
+        assertFalse(TypeUtils.isAssignable(ints, to));
+        // Integer implements Comparable<Integer>, so Integer[] is a subtype of Comparable<Integer>[] (JLS 4.10.3).
+        assertTrue(TypeUtils.isAssignable(TypeUtils.parameterize(List.class, Integer[].class), to));
+    }
+
+    /**
      * Tests that primitive array component types must match exactly (JLS 4.10.3).
      *
      * <p>
