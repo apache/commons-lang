@@ -60,6 +60,7 @@ import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.ClassUtils;
 import org.apache.commons.lang3.reflect.testbed.Foo;
 import org.apache.commons.lang3.reflect.testbed.GenericParent;
 import org.apache.commons.lang3.reflect.testbed.GenericTypeHolder;
@@ -1872,6 +1873,44 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertFalse(TypeUtils.isAssignable(subStringListType, superStringListType));
         assertFalse(TypeUtils.isAssignable(superStringListType, subStringListType));
         assertTrue(TypeUtils.isAssignable(superStringListType, superStringListType));
+    }
+
+    /**
+     * Tests that primitive array component types must match exactly (JLS 4.10.3).
+     *
+     * <p>
+     * The same rule applies whether the array type is represented by a {@link Class} or by a synthetic {@link GenericArrayType} created by
+     * {@link TypeUtils#genericArrayType(Type)}. For example, assigning an {@code int[]} reference cannot box its elements to produce an
+     * {@code Integer[]} or widen them to produce a {@code long[]}.
+     * </p>
+     *
+     * @param componentType The primitive component type.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { boolean.class, byte.class, char.class, short.class, int.class, long.class, float.class, double.class })
+    void testIsAssignablePrimitiveArrayToOtherGenericArrayType(final Class<?> componentType) {
+        final Class<?> arrayClass = Array.newInstance(componentType, 0).getClass();
+        final Class<?> wrapperType = ClassUtils.primitiveToWrapper(componentType);
+        final Class<?> wrapperArrayClass = Array.newInstance(wrapperType, 0).getClass();
+        final Class<?> otherType = componentType == long.class ? int.class : long.class;
+        final GenericArrayType primitives = TypeUtils.genericArrayType(componentType);
+        final GenericArrayType wrappers = TypeUtils.genericArrayType(wrapperType);
+        // Array assignment does not widen (JLS 5.1.2), box (JLS 5.1.7), or unbox (JLS 5.1.8) individual elements.
+        assertFalse(TypeUtils.isAssignable(arrayClass, wrappers));
+        assertFalse(TypeUtils.isAssignable(arrayClass, TypeUtils.genericArrayType(otherType)));
+        assertFalse(TypeUtils.isAssignable(wrapperArrayClass, primitives));
+        assertFalse(TypeUtils.isAssignable(primitives, wrappers));
+        assertFalse(TypeUtils.isAssignable(wrappers, primitives));
+        assertFalse(TypeUtils.isAssignable(primitives, wrapperArrayClass));
+        assertFalse(TypeUtils.isAssignable(primitives, Array.newInstance(otherType, 0).getClass()));
+        assertTrue(TypeUtils.isAssignable(primitives, arrayClass));
+        assertTrue(TypeUtils.isAssignable(primitives, TypeUtils.genericArrayType(componentType)));
+        // The wildcard upper bound applies to the entire array type, so List<Integer[]> cannot satisfy List<? extends int[]> (JLS 4.5.1 and 4.10.2).
+        final Type to = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(primitives).build());
+        assertTrue(TypeUtils.isAssignable(TypeUtils.parameterize(List.class, arrayClass), to));
+        assertFalse(TypeUtils.isAssignable(TypeUtils.parameterize(List.class, wrapperArrayClass), to));
     }
 
     /**
