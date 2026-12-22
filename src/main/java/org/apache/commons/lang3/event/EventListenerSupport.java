@@ -25,6 +25,7 @@ import java.io.Serializable;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -130,6 +131,7 @@ public class EventListenerSupport<L> implements Serializable {
             if (method.getDeclaringClass() == Object.class) {
                 return EventUtils.invokeObjectMethod(proxy, method, args);
             }
+            setAccessibleWorkaround(method);
             for (final L listener : listeners) {
                 try {
                     method.invoke(listener, args);
@@ -138,6 +140,33 @@ public class EventListenerSupport<L> implements Serializable {
                 }
             }
             return null;
+        }
+
+        /**
+         * Sets accessibility to work around reflection issues with public methods of a package-private listener interface.
+         * <p>
+         * When the listener interface is not public, its methods are still public, and calling them from compiled code in the interface's package works fine.
+         * Reflectively invoking them from this class, which is in a different package, is denied unless accessibility is set. Calling
+         * {@code setAccessible(true)} solves the problem but will only work from sufficiently privileged code, so failures are ignored in favor of the
+         * subsequent {@link IllegalAccessException} from {@link Method#invoke(Object, Object...)}.
+         * </p>
+         *
+         * @param method The listener method to make accessible.
+         */
+        private void setAccessibleWorkaround(final Method method) {
+            if (!Modifier.isPublic(method.getModifiers())) {
+                return;
+            }
+            for (Class<?> type = method.getDeclaringClass(); type != null; type = type.getEnclosingClass()) {
+                if (!Modifier.isPublic(type.getModifiers())) {
+                    try {
+                        method.setAccessible(true);
+                    } catch (final RuntimeException ignored) {
+                        // Ignore in favor of subsequent IllegalAccessException
+                    }
+                    return;
+                }
+            }
         }
     }
 
