@@ -1014,8 +1014,11 @@ public class TypeUtils {
             return false;
         }
         if (type instanceof GenericArrayType) {
-            return toClass.equals(Object.class) || toClass.equals(Cloneable.class) || toClass.equals(Serializable.class)
-                    || toClass.isArray() && isAssignable(((GenericArrayType) type).getGenericComponentType(), toClass.getComponentType());
+            if (toClass.isArray()) {
+                return isAssignableArrayComponent(((GenericArrayType) type).getGenericComponentType(), toClass.getComponentType(), null, true);
+            }
+            // These are the only non-array supertypes of an array (JLS 4.10.3 and 10.8).
+            return toClass.equals(Object.class) || toClass.equals(Cloneable.class) || toClass.equals(Serializable.class);
         }
         // wildcard types are not assignable to a class (though one would think
         // "? super Object" would be assignable to Object)
@@ -1051,12 +1054,10 @@ public class TypeUtils {
         final Type toComponentType = toGenericArrayType.getGenericComponentType();
         if (type instanceof Class<?>) {
             final Class<?> cls = (Class<?>) type;
-            // compare the component types
-            return cls.isArray() && isAssignable(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
+            return cls.isArray() && isAssignableArrayComponent(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
         }
         if (type instanceof GenericArrayType) {
-            // compare the component types
-            return isAssignable(((GenericArrayType) type).getGenericComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
+            return isAssignableArrayComponent(((GenericArrayType) type).getGenericComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
         }
         if (type instanceof WildcardType) {
             // so long as one of the upper bounds is assignable, it's good
@@ -1205,11 +1206,16 @@ public class TypeUtils {
      *
      * <p>
      * Every array type, including a {@link GenericArrayType}, is assignable to {@link Object}, {@link Cloneable}, and {@link Serializable}.
+     * Assignment conversions apply to the array reference as a whole (JLS 5.2). When comparing two array types, if either component type is
+     * primitive, both must be the same primitive type (JLS 4.10.3). For example, {@code int[]} is not assignable to {@code Integer[]} or {@code long[]}.
      * </p>
      *
      * @param type   The subject type to be assigned to the target type.
      * @param toType The target type.
      * @return {@code true} if {@code type} is assignable to {@code toType}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-10.html#jls-10.8">JLS 10.8, Class Objects for Arrays</a>
      */
     public static boolean isAssignable(final Type type, final Type toType) {
         return isAssignable(type, toType, null);
@@ -1373,6 +1379,25 @@ public class TypeUtils {
     }
 
     /**
+     * Tests array assignability by comparing component types without boxing, unboxing, or primitive widening.
+     *
+     * @param componentType The source array's component type.
+     * @param toComponentType The target array's component type.
+     * @param typeVarAssigns Optional type variable assignments.
+     * @param allowUnchecked Whether unchecked conversions are allowed.
+     * @return Whether the source array is assignable to the target array.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     */
+    private static boolean isAssignableArrayComponent(final Type componentType, final Type toComponentType, final Map<TypeVariable<?>, Type> typeVarAssigns,
+            final boolean allowUnchecked) {
+        // Array covariance applies only to reference component types (JLS 4.10.3).
+        if (isPrimitive(componentType) || isPrimitive(toComponentType)) {
+            return Objects.equals(componentType, toComponentType);
+        }
+        return isAssignable(componentType, toComponentType, typeVarAssigns, allowUnchecked);
+    }
+
+    /**
      * Tests whether the type argument {@code fromTypeArg} of a {@code Class} parameterized type satisfies the wildcard type
      * argument of a target {@code Class} parameterized type. Unchecked conversion does not apply inside a type argument,
      * including when checking the upper or lower bounds of a wildcard.
@@ -1417,6 +1442,16 @@ public class TypeUtils {
             return false;
         }
         return value == null ? !(type instanceof Class<?>) || !((Class<?>) type).isPrimitive() : isAssignable(value.getClass(), type, null);
+    }
+
+    /**
+     * Tests whether the given type represents a primitive type.
+     *
+     * @param type The type to test.
+     * @return Whether the type is a primitive class.
+     */
+    private static boolean isPrimitive(final Type type) {
+        return type instanceof Class<?> && ((Class<?>) type).isPrimitive();
     }
 
     /**
