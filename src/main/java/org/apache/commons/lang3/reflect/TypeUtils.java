@@ -964,6 +964,39 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether the source or a supertype on the path to {@code toClass} is raw.
+     *
+     * @param type The source type, assignable to {@code toClass}.
+     * @param toClass The target class or interface.
+     * @return Whether the path to the target includes a raw type.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    private static boolean hasRawSupertype(final Type type, final Class<?> toClass) {
+        if (type instanceof Class<?> || type instanceof ParameterizedType) {
+            if (isRawGenericClass(type)) {
+                return true;
+            }
+            final Class<?> cls = getRawType(type, null);
+            return !cls.isPrimitive() && !toClass.equals(cls) && hasRawSupertype(getClosestParentType(cls, toClass), toClass);
+        }
+        final Type[] bounds;
+        if (type instanceof TypeVariable<?>) {
+            bounds = getImplicitBounds((TypeVariable<?>) type);
+        } else if (type instanceof WildcardType) {
+            bounds = getImplicitUpperBounds((WildcardType) type);
+        } else {
+            return false;
+        }
+        // Follow the same first matching bound as getTypeArguments().
+        for (final Type bound : bounds) {
+            if (isAssignable(bound, toClass)) {
+                return hasRawSupertype(bound, toClass);
+            }
+        }
+        return false;
+    }
+
+    /**
      * Tests whether the specified type denotes an array type.
      *
      * @param type The type to be checked.
@@ -1186,14 +1219,16 @@ public class TypeUtils {
             if (!allowUnchecked && fromTypeArg == null && toTypeArg != null) {
                 return false;
             }
-            if (toTypeArg == null && fromTypeArg instanceof Class) {
+            if (fromTypeArg == null || toTypeArg == null || toTypeArg.equals(fromTypeArg)) {
                 continue;
             }
-            // parameters must either be absent from the subject type, within
-            // the bounds of the wildcard type, or be an exact match to the
-            // parameters of the target type.
-            if (fromTypeArg != null && toTypeArg != null && !toTypeArg.equals(fromTypeArg)
-                    && !(toTypeArg instanceof WildcardType && isAssignable(fromTypeArg, toTypeArg, typeVarAssigns, allowUnchecked))) {
+            if (!(toTypeArg instanceof WildcardType)) {
+                return false;
+            }
+            // Wildcard containment uses subtyping (JLS 4.5.1 and 4.10.2). A raw source or supertype can still undergo unchecked conversion
+            // as a whole (JLS 4.8 and 5.2). Preserve the existing handling of mapped bounds in typesSatisfyVariables().
+            final boolean allowUncheckedArguments = allowUnchecked && (typeVarAssigns != null || hasRawSupertype(type, toClass));
+            if (!isAssignable(fromTypeArg, (WildcardType) toTypeArg, typeVarAssigns, allowUncheckedArguments)) {
                 return false;
             }
         }
@@ -1205,6 +1240,12 @@ public class TypeUtils {
      * method returns the result of {@link ClassUtils#isAssignable(Class, Class)}.
      *
      * <p>
+     * Unchecked conversion can apply to a raw type after widening (JLS 5.1.9 and 5.2). For example, a raw {@code ArrayList} is assignable to
+     * {@code List<String>}. Wildcard containment requires subtyping (JLS 4.5.1 and 4.10.2), so {@code List<List>} is not assignable to
+     * {@code List<? extends List<String>>}.
+     * </p>
+     *
+     * <p>
      * Every array type, including a {@link GenericArrayType}, is assignable to {@link Object}, {@link Cloneable}, and {@link Serializable}.
      * Assignment conversions apply to the array reference as a whole (JLS 5.2). When comparing two array types, if either component type is
      * primitive, both must be the same primitive type (JLS 4.10.3). For example, {@code int[]} is not assignable to {@code Integer[]} or {@code long[]}.
@@ -1213,7 +1254,10 @@ public class TypeUtils {
      * @param type   The subject type to be assigned to the target type.
      * @param toType The target type.
      * @return {@code true} if {@code type} is assignable to {@code toType}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-10.html#jls-10.8">JLS 10.8, Class Objects for Arrays</a>
      */

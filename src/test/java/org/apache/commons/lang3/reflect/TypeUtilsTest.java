@@ -391,7 +391,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
-     * Declares source and target types for generic array assignment checks.
+     * Declares source and target types for assignment checks against {@code javac}.
      *
      * @param <N> A bounded component type.
      * @param <T> An unbounded component type.
@@ -399,12 +399,21 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class JavacAssignabilityTypes<N extends Number, T> {
         Cloneable cloneable;
         Comparable<String>[] comparableArray;
+        List<? extends List<? extends Number>> extendsNumberLists;
+        List<? extends List> extendsRawLists;
+        List<? extends List<String>> extendsStringLists;
         N numberVariable;
         N[] numberVariableArray;
         Object object;
         Object[] objectArray;
+        ArrayList rawArrayList;
+        List<ArrayList> rawArrayLists;
+        List rawList;
+        List[] rawListArray;
+        List<List> rawLists;
         Serializable serializable;
         List<String>[] stringListArray;
+        List<List<String>> stringLists;
         List<String> strings;
         List<?>[] unknownListArray;
         T variable;
@@ -498,6 +507,22 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class ParameterizedRawTestImpl<T> extends TestImpl {
     }
 
+    /**
+     * Passes its type parameter to its superclass inside a nested type argument.
+     *
+     * @param <T> The element type of the inner list.
+     */
+    private static class RawElements<T> extends ArrayList<List<T>> {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Inherits a raw superclass (JLS 4.8).
+     */
+    private static class RawElementsChild extends RawElements {
+        private static final long serialVersionUID = 1L;
+    }
+
     private static class RawGenericNumberTestImpl<T> extends NumberTestImpl {
     }
 
@@ -557,6 +582,20 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     public static Comparable<URI> uriComparable;
 
     public static Comparable<?> wildcardComparable;
+
+    /**
+     * Checks whether the assignment between two declared field types agrees with {@code javac}.
+     *
+     * @param fromField The field declaring the source type.
+     * @param toField The field declaring the target type.
+     * @param expected Whether the assignment compiles.
+     * @throws NoSuchFieldException If a named field does not exist.
+     */
+    private static void assertJavacAssignability(final String fromField, final String toField, final boolean expected) throws NoSuchFieldException {
+        final Type from = JavacAssignabilityTypes.class.getDeclaredField(fromField).getGenericType();
+        final Type to = JavacAssignabilityTypes.class.getDeclaredField(toField).getGenericType();
+        assertEquals(expected, TypeUtils.isAssignable(from, to), () -> from + " -> " + to);
+    }
 
     public static <G extends Comparable<G>> G stub() {
         return null;
@@ -667,6 +706,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("numberVariable", "cloneable", false),
                 Arguments.of("variable", "serializable", false),
                 Arguments.of("strings", "cloneable", false));
+    }
+
+    /**
+     * Supplies assignments involving raw types, raw type arguments, and their parameterized counterparts.
+     *
+     * @return The source and target field names and the expected result.
+     */
+    static Stream<Arguments> testIsAssignable_RawTypeArguments() {
+        return Stream.of(
+                Arguments.of("rawLists", "extendsStringLists", false),
+                Arguments.of("rawLists", "extendsNumberLists", false),
+                Arguments.of("extendsRawLists", "extendsStringLists", false),
+                Arguments.of("rawArrayLists", "extendsStringLists", false),
+                Arguments.of("rawLists", "extendsRawLists", true),
+                Arguments.of("rawArrayLists", "extendsRawLists", true),
+                Arguments.of("stringLists", "extendsRawLists", true),
+                Arguments.of("stringLists", "extendsStringLists", true),
+                Arguments.of("rawList", "stringLists", true),
+                Arguments.of("rawList", "strings", true),
+                Arguments.of("rawArrayList", "strings", true),
+                Arguments.of("rawListArray", "stringListArray", true));
     }
 
     static Stream<Arguments> testNormalizeUpperBoundsEquivalentTypes() throws NoSuchFieldException {
@@ -1473,9 +1533,30 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     @ParameterizedTest(name = "{0} -> {1}: {2}")
     @MethodSource
     void testIsAssignable_GenericArrayToArrayInterfaces(final String fromField, final String toField, final boolean expected) throws NoSuchFieldException {
-        final Type from = JavacAssignabilityTypes.class.getDeclaredField(fromField).getGenericType();
-        final Type to = JavacAssignabilityTypes.class.getDeclaredField(toField).getGenericType();
-        assertEquals(expected, TypeUtils.isAssignable(from, to), () -> from + " -> " + to);
+        assertJavacAssignability(fromField, toField, expected);
+    }
+
+    /**
+     * Tests that unchecked conversion does not apply when checking whether a wildcard contains a type argument.
+     *
+     * <p>
+     * A raw {@code List} can be assigned to {@code List<String>} by unchecked conversion (JLS 5.1.9 and 5.2).
+     * Assigning {@code List<List>} to {@code List<? extends List<String>>} would require the raw {@code List} to be a subtype of
+     * {@code List<String>} (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @param fromField The field declaring the source type.
+     * @param toField The field declaring the target type.
+     * @param expected Whether the source type is assignable to the target type.
+     * @throws NoSuchFieldException If a named field does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @ParameterizedTest(name = "{0} -> {1}: {2}")
+    @MethodSource
+    void testIsAssignable_RawTypeArguments(final String fromField, final String toField, final boolean expected) throws NoSuchFieldException {
+        assertJavacAssignability(fromField, toField, expected);
     }
 
     @Test
@@ -1956,6 +2037,35 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final GenericArrayType type = TypeUtils.genericArrayType(componentType);
         assertTrue(TypeUtils.isAssignable(array.getClass(), type));
         assertTrue(TypeUtils.isInstance(array, type));
+    }
+
+    /**
+     * Tests unchecked conversion to a parameterized supertype with a wildcard argument.
+     *
+     * <p>
+     * The supertypes of raw {@code RawElements} are erased (JLS 4.8). Both {@code RawElements} and {@code RawElementsChild} can therefore
+     * widen to raw {@code List} before unchecked conversion (JLS 5.2).
+     * </p>
+     *
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
+     */
+    @Test
+    void testIsAssignableRawTypeToNestedWildcard() {
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        final Type extendsStrings = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(strings).build());
+        final Type superStrings = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(strings).build());
+        for (final Type to : new Type[] { extendsStrings, superStrings }) {
+            assertTrue(TypeUtils.isAssignable(RawElements.class, to), () -> "RawElements to " + to);
+            assertTrue(TypeUtils.isAssignable(RawElementsChild.class, to), () -> "RawElementsChild to " + to);
+            assertTrue(TypeUtils.isAssignable(TypeUtils.wildcardType().withUpperBounds(RawElements.class).build(), to),
+                    () -> "? extends RawElements to " + to);
+            assertTrue(TypeUtils.isAssignable(RawElements[].class, TypeUtils.genericArrayType(to)), () -> "RawElements[] to " + to + "[]");
+            assertTrue(TypeUtils.isInstance(new RawElements<String>(), to), () -> "RawElements instance of " + to);
+        }
+        // A parameterized source retains its type arguments (JLS 4.10.2).
+        assertFalse(TypeUtils.isAssignable(TypeUtils.parameterize(RawElements.class, Integer.class), extendsStrings));
+        assertTrue(TypeUtils.isAssignable(TypeUtils.parameterize(RawElements.class, String.class), extendsStrings));
     }
 
     @Test
