@@ -1116,7 +1116,7 @@ public abstract class Strings {
     }
 
     /**
-     * Removal of a substring if it is at the end of a source string, otherwise returns the source string.
+     * Removes one occurrence of the substring from the end of the source string, or returns the source string if there is no match.
      *
      * <p>
      * A {@code null} source string will return {@code null}. An empty ("") source string will return the empty string. A {@code null} search string will return
@@ -1135,6 +1135,7 @@ public abstract class Strings {
      * Strings.CS.removeEnd("www.domain.com", ".com")   = "www.domain"
      * Strings.CS.removeEnd("www.domain.com", "domain") = "www.domain.com"
      * Strings.CS.removeEnd("abc", "")    = "abc"
+     * Strings.CS.removeEnd("file.txt.txt", ".txt") = "file.txt"
      * </pre>
      * <p>
      * Case-insensitive examples
@@ -1148,8 +1149,8 @@ public abstract class Strings {
      * Strings.CI.removeEnd("www.domain.com", ".com")   = "www.domain"
      * Strings.CI.removeEnd("www.domain.com", "domain") = "www.domain.com"
      * Strings.CI.removeEnd("abc", "")    = "abc"
-     * Strings.CI.removeEnd("www.domain.com", ".COM") = "www.domain")
-     * Strings.CI.removeEnd("www.domain.COM", ".com") = "www.domain")
+     * Strings.CI.removeEnd("www.domain.com", ".COM") = "www.domain"
+     * Strings.CI.removeEnd("www.domain.COM", ".com") = "www.domain"
      * </pre>
      *
      * @param str    The source String to search, may be null
@@ -1167,7 +1168,7 @@ public abstract class Strings {
     }
 
     /**
-     * Removal of a substring if it is at the beginning of a source string, otherwise returns the source string.
+     * Removes one occurrence of the substring from the beginning of the source string, or returns the source string if there is no match.
      *
      * <p>
      * A {@code null} source string will return {@code null}. An empty ("") source string will return the empty string. A {@code null} search string will return
@@ -1186,6 +1187,7 @@ public abstract class Strings {
      * Strings.CS.removeStart("domain.com", "www.")       = "domain.com"
      * Strings.CS.removeStart("www.domain.com", "domain") = "www.domain.com"
      * Strings.CS.removeStart("abc", "")    = "abc"
+     * Strings.CS.removeStart("pre-pre-name", "pre-") = "pre-name"
      * </pre>
      * <p>
      * Case-insensitive examples
