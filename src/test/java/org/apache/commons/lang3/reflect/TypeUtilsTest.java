@@ -663,6 +663,20 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(MapListKeyBound.class, TypeUtils.parameterize(List.class, String.class)));
     }
 
+    /**
+     * Supplies candidates that use the required map key type as the value type as well.
+     *
+     * @return The parameterized types with {@code K} declared by {@link Map}.
+     */
+    static Stream<ParameterizedType> testTypesSatisfyVariablesBoundWithMapTypeVariable() {
+        final TypeVariable<?> k = Map.class.getTypeParameters()[0];
+        final Type arrayOfK = TypeUtils.genericArrayType(k);
+        final Type listOfK = TypeUtils.parameterize(List.class, k);
+        return Stream.of(
+                TypeUtils.parameterize(MapArrayKeyBound.class, k, TypeUtils.parameterize(Map.class, arrayOfK, arrayOfK)),
+                TypeUtils.parameterize(MapListKeyBound.class, k, TypeUtils.parameterize(Map.class, listOfK, listOfK)));
+    }
+
     static Stream<Type> testTypeToString() {
         // @formatter:off
         return Stream.of(Comparator.class, Comparable.class, ArrayList.class, HashMap.class)
@@ -2227,6 +2241,30 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         typeVarAssigns.put(variables[0], String.class);
         typeVarAssigns.put(variables[1], TypeUtils.parameterize(Map.class, keyType, variables[0]));
         assertFalse(TypeUtils.typesSatisfyVariables(typeVarAssigns));
+    }
+
+    /**
+     * Tests that resolving a map's key type preserves {@code K} as the required value type.
+     *
+     * <p>
+     * Here {@code K} is the key type variable declared by {@link Map}. Under
+     * <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5</a>, the candidate for {@code V} must be a subtype of
+     * the bound obtained by substituting {@code K} for {@code T}, either {@code Map<K[], K>} or {@code Map<List<K>, K>}.
+     * </p>
+     *
+     * <p>
+     * For these parameterizations of {@link Map}, <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2</a>
+     * requires each type argument of the bound to contain the corresponding argument of the candidate. Both candidates repeat the key type as the
+     * value type. Under <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1</a>, {@code K} contains neither
+     * {@code K[]} nor {@code List<K>}, so both candidates fail the bound check.
+     * </p>
+     *
+     * @param type The parameterized type whose arguments are checked.
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesBoundWithMapTypeVariable(final ParameterizedType type) {
+        assertFalse(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
     }
 
     /**
