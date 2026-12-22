@@ -16,6 +16,7 @@
  */
 package org.apache.commons.lang3.reflect;
 
+import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.GenericDeclaration;
@@ -1012,10 +1013,8 @@ public class TypeUtils {
             }
             return false;
         }
-        // the only classes to which a generic array type can be assigned
-        // are class Object and array classes
         if (type instanceof GenericArrayType) {
-            return toClass.equals(Object.class)
+            return toClass.equals(Object.class) || toClass.equals(Cloneable.class) || toClass.equals(Serializable.class)
                     || toClass.isArray() && isAssignable(((GenericArrayType) type).getGenericComponentType(), toClass.getComponentType());
         }
         // wildcard types are not assignable to a class (though one would think
@@ -1203,6 +1202,10 @@ public class TypeUtils {
     /**
      * Tests if the subject type may be implicitly cast to the target type following the Java generics rules. If both types are {@link Class} objects, the
      * method returns the result of {@link ClassUtils#isAssignable(Class, Class)}.
+     *
+     * <p>
+     * Every array type, including a {@link GenericArrayType}, is assignable to {@link Object}, {@link Cloneable}, and {@link Serializable}.
+     * </p>
      *
      * @param type   The subject type to be assigned to the target type.
      * @param toType The target type.

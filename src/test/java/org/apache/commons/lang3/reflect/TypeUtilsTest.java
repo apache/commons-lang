@@ -389,6 +389,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         List<?> wildcardList;
     }
 
+    /**
+     * Declares source and target types for generic array assignment checks.
+     *
+     * @param <N> A bounded component type.
+     * @param <T> An unbounded component type.
+     */
+    private static class JavacAssignabilityTypes<N extends Number, T> {
+        Cloneable cloneable;
+        Comparable<String>[] comparableArray;
+        N numberVariable;
+        N[] numberVariableArray;
+        Object object;
+        Object[] objectArray;
+        Serializable serializable;
+        List<String>[] stringListArray;
+        List<String> strings;
+        List<?>[] unknownListArray;
+        T variable;
+        T[] variableArray;
+    }
+
     static class LexOrdering<T> extends MyOrdering<Iterable<T>> implements Serializable {
         private static final long serialVersionUID = 1L;
     }
@@ -621,6 +642,30 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("unboundedVariable", "superUnboundedVariable", true),
                 Arguments.of("dependentVariable", "extendsUnboundedVariable", true),
                 Arguments.of("unboundedVariable", "superDependentVariable", true));
+    }
+
+    /**
+     * Supplies assignment cases for generic arrays and non-array controls.
+     *
+     * @return The source and target field names and the expected result.
+     */
+    static Stream<Arguments> testIsAssignable_GenericArrayToArrayInterfaces() {
+        return Stream.of(
+                Arguments.of("stringListArray", "cloneable", true),
+                Arguments.of("stringListArray", "serializable", true),
+                Arguments.of("unknownListArray", "cloneable", true),
+                Arguments.of("unknownListArray", "serializable", true),
+                Arguments.of("comparableArray", "cloneable", true),
+                Arguments.of("comparableArray", "serializable", true),
+                Arguments.of("numberVariableArray", "cloneable", true),
+                Arguments.of("numberVariableArray", "serializable", true),
+                Arguments.of("variableArray", "cloneable", true),
+                Arguments.of("variableArray", "serializable", true),
+                Arguments.of("variableArray", "object", true),
+                Arguments.of("variableArray", "objectArray", true),
+                Arguments.of("numberVariable", "cloneable", false),
+                Arguments.of("variable", "serializable", false),
+                Arguments.of("strings", "cloneable", false));
     }
 
     static Stream<Arguments> testNormalizeUpperBoundsEquivalentTypes() throws NoSuchFieldException {
@@ -1412,6 +1457,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testIsAssignable_ClassWildcardBounds(final String fromField, final String toField, final boolean expected) throws NoSuchFieldException {
         final Type from = ClassWildcardTypes.class.getDeclaredField(fromField).getGenericType();
         final Type to = ClassWildcardTypes.class.getDeclaredField(toField).getGenericType();
+        assertEquals(expected, TypeUtils.isAssignable(from, to), () -> from + " -> " + to);
+    }
+
+    /**
+     * Tests assignment of generic arrays to {@link Cloneable} and {@link Serializable} as specified by
+     * <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-10.html#jls-10.8">JLS 10.8</a>.
+     *
+     * @param fromField The field declaring the source type.
+     * @param toField The field declaring the target type.
+     * @param expected Whether the source type is assignable to the target type.
+     * @throws NoSuchFieldException If a named field does not exist.
+     */
+    @ParameterizedTest(name = "{0} -> {1}: {2}")
+    @MethodSource
+    void testIsAssignable_GenericArrayToArrayInterfaces(final String fromField, final String toField, final boolean expected) throws NoSuchFieldException {
+        final Type from = JavacAssignabilityTypes.class.getDeclaredField(fromField).getGenericType();
+        final Type to = JavacAssignabilityTypes.class.getDeclaredField(toField).getGenericType();
         assertEquals(expected, TypeUtils.isAssignable(from, to), () -> from + " -> " + to);
     }
 

@@ -190,6 +190,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix a StackOverflowError in recursive EqualsBuilder comparisons of a plain Object with an array.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix DiffBuilder dropping differences when equals() uses ReflectionDiffBuilder to compare the same objects.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix CompareToBuilder treating unequal objects as equal when a comparator delegates to another comparator or natural ordering through a builder.</action>
+    <action issue="LANG-1857" type="fix" dev="ggregory" due-to="James Carman, Gary Gregory">Fix TypeUtils.isAssignable(Type, Type) rejecting generic arrays as Cloneable and Serializable (#1944).</action>
     <!-- ADD -->
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>
