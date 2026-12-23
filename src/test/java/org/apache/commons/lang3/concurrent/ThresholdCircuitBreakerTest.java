@@ -73,10 +73,19 @@ class ThresholdCircuitBreakerTest extends AbstractLangTest {
     @Test
     void testOverflowSaturatesAndOpens() {
         final ThresholdCircuitBreaker circuit = new ThresholdCircuitBreaker(Long.MAX_VALUE);
-        circuit.incrementAndCheckState(Long.MAX_VALUE);
+        assertTrue(circuit.incrementAndCheckState(Long.MAX_VALUE), "Circuit must stay closed at exact threshold");
+        assertTrue(circuit.incrementAndCheckState(0L), "Zero increment at exact threshold must not overflow");
         // Without saturation this would wrap negative and report the circuit closed forever.
         assertFalse(circuit.incrementAndCheckState(1L), "Overflow must open the circuit, not wrap the counter");
         assertFalse(circuit.checkState(), "Circuit must stay open after overflow");
+    }
+
+    @Test
+    void testZeroThresholdNegativeIncrementDoesNotMutateState() {
+        final ThresholdCircuitBreaker circuit = new ThresholdCircuitBreaker(zeroThreshold);
+        assertTrue(circuit.isClosed());
+        assertThrows(IllegalArgumentException.class, () -> circuit.incrementAndCheckState(-1L));
+        assertTrue(circuit.isClosed(), "Rejected negative increment must not mutate circuit state");
     }
 
     /**
