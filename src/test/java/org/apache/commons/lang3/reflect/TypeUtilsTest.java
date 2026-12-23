@@ -31,8 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Insets;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.Serializable;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -75,6 +79,8 @@ import org.apache.commons.lang3.reflect.testbed.GenericTypeHolder;
 import org.apache.commons.lang3.reflect.testbed.StringParameterizedChild;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledForJreRange;
+import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -646,6 +652,20 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             Deep<T> deep;
         }
 
+        /**
+         * Inherits {@code ArrayList<Integer>} only when the enclosing {@code Outer} is parameterized (JLS 4.8).
+         */
+        class IntegerList extends ArrayList<Integer> {
+            private static final long serialVersionUID = 1L;
+        }
+
+        /**
+         * Inherits raw {@code ArrayList} when the enclosing {@code Outer} is raw (JLS 4.8).
+         */
+        class ListMember extends ArrayList<List> {
+            private static final long serialVersionUID = 1L;
+        }
+
         Map.Entry<T, Integer> entry;
 
         Inner inner;
@@ -837,6 +857,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class WildcardUpperBounds<P extends List<Integer>> {
 
         /**
+         * Uses the first type argument as the inherited list element type.
+         *
+         * @param <X> The element type.
+         * @param <Y> The type used as the element type in the field's wildcard bound.
+         */
+        static class FirstList<X, Y> extends ArrayList<X> {
+            private static final long serialVersionUID = 1L;
+
+            ListBound<? extends FirstList<Y, List>> bound;
+        }
+
+        /**
          * Restricts each list element to a subtype of {@code List<Integer>}.
          *
          * @param <E> A list of integers.
@@ -851,6 +883,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
          * @param <T> A list of lists of numbers.
          */
         static class ListBound<T extends List<? extends List<? extends Number>>> {
+        }
+
+        /**
+         * Declares a member whose list element type is independent of its non-generic owner.
+         */
+        static class ListOwner {
+            /**
+             * Inherits {@code List<Integer>} even when the owner is unavailable at run time.
+             */
+            class IntegerList extends ArrayList<Integer> {
+                private static final long serialVersionUID = 1L;
+            }
         }
 
         /**
@@ -889,6 +933,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             private static final long serialVersionUID = 1L;
         }
 
+        /**
+         * Inherits raw {@code ArrayList} through the raw superclass {@code RawLists} (JLS 4.8).
+         *
+         * @param <E> A type parameter independent of the superclass.
+         */
+        static class RawListsChild<E> extends RawLists {
+            private static final long serialVersionUID = 1L;
+        }
+
+        /**
+         * Uses the second type argument as the inherited list element type.
+         *
+         * @param <X> The type used as the element type in the field's wildcard bound.
+         * @param <Y> The element type.
+         */
+        static class SecondList<X, Y> extends ArrayList<Y> {
+            private static final long serialVersionUID = 1L;
+
+            ListBound<? extends SecondList<List, X>> bound;
+        }
+
         ListBound<IntegerLists<? extends List>> inherited = new ListBound<>();
         ListBound<? extends RawLists> rawUpper;
         Owner<? extends List<String>>.Inner<Owner<? extends List>> withOwner = new Owner<List<String>>().new Inner<Owner<? extends List>>();
@@ -924,6 +989,22 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Checks that {@code ? extends List<E>} satisfies the list bound when the declaring class of {@code E} cannot be resolved.
+     * The member inherits {@code List<Integer>}, which satisfies the upper bound {@code List<? extends Number>}.
+     *
+     * @param declaration The class declaring the unbounded or bounded wildcard in its list constraint.
+     * @param elementType The class used as {@code E}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    private static void assertWildcardListElement(final Class<?> declaration, final Class<?> elementType) {
+        final TypeVariable<?> variable = declaration.getTypeParameters()[0];
+        final Type upper = TypeUtils.parameterize(List.class, elementType);
+        final Type wildcard = TypeUtils.wildcardType().withUpperBounds(upper).build();
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, wildcard)));
+    }
+
+    /**
      * Creates the type {@code List<? extends T>} for a given upper bound.
      *
      * @param bound The upper bound.
@@ -931,6 +1012,26 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      */
     private static ParameterizedType listExtending(final Type bound) {
         return TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(bound).build());
+    }
+
+    /**
+     * Reads the class file of a non-static member so it can be defined independently of its owner.
+     *
+     * @return The bytecode of {@link WildcardUpperBounds.ListOwner.IntegerList}.
+     * @throws IOException If reading the class file fails.
+     */
+    private static byte[] memberClassBytes() throws IOException {
+        final String resource = "/" + WildcardUpperBounds.ListOwner.IntegerList.class.getName().replace('.', '/') + ".class";
+        try (InputStream input = TypeUtilsTest.class.getResourceAsStream(resource)) {
+            assertNotNull(input, resource);
+            final ByteArrayOutputStream output = new ByteArrayOutputStream();
+            final byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            return output.toByteArray();
+        }
     }
 
     public static <G extends Comparable<G>> G stub() {
@@ -1301,11 +1402,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final TypeVariable<?> lists = variables[1];
         final TypeVariable<?> nestedLists = variables[7];
         final TypeVariable<?> maps = RawListBounds.class.getTypeParameters()[1];
+        final Type rawLists = TypeUtils.parameterize(List.class, List.class);
+        final Type genericRawOwner = TypeUtils.parameterize(GenericRawOuterChild.class, String.class);
+        final Type integerList = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(Outer.class, String.class), Outer.IntegerList.class);
         return Stream.of(
                 Arguments.of(lists, listExtending(List.class), true),
                 Arguments.of(lists, listExtending(ArrayList.class), true),
+                Arguments.of(lists, rawLists, false),
+                Arguments.of(lists, TypeUtils.parameterize(List.class, ArrayList.class), false),
+                Arguments.of(lists, TypeUtils.parameterize(WildcardUpperBounds.RawListsChild.class, Integer.class), true),
+                Arguments.of(lists, Outer.ListMember.class, true),
+                Arguments.of(lists, TypeUtils.parameterize(Outer.ListMember.class), true),
+                Arguments.of(lists, TypeUtils.parameterizeWithOwner(RawOuterChild.class, Outer.ListMember.class), true),
+                Arguments.of(lists, TypeUtils.parameterizeWithOwner(genericRawOwner, Outer.ListMember.class), true),
+                Arguments.of(lists, TypeUtils.parameterize(List.class, Outer.IntegerList.class), false),
+                Arguments.of(lists, TypeUtils.parameterize(List.class, integerList), true),
                 Arguments.of(lists, listExtending(String.class), false),
                 Arguments.of(maps, listExtending(Map.class), true),
+                Arguments.of(maps, TypeUtils.parameterize(List.class, Map.class), false),
                 Arguments.of(nestedLists, listExtending(listExtending(List.class)), true));
     }
 
@@ -3351,6 +3465,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that an outer wildcard preserves the enclosing declaration's type variable in an inherited list argument.
+     *
+     * <p>
+     * Substituting the arguments of {@code SecondList<List, X>} into its superclass {@code ArrayList<Y>} gives
+     * {@code ArrayList<X>} (JLS 4.10.2). The raw {@code List} in the first position does not replace that {@code X} a second time.
+     * The same rule applies to {@code FirstList<Y, List>} with the positions reversed.
+     * </p>
+     *
+     * @param declaration The class declaring the field with the outer wildcard.
+     * @throws NoSuchFieldException If the field declaring the parameterized type does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { WildcardUpperBounds.FirstList.class, WildcardUpperBounds.SecondList.class })
+    void testTypesSatisfyVariablesInheritedOuterWildcard(final Class<?> declaration) throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) declaration.getDeclaredField("bound").getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
      * Tests that capture preserves the declared element bound when determining an inherited list type.
      *
      * <p>
@@ -3426,11 +3561,30 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * Example<? extends List<? extends ArrayList>> arrays = new Example<List<ArrayList<Integer>>>();
      * }</pre>
      *
+     * <p>
+     * In {@code Example<? extends List<List>>}, the element type is fixed to raw {@code List}. Capturing the outer wildcard
+     * cannot narrow it to {@code List<Integer>} (JLS 4.5.1, 4.10.2, and 5.1.10).
+     * </p>
+     *
+     * <p>
+     * In {@code RawListsChild<Integer>}, the raw superclass erases the inherited element type (JLS 4.8).
+     * The same erasure applies to {@code Outer.ListMember} when its owner is raw, including through inheritance.
+     * Both {@code Outer.ListMember.class} and {@code TypeUtils.parameterize(Outer.ListMember.class)} represent that raw member.
+     * </p>
+     *
+     * <p>
+     * As a fixed element type, {@code Outer<String>.IntegerList} inherits {@code List<Integer>}.
+     * Raw {@code Outer.IntegerList} loses that argument and cannot satisfy {@code List<? extends Number>} (JLS 4.8 and 4.10.2).
+     * </p>
+     *
      * @param variable The type variable whose bound is checked.
      * @param upperBound The explicit upper bound of the outer wildcard.
      * @param expected Whether the captured type satisfies the declared bound.
+     * @see TypeUtils#parameterize(Class, Type...)
+     * @see TypeUtils#parameterizeWithOwner(Type, Class, Type...)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
@@ -3596,6 +3750,65 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type candidate = TypeUtils.parameterize(List.class, elementType);
         final ParameterizedType type = TypeUtils.parameterize(declaration, bound, Object.class, candidate);
         assertEquals(expected, TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
+     * Tests both list bounds with a hidden copy of a member class. The original owner does not declare the hidden copy,
+     * so asking for its declaring class can throw {@link IncompatibleClassChangeError}.
+     *
+     * @param declaration The class declaring the list bound.
+     * @throws IOException If reading the member class fails.
+     * @throws ReflectiveOperationException If defining the hidden class fails.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://openjdk.org/jeps/371">JEP 371, Hidden Classes</a>
+     */
+    @EnabledForJreRange(min = JRE.JAVA_15)
+    @ParameterizedTest
+    @ValueSource(classes = { WildcardUpperBounds.Owner.class, WildcardUpperBounds.ListBound.class })
+    void testTypesSatisfyVariablesWildcardHiddenMember(final Class<?> declaration) throws IOException, ReflectiveOperationException {
+        // Invoke the Java 15 API reflectively so the test still compiles on Java 8.
+        final Object options = Array.newInstance(Class.forName("java.lang.invoke.MethodHandles$Lookup$ClassOption"), 0);
+        final Method defineHiddenClass = MethodHandles.Lookup.class.getMethod("defineHiddenClass", byte[].class, boolean.class, options.getClass());
+        final MethodHandles.Lookup lookup = (MethodHandles.Lookup) defineHiddenClass.invoke(MethodHandles.lookup(), memberClassBytes(), false, options);
+        assertWildcardListElement(declaration, lookup.lookupClass());
+    }
+
+    /**
+     * Tests both list bounds with a member whose loader cannot load its owner.
+     * Checking {@code List<?>} must avoid the owner lookup entirely. A parameterized upper bound may require
+     * the lookup, which throws {@link NoClassDefFoundError} when the owner is missing.
+     *
+     * @param declaration The class declaring the list bound.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { WildcardUpperBounds.Owner.class, WildcardUpperBounds.ListBound.class })
+    void testTypesSatisfyVariablesWildcardMissingOwner(final Class<?> declaration) throws IOException {
+        final byte[] bytes = memberClassBytes();
+        final Set<String> requestedClasses = new HashSet<>();
+        final Class<?> member = new ClassLoader(null) {
+            /**
+             * Defines just the member class in this isolated loader.
+             *
+             * @return The member class.
+             */
+            Class<?> defineMember() {
+                return defineClass(null, bytes, 0, bytes.length);
+            }
+
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                requestedClasses.add(name);
+                return super.findClass(name);
+            }
+        }.defineMember();
+        requestedClasses.clear();
+        assertWildcardListElement(declaration, member);
+        if (declaration == WildcardUpperBounds.Owner.class) {
+            assertFalse(requestedClasses.contains(WildcardUpperBounds.ListOwner.class.getName()),
+                    "Checking List<?> should not request the member's declaring class");
+        }
     }
 
     @ParameterizedTest
