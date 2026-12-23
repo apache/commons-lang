@@ -1043,15 +1043,17 @@ public class TypeUtils {
      * Tests whether a fixed raw argument or a wildcard with a raw upper bound would require unchecked conversion.
      *
      * @param type The candidate parameterized type already checked for assignability to the bound.
-     * @param bound The declared bound of the type variable.
+     * @param bound The declared bound or the corresponding nested upper bound.
      * @param outerWildcard Whether the candidate is the upper bound of an outer wildcard.
+     * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
      * @return Whether an argument requires unchecked conversion to satisfy a parameterized upper bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
-    private static boolean hasUncheckedTypeArgument(final ParameterizedType type, final ParameterizedType bound, final boolean outerWildcard) {
+    private static boolean hasUncheckedTypeArgument(final ParameterizedType type, final ParameterizedType bound, final boolean outerWildcard,
+            final boolean nested) {
         final Type[] bounds = bound.getActualTypeArguments();
         Type[] arguments = null;
         Class<?> directClass = null;
@@ -1076,6 +1078,14 @@ public class TypeUtils {
             if (argument == bounds[i]) {
                 continue;
             }
+            // Follow the explicit upper bound only while the enclosing type can still be narrowed (JLS 4.5.1 and 5.1.10).
+            if (outerWildcard && (argument instanceof WildcardType || argument instanceof ParameterizedType)) {
+                final Type upper = getSingleUpperBound((WildcardType) bounds[i]);
+                if (upper instanceof ParameterizedType && hasUncheckedTypeArgument(argument, (ParameterizedType) upper, true)) {
+                    return true;
+                }
+                continue;
+            }
             // Capture is not recursive. Inherited arguments can have different declared bounds (JLS 4.10.2 and 5.1.10).
             final boolean innerWildcard = !outerWildcard && directClass != null && argument instanceof WildcardType;
             if (!(argument instanceof Class<?>) && !innerWildcard) {
@@ -1086,11 +1096,14 @@ public class TypeUtils {
                 if (!(upper instanceof ParameterizedType) || ((ParameterizedType) upper).getActualTypeArguments().length == 0) {
                     continue;
                 }
-                if (innerWildcard && directParameters == null) {
-                    directParameters = directClass.getTypeParameters();
-                }
-                if (innerWildcard ? hasRawWildcardUpperBound((WildcardType) argument, directParameters[i])
-                        : isRawGenericClass(argument, outerWildcard)) {
+                if (innerWildcard) {
+                    if (directParameters == null) {
+                        directParameters = directClass.getTypeParameters();
+                    }
+                    if (hasRawWildcardUpperBound((WildcardType) argument, directParameters[i])) {
+                        return true;
+                    }
+                } else if (nested ? isRawNestedTypeArgument(argument) : isRawGenericClass(argument, outerWildcard)) {
                     return true;
                 }
             }
@@ -1100,26 +1113,29 @@ public class TypeUtils {
 
     /**
      * Tests for unchecked conversion in a parameterized type or in the upper bound of an outer wildcard.
-     * For an outer wildcard, checks only arguments of the same generic declaration as the bound.
+     * For a wildcard or a nested argument, checks only arguments of the same generic declaration as the bound.
      * Capture combines the two bounds without changing fixed type arguments (JLS 5.1.10).
      *
      * @param type The candidate type already checked for assignability to the bound.
-     * @param bound The declared bound of the type variable.
+     * @param bound The declared bound or the corresponding nested upper bound.
+     * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
      * @return Whether a type argument requires unchecked conversion to satisfy the bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
-    private static boolean hasUncheckedTypeArgument(final Type type, final ParameterizedType bound) {
-        if (type instanceof ParameterizedType) {
-            return hasUncheckedTypeArgument((ParameterizedType) type, bound, false);
-        }
-        if (!(type instanceof WildcardType)) {
+    private static boolean hasUncheckedTypeArgument(final Type type, final ParameterizedType bound, final boolean nested) {
+        final boolean outerWildcard = type instanceof WildcardType;
+        final Type upper = outerWildcard ? getSingleUpperBound((WildcardType) type) : type;
+        if (!(upper instanceof ParameterizedType)) {
             return false;
         }
-        final Type upper = getSingleUpperBound((WildcardType) type);
+        final ParameterizedType candidate = (ParameterizedType) upper;
         // Only the same declaration guarantees that the arguments correspond by position (JLS 4.10.2).
-        return upper instanceof ParameterizedType && getRawType(bound).equals(((ParameterizedType) upper).getRawType())
-                && hasUncheckedTypeArgument((ParameterizedType) upper, bound, true);
+        if ((outerWildcard || nested) && !getRawType(bound).equals(candidate.getRawType())) {
+            return false;
+        }
+        return hasUncheckedTypeArgument(candidate, bound, outerWildcard, nested);
     }
 
     /**
@@ -1668,6 +1684,23 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether a nested type argument is raw. An unavailable declaring class leaves only this argument
+     * unresolved, so the caller can still check the remaining arguments.
+     *
+     * @param argument The nested class to inspect.
+     * @return Whether the class or one of its enclosing classes makes the argument raw.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    private static boolean isRawNestedTypeArgument(final Type argument) {
+        try {
+            return isRawGenericClass(argument);
+        } catch (final NoClassDefFoundError | IncompatibleClassChangeError | UnsupportedClassVersionError ex) {
+            return false;
+        }
+    }
+
+    /**
      * Tests whether two type arrays hold the very same types, compared by identity so that no {@code equals()} or {@code hashCode()} of a custom {@link Type}
      * is called.
      *
@@ -2040,6 +2073,12 @@ public class TypeUtils {
      * (JLS 4.5.1 and 5.1.10).
      * </p>
      *
+     * <p>
+     * A fixed type argument can also occur deeper in a wildcard's upper bound. For example,
+     * {@code ? extends List<? extends List<List>>} fails the bound {@code List<? extends List<? extends List<? extends Number>>>}
+     * because the innermost raw {@code List} would require unchecked conversion (JLS 4.10.2 and 5.1.9).
+     * </p>
+     *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
      * @return whether or not the types can be assigned to their respective type variables.
      * @throws NullPointerException Thrown if {@code typeVariableMap} is {@code null}.
@@ -2060,7 +2099,7 @@ public class TypeUtils {
                 if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
                     return false;
                 }
-                if (bound instanceof ParameterizedType && hasUncheckedTypeArgument(type, (ParameterizedType) bound)) {
+                if (bound instanceof ParameterizedType && hasUncheckedTypeArgument(type, (ParameterizedType) bound, false)) {
                     return false;
                 }
             }
