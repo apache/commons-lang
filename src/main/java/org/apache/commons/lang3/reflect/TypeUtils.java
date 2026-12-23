@@ -1040,13 +1040,48 @@ public class TypeUtils {
     }
 
     /**
-     * Tests whether a fixed raw argument or a wildcard with a raw upper bound would require unchecked conversion.
+     * Tests whether a raw lower bound would require unchecked conversion to satisfy the wildcard containment rules.
+     * For {@code ? super S} to contain {@code T} or {@code ? super T}, {@code S} must be a subtype of {@code T} (JLS 4.5.1).
+     * Checking the declarations avoids resolving the target's actual type arguments, which may be unavailable.
+     *
+     * @param argument The fixed argument or a wildcard argument of the candidate.
+     * @param bound The corresponding wildcard in the declared bound.
+     * @return Whether the lower bound is a raw generic declaration and the target requires type arguments.
+     * @see Class#getTypeParameters()
+     * @see ParameterizedType#getRawType()
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    private static boolean hasUncheckedLowerBound(final Type argument, final WildcardType bound) {
+        final Type[] lowerBounds = bound.getLowerBounds();
+        if (lowerBounds.length != 1 || !(lowerBounds[0] instanceof Class<?>)) {
+            return false;
+        }
+        final Type target;
+        if (argument instanceof WildcardType) {
+            final Type[] argumentBounds = ((WildcardType) argument).getLowerBounds();
+            if (argumentBounds.length != 1) {
+                return false;
+            }
+            target = argumentBounds[0];
+        } else {
+            target = argument;
+        }
+        return target instanceof ParameterizedType && getRawType((ParameterizedType) target).getTypeParameters().length > 0
+                && ((Class<?>) lowerBounds[0]).getTypeParameters().length > 0;
+    }
+
+    /**
+     * Tests whether a type argument would require unchecked conversion to satisfy a wildcard bound.
      *
      * @param type The candidate parameterized type already checked for assignability to the bound.
      * @param bound The declared bound or the corresponding nested upper bound.
      * @param outerWildcard Whether the candidate is the upper bound of an outer wildcard.
      * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
-     * @return Whether an argument requires unchecked conversion to satisfy a parameterized upper bound.
+     * @return Whether an argument requires unchecked conversion to satisfy the bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
@@ -1078,20 +1113,24 @@ public class TypeUtils {
             if (argument == bounds[i]) {
                 continue;
             }
+            final WildcardType wildcard = (WildcardType) bounds[i];
+            // Capture is not recursive. Inherited arguments can have different declared bounds (JLS 4.10.2 and 5.1.10).
+            final boolean innerWildcard = !outerWildcard && directClass != null && argument instanceof WildcardType;
+            if ((argument instanceof ParameterizedType || innerWildcard) && hasUncheckedLowerBound(argument, wildcard)) {
+                return true;
+            }
             // Follow the explicit upper bound only while the enclosing type can still be narrowed (JLS 4.5.1 and 5.1.10).
             if (outerWildcard && (argument instanceof WildcardType || argument instanceof ParameterizedType)) {
-                final Type upper = getSingleUpperBound((WildcardType) bounds[i]);
+                final Type upper = getSingleUpperBound(wildcard);
                 if (upper instanceof ParameterizedType && hasUncheckedTypeArgument(argument, (ParameterizedType) upper, true)) {
                     return true;
                 }
                 continue;
             }
-            // Capture is not recursive. Inherited arguments can have different declared bounds (JLS 4.10.2 and 5.1.10).
-            final boolean innerWildcard = !outerWildcard && directClass != null && argument instanceof WildcardType;
             if (!(argument instanceof Class<?>) && !innerWildcard) {
                 continue;
             }
-            for (final Type upper : ((WildcardType) bounds[i]).getUpperBounds()) {
+            for (final Type upper : wildcard.getUpperBounds()) {
                 // Inspect the argument only when the upper bound requires type arguments (JLS 5.1.9).
                 if (!(upper instanceof ParameterizedType) || ((ParameterizedType) upper).getActualTypeArguments().length == 0) {
                     continue;
@@ -2079,11 +2118,18 @@ public class TypeUtils {
      * because the innermost raw {@code List} would require unchecked conversion (JLS 4.10.2 and 5.1.9).
      * </p>
      *
+     * <p>
+     * For {@code List<? super List>}, the element type must be a supertype of raw {@code List}. Both {@code List<List>} and
+     * {@code List<Collection>} satisfy this bound. {@code List<List<Integer>>} fails because converting raw {@code List} to
+     * {@code List<Integer>} requires unchecked conversion (JLS 4.8 and 5.1.9).
+     * </p>
+     *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
      * @return whether or not the types can be assigned to their respective type variables.
      * @throws NullPointerException Thrown if {@code typeVariableMap} is {@code null}.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
