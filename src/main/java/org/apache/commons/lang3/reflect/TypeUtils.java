@@ -20,6 +20,7 @@ import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.GenericDeclaration;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -777,6 +778,18 @@ public class TypeUtils {
     }
 
     /**
+     * Gets the sole implicit or explicit upper bound of a wildcard with no lower bound.
+     *
+     * @param wildcard The wildcard to inspect.
+     * @return The sole normalized upper bound if there is no lower bound, otherwise {@code null}.
+     */
+    private static Type getSingleUpperBound(final WildcardType wildcard) {
+        final Type[] upperBounds = getImplicitUpperBounds(wildcard);
+        final Type[] lowerBounds = getImplicitLowerBounds(wildcard);
+        return upperBounds.length == 1 && lowerBounds.length == 1 && lowerBounds[0] == null ? upperBounds[0] : null;
+    }
+
+    /**
      * Gets a map of the type arguments of a class in the context of {@code toClass}.
      *
      * @param cls               The class in question.
@@ -997,19 +1010,52 @@ public class TypeUtils {
     }
 
     /**
-     * Tests whether a fixed raw argument would require unchecked conversion to satisfy a wildcard upper bound.
+     * Tests whether a wildcard's raw upper bound is the only constraint on its capture.
+     * A declared bound can supply a more specific type, as in {@code E extends List<Integer>} with argument
+     * {@code ? extends List} (JLS 5.1.10).
+     *
+     * @param wildcard The wildcard argument of a concrete parameterized type.
+     * @param parameter The corresponding type parameter.
+     * @return Whether the wildcard has a raw upper bound and the parameter is unbounded.
+     * @see Class#getDeclaringClass()
+     * @see TypeVariable#getBounds()
+     * @see UnsupportedClassVersionError
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasRawWildcardUpperBound(final WildcardType wildcard, final TypeVariable<?> parameter) {
+        final Type upperBound = getSingleUpperBound(wildcard);
+        final Type[] bounds;
+        try {
+            if (!isRawGenericClass(upperBound, true)) {
+                return false;
+            }
+            bounds = parameter.getBounds();
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | NoClassDefFoundError | IncompatibleClassChangeError
+                | UnsupportedClassVersionError ex) {
+            // Preserve the assignability result if the declaring class or a declared bound cannot be resolved.
+            return false;
+        }
+        return bounds.length == 1 && bounds[0] == Object.class;
+    }
+
+    /**
+     * Tests whether a fixed raw argument or a wildcard with a raw upper bound would require unchecked conversion.
      *
      * @param type The candidate parameterized type already checked for assignability to the bound.
      * @param bound The declared bound of the type variable.
      * @param outerWildcard Whether the candidate is the upper bound of an outer wildcard.
-     * @return Whether a raw argument occupies a position requiring a parameterized upper bound.
+     * @return Whether an argument requires unchecked conversion to satisfy a parameterized upper bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
     private static boolean hasUncheckedTypeArgument(final ParameterizedType type, final ParameterizedType bound, final boolean outerWildcard) {
         final Type[] bounds = bound.getActualTypeArguments();
         Type[] arguments = null;
+        Class<?> directClass = null;
+        TypeVariable<?>[] directParameters = null;
         for (int i = 0; i < bounds.length; i++) {
             if (!(bounds[i] instanceof WildcardType)) {
                 continue;
@@ -1018,19 +1064,33 @@ public class TypeUtils {
                 // Resolve the arguments once, in the order of the bound's type parameters (JLS 4.10.2).
                 final Class<?> boundClass = getRawType(bound);
                 if (boundClass.equals(type.getRawType())) {
+                    directClass = boundClass;
                     arguments = type.getActualTypeArguments();
                 } else {
                     final Map<TypeVariable<?>, Type> inherited = getTypeArguments(type, boundClass);
                     arguments = Arrays.stream(boundClass.getTypeParameters()).map(inherited::get).toArray(Type[]::new);
                 }
             }
-            if (!(arguments[i] instanceof Class<?>)) {
+            final Type argument = arguments[i];
+            // Identical wildcards need no comparison. Leave their bounds unresolved.
+            if (argument == bounds[i]) {
+                continue;
+            }
+            // Capture is not recursive. Inherited arguments can have different declared bounds (JLS 4.10.2 and 5.1.10).
+            final boolean innerWildcard = !outerWildcard && directClass != null && argument instanceof WildcardType;
+            if (!(argument instanceof Class<?>) && !innerWildcard) {
                 continue;
             }
             for (final Type upper : ((WildcardType) bounds[i]).getUpperBounds()) {
-                // Checking for a raw member can load its declaring class. Only a parameterized upper bound needs this check (JLS 5.1.9).
-                if (upper instanceof ParameterizedType && ((ParameterizedType) upper).getActualTypeArguments().length > 0
-                        && isRawGenericClass(arguments[i], outerWildcard)) {
+                // Inspect the argument only when the upper bound requires type arguments (JLS 5.1.9).
+                if (!(upper instanceof ParameterizedType) || ((ParameterizedType) upper).getActualTypeArguments().length == 0) {
+                    continue;
+                }
+                if (innerWildcard && directParameters == null) {
+                    directParameters = directClass.getTypeParameters();
+                }
+                if (innerWildcard ? hasRawWildcardUpperBound((WildcardType) argument, directParameters[i])
+                        : isRawGenericClass(argument, outerWildcard)) {
                     return true;
                 }
             }
@@ -1039,13 +1099,13 @@ public class TypeUtils {
     }
 
     /**
-     * Tests for fixed raw arguments in a parameterized type or in the upper bound of an outer wildcard.
+     * Tests for unchecked conversion in a parameterized type or in the upper bound of an outer wildcard.
      * For an outer wildcard, checks only arguments of the same generic declaration as the bound.
      * Capture combines the two bounds without changing fixed type arguments (JLS 5.1.10).
      *
      * @param type The candidate type already checked for assignability to the bound.
      * @param bound The declared bound of the type variable.
-     * @return Whether a fixed type argument requires unchecked conversion to satisfy the bound.
+     * @return Whether a type argument requires unchecked conversion to satisfy the bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
@@ -1056,15 +1116,10 @@ public class TypeUtils {
         if (!(type instanceof WildcardType)) {
             return false;
         }
-        final WildcardType wildcard = (WildcardType) type;
-        final Type[] upperBounds = getImplicitUpperBounds(wildcard);
-        final Type[] lowerBounds = getImplicitLowerBounds(wildcard);
-        if (upperBounds.length != 1 || !(upperBounds[0] instanceof ParameterizedType) || lowerBounds.length != 1 || lowerBounds[0] != null) {
-            return false;
-        }
-        final ParameterizedType upper = (ParameterizedType) upperBounds[0];
+        final Type upper = getSingleUpperBound((WildcardType) type);
         // Only the same declaration guarantees that the arguments correspond by position (JLS 4.10.2).
-        return getRawType(bound).equals(upper.getRawType()) && hasUncheckedTypeArgument(upper, bound, true);
+        return upper instanceof ParameterizedType && getRawType(bound).equals(((ParameterizedType) upper).getRawType())
+                && hasUncheckedTypeArgument((ParameterizedType) upper, bound, true);
     }
 
     /**
@@ -1581,7 +1636,7 @@ public class TypeUtils {
 
     /**
      * Tests whether the class or one of its enclosing classes makes the type raw (JLS 4.8).
-     * When checking an outer wildcard, an unavailable declaring class gives no evidence that the member is raw.
+     * When checking a wildcard upper bound, an unavailable declaring class gives no evidence that the member is raw.
      *
      * @param type The type to test.
      * @param allowUnresolvedOwner Whether to stop at a missing or incompatible declaring class.
@@ -1972,6 +2027,11 @@ public class TypeUtils {
      * For example, {@code List<List<Integer>>} satisfies {@code List<? extends List<? extends Number>>}.
      * {@code List<List>} fails because raw {@code List} would require unchecked conversion to {@code List<? extends Number>}.
      * Wildcard containment requires subtyping (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * <p>
+     * {@code List<? extends ArrayList>} fails the same bound because the captured element type has raw {@code ArrayList}
+     * as its upper bound (JLS 5.1.10). {@code List<? extends ArrayList<Integer>>} satisfies the bound.
      * </p>
      *
      * <p>
