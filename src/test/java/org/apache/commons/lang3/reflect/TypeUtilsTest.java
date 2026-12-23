@@ -555,11 +555,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param <S> A list of boxes containing numbers.
      * @param <I> A list of inner classes whose enclosing type has a numeric type argument.
      * @param <T> A class whose type argument is a subtype of {@code List<String>}.
+     * @param <D> A list of lists of lists of numbers.
      */
     private static class NestedWildcardBounds<C extends List<? extends Comparable<?>>, L extends List<? extends List<? extends Number>>,
             M extends Map<String, ? extends List<? extends Number>>, K extends List<? extends Class<?>>,
             S extends List<? extends NestedWildcardBounds.Box<? extends Number>>, I extends List<? extends Outer<? extends Number>.Inner>,
-            T extends Class<? extends List<String>>> {
+            T extends Class<? extends List<String>>, D extends List<? extends List<? extends List<? extends Number>>>> {
 
         /**
          * A static nested class with an independent type parameter.
@@ -715,6 +716,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
         ArrayBound<Rotate<Y, Z, X>, List<Rotate<?, ?, ?>[]>> array;
         NestedBound<Rotate<Y, Z, X>, List<List<? extends Rotate<?, ?, ?>>>> nested;
+        UpperBound<Rotate<Y, Z, X>, ? extends List<? extends Rotate<Y, Z, X>>> upper;
 
         /**
          * Checks the bounds of the named field without requiring JUnit in the child JVM.
@@ -808,6 +810,16 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
     public interface This<K, V> {
         // empty
+    }
+
+    /**
+     * Declares a dependent wildcard upper bound and a self-referential use of it.
+     *
+     * @param <K> The upper bound of the list element type.
+     * @param <V> The list type.
+     */
+    private static class UpperBound<K, V extends List<? extends K>> {
+        UpperBound<UpperBound<K, V>, ? extends List<? extends UpperBound<K, V>>> self;
     }
 
     public static Comparable<Integer> intComparable;
@@ -1199,6 +1211,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(variables[2], anyNumbers, listExtending(numbers), true),
                 Arguments.of(variables[1], superIntegers, TypeUtils.genericArrayType(numbers), true),
                 Arguments.of(variables[2], superIntegers, listExtending(numbers), true));
+    }
+
+    /**
+     * Supplies explicit upper bounds for outer wildcards and the expected results after capture conversion.
+     *
+     * @return The type variable, the upper bound of its wildcard argument, and the expected result.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesOuterWildcardCapture() {
+        final TypeVariable<?>[] variables = NestedWildcardBounds.class.getTypeParameters();
+        final TypeVariable<?> lists = variables[1];
+        final TypeVariable<?> nestedLists = variables[7];
+        final TypeVariable<?> maps = RawListBounds.class.getTypeParameters()[1];
+        return Stream.of(
+                Arguments.of(lists, listExtending(List.class), true),
+                Arguments.of(lists, listExtending(ArrayList.class), true),
+                Arguments.of(lists, listExtending(String.class), false),
+                Arguments.of(maps, listExtending(Map.class), true),
+                Arguments.of(nestedLists, listExtending(listExtending(List.class)), true));
     }
 
     /**
@@ -3245,6 +3275,35 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests capture of a wildcard assigned to a type variable with a nested wildcard bound.
+     *
+     * <p>
+     * Capture combines the wildcard's explicit upper bound with the type variable's declared bound (JLS 4.5 and 5.1.10).
+     * Both assignments below are legal.
+     * </p>
+     *
+     * <pre>{@code
+     * class Example<T extends List<? extends List<? extends Number>>> {}
+     * Example<? extends List<? extends List>> lists = new Example<List<List<Integer>>>();
+     * Example<? extends List<? extends ArrayList>> arrays = new Example<List<ArrayList<Integer>>>();
+     * }</pre>
+     *
+     * @param variable The type variable whose bound is checked.
+     * @param upperBound The explicit upper bound of the outer wildcard.
+     * @param expected Whether the captured type satisfies the declared bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @ParameterizedTest(name = "{0} = ? extends {1}: {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesOuterWildcardCapture(final TypeVariable<?> variable, final Type upperBound, final boolean expected) {
+        final Type wildcard = TypeUtils.wildcardType().withUpperBounds(upperBound).build();
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, wildcard)));
+    }
+
+    /**
      * Tests wildcard containment when the bound explicitly uses raw {@code List} (JLS 4.5.1 and 4.8).
      *
      * <p>
@@ -3266,22 +3325,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
-     * Tests that rotating three type arguments preserves both dependent lower bounds.
+     * Tests that rotating three type arguments preserves dependent lower and upper bounds.
      *
      * <p>
      * Substitution is simultaneous (JLS 4.5). The type {@code Rotate<Y, Z, X>} is a subtype of {@code Rotate<?, ?, ?>} (JLS 4.5.1 and 4.10.2).
+     * For {@code upper}, substituting {@code Rotate<Y, Z, X>} for {@code K} makes the declared bound of {@code V} identical to the
+     * explicit upper bound of its wildcard argument (JLS 5.1.10).
      * Following the assignments transitively can loop indefinitely, so the check runs in a child JVM with a timeout.
      * </p>
      *
-     * @param field The field declaring the array or nested lower bound.
+     * @param field The field declaring the rotated type arguments.
      * @param tempDir The directory for the child's output.
      * @throws Exception If class locations cannot be resolved, the child process or its log cannot be accessed, or waiting is interrupted.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
     @ParameterizedTest
-    @ValueSource(strings = { "array", "nested" })
+    @ValueSource(strings = { "array", "nested", "upper" })
     void testTypesSatisfyVariablesRotatedArguments(final String field, @TempDir final Path tempDir) throws Exception {
         final Path java = Paths.get(System.getProperty("java.home"), "bin", SystemUtils.IS_OS_WINDOWS ? "java.exe" : "java");
         // Reflection loads the enclosing test class, whose superclass may be in a separate output directory.
@@ -3300,6 +3362,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             process.destroyForcibly();
             assertTrue(process.waitFor(10, TimeUnit.SECONDS), "The child JVM must terminate even if the test fails");
         }
+    }
+
+    /**
+     * Tests capture when the explicit and substituted upper bounds contain the same self-referential type.
+     *
+     * <p>
+     * Substituting {@code UpperBound<K, V>} for {@code K} in {@code List<? extends K>} gives {@code List<? extends UpperBound<K, V>>}
+     * (JLS 4.5). This is already the explicit upper bound of the wildcard argument for {@code V} (JLS 5.1.10).
+     * Applying the substitution again would change the inner {@code K}.
+     * </p>
+     *
+     * @throws NoSuchFieldException If the field declaring the self-referential type does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesSelfReferentialUpperBound() throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) UpperBound.class.getDeclaredField("self").getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
     }
 
     /**
