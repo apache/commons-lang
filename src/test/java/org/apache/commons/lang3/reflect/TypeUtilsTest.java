@@ -230,6 +230,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         // empty
     }
 
+    /**
+     * Declares a wildcard lower bound with a type variable as the array component.
+     *
+     * @param <K> The array component type.
+     * @param <A> A list whose element type is a supertype of {@code K[]}.
+     */
+    private static class ArrayLowerBound<K, A extends List<? super K[]>> {
+    }
+
     private static class ArrayValues<T> extends ArrayList<T[]> {
         private static final long serialVersionUID = 1L;
     }
@@ -391,6 +400,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Declares a lower bound whose superclass introduces an array dimension.
+     *
+     * @param <K> The component type of the arrays in {@link ArrayValues}.
+     * @param <V> A list whose element type is a supertype of {@code ArrayValues<K>}.
+     */
+    private static class InheritedArrayLowerBound<K, V extends List<? super ArrayValues<K>>> {
+    }
+
+    /**
      * Declares source and target types for assignment checks against {@code javac}.
      *
      * @param <N> A bounded component type.
@@ -468,6 +486,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     static class MyOrdering<T> implements MyComparator<T> {
+    }
+
+    /**
+     * Declares a lower bound whose nested element type depends on another type parameter.
+     *
+     * @param <K> The nested element type.
+     * @param <V> A list whose element type is a supertype of {@code List<List<K>>}.
+     */
+    private static class NestedLowerBound<K, V extends List<? super List<List<K>>>> {
+        NestedLowerBound<V, List<List<? extends List<V>>>> variable;
+    }
+
+    /**
+     * Declares a nested wildcard in the lower bound.
+     *
+     * @param <K> The upper bound of the inner wildcard.
+     * @param <V> The candidate list type.
+     */
+    private static class NestedWildcardLowerBound<K, V extends List<? super List<? extends K>>> {
     }
 
     private static class NumberTestImpl implements TestIF<Number> {
@@ -745,6 +782,21 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies list element types for {@code A extends List<? super K[]>} when {@code K} already has 255 dimensions.
+     *
+     * @return The candidate element types and expected results.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesArrayLowerBoundMaximumDimensions() {
+        return Stream.of(
+                Arguments.of(Object.class, true),
+                Arguments.of(Cloneable.class, true),
+                Arguments.of(Serializable.class, true),
+                Arguments.of(String.class, false),
+                Arguments.of(TypeUtils.wildcardType().withLowerBounds(Object[].class).build(), true),
+                Arguments.of(TypeUtils.wildcardType().withLowerBounds(String[].class).build(), false));
+    }
+
+    /**
      * Supplies map candidates with the required array or list key type and an incompatible {@code String} value type.
      *
      * @return The parameterized types with an external type variable.
@@ -781,6 +833,21 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return Stream.of(
                 TypeUtils.parameterize(MapArrayKeyBound.class, k, TypeUtils.parameterize(Map.class, arrayOfK, arrayOfK)),
                 TypeUtils.parameterize(MapListKeyBound.class, k, TypeUtils.parameterize(Map.class, listOfK, listOfK)));
+    }
+
+    /**
+     * Supplies concrete and wildcard candidates for the inherited array bound.
+     *
+     * @return The candidate element types and expected results.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesInheritedArrayLowerBoundMaximumDimensions() {
+        final Type anyList = TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL);
+        final Type stringArrays = TypeUtils.parameterize(List.class, String[].class);
+        return Stream.of(
+                Arguments.of(anyList, true),
+                Arguments.of(stringArrays, false),
+                Arguments.of(TypeUtils.wildcardType().withLowerBounds(anyList).build(), true),
+                Arguments.of(TypeUtils.wildcardType().withLowerBounds(stringArrays).build(), false));
     }
 
     static Stream<Type> testTypeToString() {
@@ -2416,6 +2483,29 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests a lower bound of {@code K[]} when {@code K} has the maximum number of array dimensions.
+     *
+     * <p>
+     * A 255-dimensional array is a valid type argument, but the JVM cannot represent the substituted {@code K[]} as a 256-dimensional
+     * array class (JVMS 4.3.2). Wildcard containment still depends on array subtyping (JLS 4.5.1 and 4.10.3).
+     * </p>
+     *
+     * @param elementType The element type of the candidate list.
+     * @param expected Whether the candidate satisfies the substituted bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.3.2">JVMS 4.3.2, Field Descriptors</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     */
+    @ParameterizedTest(name = "A = List<{0}>: {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesArrayLowerBoundMaximumDimensions(final Type elementType, final boolean expected) {
+        final Class<?> componentType = Array.newInstance(String.class, new int[255]).getClass();
+        final ParameterizedType candidate = TypeUtils.parameterize(List.class, elementType);
+        final ParameterizedType type = TypeUtils.parameterize(ArrayLowerBound.class, componentType, candidate);
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
      * Tests that an externally declared type variable retains its identity when substituted into a bound.
      *
      * <p>
@@ -2545,6 +2635,64 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type lists = TypeUtils.parameterize(List.class, TypeUtils.parameterize(List.class, String.class));
         final ParameterizedType valid = TypeUtils.parameterize(LowerBound.class, String.class, lists);
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(valid)));
+    }
+
+    /**
+     * Tests an array type introduced by a superclass when {@code K} already has 255 dimensions.
+     *
+     * <p>
+     * {@code ArrayValues<K>} inherits {@code List<K[]>} (JLS 4.10.2). This satisfies {@code List<?>} but fails the bound
+     * {@code List<String[]>} (JLS 4.5.1). Neither check requires a 256-dimensional array class, which the JVM cannot represent (JVMS 4.3.2).
+     * </p>
+     *
+     * @param elementType The element type of the candidate list.
+     * @param expected Whether the candidate satisfies the substituted bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.3.2">JVMS 4.3.2, Field Descriptors</a>
+     */
+    @ParameterizedTest(name = "V = List<{0}>: {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesInheritedArrayLowerBoundMaximumDimensions(final Type elementType, final boolean expected) {
+        final Class<?> componentType = Array.newInstance(String.class, new int[255]).getClass();
+        final ParameterizedType candidate = TypeUtils.parameterize(List.class, elementType);
+        final ParameterizedType type = TypeUtils.parameterize(InheritedArrayLowerBound.class, componentType, candidate);
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
+     * Tests that a captured array type cannot stand for every subtype of its upper bound.
+     *
+     * <p>
+     * {@code RawElements<? extends int[]>} inherits {@code List<List<C>>} for a fresh {@code C} bounded by {@code int[]}.
+     * The required {@code List<? extends int[]>} is not a subtype of {@code List<C>} (JLS 4.10.2 and 5.1.10).
+     * </p>
+     *
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesMixedArrayRepresentationsWithCapture() {
+        final Type candidate = TypeUtils.parameterize(RawElements.class, TypeUtils.wildcardType().withUpperBounds(int[].class).build());
+        final ParameterizedType type = TypeUtils.parameterize(NestedWildcardLowerBound.class, TypeUtils.genericArrayType(int.class), candidate);
+        assertFalse(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
+     * Tests simultaneous substitution in a nested lower bound (JLS 4.5).
+     *
+     * <p>
+     * In {@code NestedLowerBound<V, List<List<? extends List<V>>>>}, substituting {@code V} for {@code K} gives the lower bound
+     * {@code List<List<V>>}. The assignment for {@code V} must not be applied to that replacement.
+     * </p>
+     *
+     * @throws NoSuchFieldException If the field declaring the parameterized type does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesNestedLowerBoundSubstitutesOnce() throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) NestedLowerBound.class.getDeclaredField("variable").getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
     }
 
     @Test
@@ -2761,6 +2909,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type[] unrolledArguments = ((ParameterizedType) TypeUtils.unrollVariables(mapping, self)).getActualTypeArguments();
         assertSame(self, unrolledArguments[0]);
         assertEquals(String.class, unrolledArguments[1]);
+    }
+
+    /**
+     * Tests that unrolling {@code K} returns {@code null} when {@code K} maps to {@code V} and {@code V} has no assignment.
+     */
+    @Test
+    void testUnrollVariablesUnresolvedAssignmentChain() {
+        final TypeVariable<?>[] variables = Map.class.getTypeParameters();
+        final TypeVariable<?> k = variables[0];
+        final TypeVariable<?> v = variables[1];
+        assertNull(TypeUtils.unrollVariables(Collections.singletonMap(k, v), k));
     }
 
     @Test
