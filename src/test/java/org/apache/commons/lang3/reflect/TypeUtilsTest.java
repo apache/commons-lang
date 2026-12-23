@@ -41,6 +41,7 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -68,6 +69,9 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
+
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.ArrayUtils;
@@ -230,6 +234,36 @@ abstract class Test1<G> {
 
 class TwoParams<T extends TwoParams<T, U>, U> {
     // empty
+}
+
+/**
+ * Declares bounds that refer to an independently loaded list type.
+ *
+ * @param <E> A list of integers.
+ */
+interface VersionedBox<E extends VersionedList<Integer>> {
+
+    /**
+     * Declares the wildcard bound to check against {@code VersionedBox<? extends List>}.
+     *
+     * @param <T> A box containing a list of numbers.
+     */
+    <T extends VersionedBox<? extends List<? extends Number>>> void check();
+
+    /**
+     * Declares a wildcard whose upper bound can be left unresolved when comparing the type to itself.
+     *
+     * @param <T> A list of integer lists.
+     */
+    <T extends List<? extends VersionedList<Integer>>> void checkSelf();
+}
+
+/**
+ * Supplies the generic bound used when compiling {@link VersionedBox}.
+ *
+ * @param <E> The element type.
+ */
+interface VersionedList<E> extends List<E> {
 }
 
 /**
@@ -417,6 +451,29 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         private static final long serialVersionUID = 1L;
     }
 
+    /**
+     * Loads test fixtures without delegating to the application class loader.
+     */
+    private static class FixtureClassLoader extends ClassLoader {
+
+        /**
+         * Creates a loader with only the bootstrap classes available by default.
+         */
+        FixtureClassLoader() {
+            super(null);
+        }
+
+        /**
+         * Defines a fixture from its class file.
+         *
+         * @param bytes The class file bytes.
+         * @return The isolated class.
+         */
+        Class<?> define(final byte[] bytes) {
+            return defineClass(null, bytes, 0, bytes.length);
+        }
+    }
+
     private static class GenericNumberOwner<T> {
         class Member implements TestIF<Number> {
         }
@@ -563,12 +620,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param <T> A class whose type argument is a subtype of {@code List<String>}.
      * @param <D> A list of lists of lists of numbers.
      * @param <V> A map with unrestricted keys and lists of integers as values.
+     * @param <B> A list whose element type is bounded by {@code List<Integer>} at its declaration.
+     * @param <X> A pair of integer lists whose first type parameter declares the list bound.
+     * @param <Y> A pair of integer lists whose second type parameter declares the list bound.
      */
     private static class NestedWildcardBounds<C extends List<? extends Comparable<?>>, L extends List<? extends List<? extends Number>>,
             M extends Map<String, ? extends List<? extends Number>>, K extends List<? extends Class<?>>,
             S extends List<? extends NestedWildcardBounds.Box<? extends Number>>, I extends List<? extends Outer<? extends Number>.Inner>,
             T extends Class<? extends List<String>>, D extends List<? extends List<? extends List<? extends Number>>>,
-            V extends Map<?, ? extends List<Integer>>> {
+            V extends Map<?, ? extends List<Integer>>, B extends WildcardUpperBounds.IntegerLists<? extends List<? extends Number>>,
+            X extends NestedWildcardBounds.First<? extends List<Integer>, ? extends List<Integer>>,
+            Y extends NestedWildcardBounds.Second<? extends List<Integer>, ? extends List<Integer>>> {
 
         /**
          * A static nested class with an independent type parameter.
@@ -579,8 +641,31 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             // empty
         }
 
+        /**
+         * Bounds only the first type parameter.
+         *
+         * @param <A> A list of integers.
+         * @param <B> An unrestricted type.
+         */
+        static class First<A extends List<Integer>, B> {
+            // empty
+        }
+
+        /**
+         * Bounds only the second type parameter.
+         *
+         * @param <A> An unrestricted type.
+         * @param <B> A list of integers.
+         */
+        static class Second<A, B extends List<Integer>> {
+            // empty
+        }
+
         ArrayList<List<Integer>> arrayListOfIntegerLists;
         ArrayList<List> arrayListOfRawLists;
+        WildcardUpperBounds.IntegerLists<? extends List> boundedLists;
+        List<? extends ArrayList<Integer>> extendsIntegerArrayLists;
+        First<? extends List, ? extends List> firstBounded;
         HashMap<List, List<Integer>> hashMapWithRawKey;
         HashMap<List<Integer>, List> hashMapWithRawValue;
         List<ArrayList<Integer>> integerArrayLists;
@@ -592,9 +677,13 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         Map<Object, List<Integer>> integerListsByObject;
         Map<String, List<Integer>> integerListsByString;
         List<Integer> integers;
+        Map<? extends List, List<Integer>> mapWithRawKeyUpperBound;
+        Map<List<Integer>, ? extends List> mapWithRawValueUpperBound;
         List<Class<? extends Number>> numberClasses;
         List<Object> objects;
+        List<? extends ArrayList> rawArrayLists;
         List<List> rawLists;
+        Second<? extends ArrayList<Integer>, ? extends List> secondBounded;
         List<Box<String>> stringBoxes;
         List<Outer<String>.Inner> stringInners;
         Class<List<String>> stringListClass;
@@ -989,6 +1078,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Checks that {@code VersionedBox<? extends List>} still satisfies its bound when reflection cannot resolve the declared bound of {@code E}.
+     * At compile time, {@code VersionedList<Integer>} makes the capture a subtype of {@code List<? extends Number>}.
+     *
+     * @param box The isolated copy of {@link VersionedBox}.
+     * @param failure The expected error or exception when resolving the declared bound directly.
+     * @throws NoSuchMethodException If the fixture method cannot be found.
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static void assertUnresolvedBoxBound(final Class<?> box, final Class<? extends Throwable> failure) throws NoSuchMethodException {
+        final TypeVariable<?> variable = box.getDeclaredMethod("check").getTypeParameters()[0];
+        final Type candidate = TypeUtils.parameterize(box, TypeUtils.wildcardType().withUpperBounds(List.class).build());
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
+        assertThrows(failure, box.getTypeParameters()[0]::getBounds);
+    }
+
+    /**
      * Checks that {@code ? extends List<E>} satisfies the list bound when the declaring class of {@code E} cannot be resolved.
      * The member inherits {@code List<Integer>}, which satisfies the upper bound {@code List<? extends Number>}.
      *
@@ -1005,23 +1111,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
-     * Creates the type {@code List<? extends T>} for a given upper bound.
+     * Reads a class file so the class can be defined in an isolated loader.
      *
-     * @param bound The upper bound.
-     * @return The parameterized list type.
-     */
-    private static ParameterizedType listExtending(final Type bound) {
-        return TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(bound).build());
-    }
-
-    /**
-     * Reads the class file of a non-static member so it can be defined independently of its owner.
-     *
-     * @return The bytecode of {@link WildcardUpperBounds.ListOwner.IntegerList}.
+     * @param type The class to read.
+     * @return The class file bytes.
      * @throws IOException If reading the class file fails.
      */
-    private static byte[] memberClassBytes() throws IOException {
-        final String resource = "/" + WildcardUpperBounds.ListOwner.IntegerList.class.getName().replace('.', '/') + ".class";
+    private static byte[] classBytes(final Class<?> type) throws IOException {
+        final String resource = "/" + type.getName().replace('.', '/') + ".class";
         try (InputStream input = TypeUtilsTest.class.getResourceAsStream(resource)) {
             assertNotNull(input, resource);
             final ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -1032,6 +1129,37 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             }
             return output.toByteArray();
         }
+    }
+
+    /**
+     * Creates the type {@code List<? extends T>} for a given upper bound.
+     *
+     * @param bound The upper bound.
+     * @return The parameterized list type.
+     */
+    private static ParameterizedType listExtending(final Type bound) {
+        return TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withUpperBounds(bound).build());
+    }
+
+    /**
+     * Loads a fixture in isolation and simulates a dependency compiled for a newer Java version.
+     *
+     * @param type The fixture to load.
+     * @param dependency The class whose version the loader rejects.
+     * @return The isolated fixture class.
+     * @throws IOException If reading the fixture fails.
+     * @see UnsupportedClassVersionError
+     */
+    private static Class<?> loadWithUnsupportedDependency(final Class<?> type, final Class<?> dependency) throws IOException {
+        return new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(dependency.getName())) {
+                    throw new UnsupportedClassVersionError(name);
+                }
+                return super.findClass(name);
+            }
+        }.define(classBytes(type));
     }
 
     public static <G extends Comparable<G>> G stub() {
@@ -1197,8 +1325,10 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("L", "arrayListOfRawLists", false),
                 Arguments.of("L", "integerLists", true),
                 Arguments.of("L", "integerArrayLists", true),
+                Arguments.of("L", "extendsIntegerArrayLists", true),
                 Arguments.of("L", "stringLists", false),
                 Arguments.of("L", "rawLists", false),
+                Arguments.of("L", "rawArrayLists", false),
                 Arguments.of("L", "strings", false),
                 Arguments.of("M", "integerListsByString", true),
                 Arguments.of("M", "integerArrayListsByString", true),
@@ -1214,7 +1344,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("T", "stringListClass", true),
                 Arguments.of("T", "variableListClass", false),
                 Arguments.of("V", "hashMapWithRawKey", true),
-                Arguments.of("V", "hashMapWithRawValue", false));
+                Arguments.of("V", "hashMapWithRawValue", false),
+                Arguments.of("V", "mapWithRawKeyUpperBound", true),
+                Arguments.of("V", "mapWithRawValueUpperBound", false),
+                Arguments.of("B", "boundedLists", true),
+                Arguments.of("X", "firstBounded", false),
+                Arguments.of("Y", "secondBounded", true));
     }
 
     /**
@@ -3172,18 +3307,34 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * <p>
      * For {@code L extends List<? extends List<? extends Number>>}, the element type must be a subtype of {@code List<? extends Number>}
      * (JLS 4.5, 4.5.1, and 4.10.2). Both {@code List<Integer>} and {@code ArrayList<Integer>} qualify.
-     * Raw {@code List} would require unchecked conversion (JLS 4.8 and 5.1.9).
+     * Raw {@code List} and the upper bound of {@code ? extends ArrayList} would require unchecked conversion (JLS 4.8 and 5.1.9).
+     * </p>
+     *
+     * <p>
+     * In {@code List<? extends ArrayList>}, capture leaves raw {@code ArrayList} as the upper bound because the element parameter
+     * of {@code List} is unbounded. In {@code IntegerLists<? extends List>}, capture also includes the declared bound
+     * {@code List<Integer>}, which satisfies {@code List<? extends Number>} (JLS 5.1.10).
+     * </p>
+     *
+     * <p>
+     * Both {@code X} and {@code Y} require each argument to be a subtype of {@code List<Integer>} after capture.
+     * Capture uses the bound of the corresponding type parameter (JLS 4.4 and 5.1.10).
+     * In {@code First<? extends List, ? extends List>}, only the first capture gains the declared bound {@code List<Integer>}.
+     * The second retains raw {@code List}, so the assignment fails. In {@code Second<? extends ArrayList<Integer>, ? extends List>},
+     * the first capture is bounded by {@code ArrayList<Integer>} and the second gains the declared bound {@code List<Integer>}, so both qualify.
      * </p>
      *
      * @param variableName The type parameter whose bound is checked.
      * @param field The field declaring the candidate type.
      * @param expected Whether the candidate satisfies the bound.
      * @throws NoSuchFieldException If the named field does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
     @ParameterizedTest(name = "{0} = {1}: {2}")
     @MethodSource
@@ -3769,8 +3920,65 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         // Invoke the Java 15 API reflectively so the test still compiles on Java 8.
         final Object options = Array.newInstance(Class.forName("java.lang.invoke.MethodHandles$Lookup$ClassOption"), 0);
         final Method defineHiddenClass = MethodHandles.Lookup.class.getMethod("defineHiddenClass", byte[].class, boolean.class, options.getClass());
-        final MethodHandles.Lookup lookup = (MethodHandles.Lookup) defineHiddenClass.invoke(MethodHandles.lookup(), memberClassBytes(), false, options);
+        final byte[] bytes = classBytes(WildcardUpperBounds.ListOwner.IntegerList.class);
+        final MethodHandles.Lookup lookup = (MethodHandles.Lookup) defineHiddenClass.invoke(MethodHandles.lookup(), bytes, false, options);
         assertWildcardListElement(declaration, lookup.lookupClass());
+    }
+
+    /**
+     * Tests that assigning a variable its own bound leaves the identical wildcard's upper bound unresolved.
+     * Only an explicit lookup of {@code VersionedList<Integer>} should fail when {@code VersionedList} is missing.
+     *
+     * @throws IOException If reading the box class fails.
+     * @throws NoSuchMethodException If the fixture method cannot be found.
+     * @see WildcardType#getUpperBounds()
+     * @see TypeNotPresentException
+     */
+    @Test
+    void testTypesSatisfyVariablesWildcardIdenticalArgument() throws IOException, NoSuchMethodException {
+        final Class<?> box = new FixtureClassLoader().define(classBytes(VersionedBox.class));
+        final TypeVariable<?> variable = box.getDeclaredMethod("checkSelf").getTypeParameters()[0];
+        final ParameterizedType bound = (ParameterizedType) variable.getBounds()[0];
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, bound)));
+        final WildcardType wildcard = (WildcardType) bound.getActualTypeArguments()[0];
+        assertEquals(VersionedList.class.getName(), assertThrows(TypeNotPresentException.class, wildcard::getUpperBounds).typeName());
+    }
+
+    /**
+     * Tests a box compiled against {@code VersionedList<Integer>} when the runtime version of {@code VersionedList} is no longer generic.
+     *
+     * @param tempDir The directory for compiling the replacement list.
+     * @throws IOException If writing the source or reading a class file fails.
+     * @throws NoSuchMethodException If the fixture method cannot be found.
+     * @see TypeVariable#getBounds()
+     * @see MalformedParameterizedTypeException
+     */
+    @Test
+    void testTypesSatisfyVariablesWildcardMalformedBound(@TempDir final Path tempDir) throws IOException, NoSuchMethodException {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "A JDK compiler is required to create the non-generic list");
+        final Path source = tempDir.resolve("VersionedList.java");
+        final String code = "package " + VersionedList.class.getPackage().getName() + "; interface VersionedList extends java.util.List<Integer> {}";
+        Files.write(source, code.getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, "-proc:none", "-encoding", "UTF-8", "-d", tempDir.toString(), source.toString()));
+        final FixtureClassLoader loader = new FixtureClassLoader();
+        final Path classFile = tempDir.resolve(VersionedList.class.getName().replace('.', '/') + ".class");
+        loader.define(Files.readAllBytes(classFile));
+        assertUnresolvedBoxBound(loader.define(classBytes(VersionedBox.class)), MalformedParameterizedTypeException.class);
+    }
+
+    /**
+     * Tests a box whose declared bound refers to a missing {@code VersionedList}.
+     *
+     * @throws IOException If reading the box class fails.
+     * @throws NoSuchMethodException If the fixture method cannot be found.
+     * @see TypeVariable#getBounds()
+     * @see TypeNotPresentException
+     */
+    @Test
+    void testTypesSatisfyVariablesWildcardMissingBound() throws IOException, NoSuchMethodException {
+        final Class<?> box = new FixtureClassLoader().define(classBytes(VersionedBox.class));
+        assertUnresolvedBoxBound(box, TypeNotPresentException.class);
     }
 
     /**
@@ -3785,30 +3993,50 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(classes = { WildcardUpperBounds.Owner.class, WildcardUpperBounds.ListBound.class })
     void testTypesSatisfyVariablesWildcardMissingOwner(final Class<?> declaration) throws IOException {
-        final byte[] bytes = memberClassBytes();
         final Set<String> requestedClasses = new HashSet<>();
-        final Class<?> member = new ClassLoader(null) {
-            /**
-             * Defines just the member class in this isolated loader.
-             *
-             * @return The member class.
-             */
-            Class<?> defineMember() {
-                return defineClass(null, bytes, 0, bytes.length);
-            }
-
+        final Class<?> member = new FixtureClassLoader() {
             @Override
             protected Class<?> findClass(final String name) throws ClassNotFoundException {
                 requestedClasses.add(name);
                 return super.findClass(name);
             }
-        }.defineMember();
+        }.define(classBytes(WildcardUpperBounds.ListOwner.IntegerList.class));
         requestedClasses.clear();
         assertWildcardListElement(declaration, member);
         if (declaration == WildcardUpperBounds.Owner.class) {
             assertFalse(requestedClasses.contains(WildcardUpperBounds.ListOwner.class.getName()),
                     "Checking List<?> should not request the member's declaring class");
         }
+    }
+
+    /**
+     * Tests a box whose declared bound refers to a version of {@code VersionedList} compiled for a newer Java release.
+     *
+     * @throws IOException If reading the box class fails.
+     * @throws NoSuchMethodException If the fixture method cannot be found.
+     * @see TypeVariable#getBounds()
+     * @see UnsupportedClassVersionError
+     */
+    @Test
+    void testTypesSatisfyVariablesWildcardUnsupportedBoundVersion() throws IOException, NoSuchMethodException {
+        final Class<?> box = loadWithUnsupportedDependency(VersionedBox.class, VersionedList.class);
+        assertUnresolvedBoxBound(box, UnsupportedClassVersionError.class);
+    }
+
+    /**
+     * Tests that {@code List<? extends IntegerList>} still satisfies the list bound when the member's declaring class
+     * has an unsupported class version. The member inherits {@code List<Integer>} independently of its owner.
+     *
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     */
+    @Test
+    void testTypesSatisfyVariablesWildcardUnsupportedOwnerVersion() throws IOException {
+        final Class<?> member = loadWithUnsupportedDependency(WildcardUpperBounds.ListOwner.IntegerList.class, WildcardUpperBounds.ListOwner.class);
+        final TypeVariable<?> variable = WildcardUpperBounds.ListBound.class.getTypeParameters()[0];
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, listExtending(member))));
+        assertThrows(UnsupportedClassVersionError.class, member::getDeclaringClass);
     }
 
     @ParameterizedTest
