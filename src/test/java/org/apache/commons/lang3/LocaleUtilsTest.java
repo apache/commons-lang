@@ -627,4 +627,52 @@ class LocaleUtilsTest extends AbstractLangTest {
     void testToLocales(final Locale actualLocale) {
         assertEquals(actualLocale, LocaleUtils.toLocale(actualLocale));
     }
+
+    @Test
+    void testToLocaleStrictNull() {
+        assertNull(LocaleUtils.toLocaleStrict(null));
+    }
+
+    /**
+     * Strings with an underscore separator (or none) parse exactly as {@link LocaleUtils#toLocale(String)} parses them.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "", "en", "us_EN", "us_ZH", "en_001", "us_EN_A", "us_EN_SFsafdFDsdfF", "en_001_US_POSIX", "fr__POSIX", "_GB", "_GB_POSIX", "US",
+            "th_TH_TH_#u-nu-thai", "ja_JP_JP_#u-ca-japanese" })
+    void testToLocaleStrictAcceptsUnderscore(final String localeString) {
+        assertEquals(LocaleUtils.toLocale(localeString), LocaleUtils.toLocaleStrict(localeString));
+    }
+
+    /**
+     * Strings with a dash separator are accepted by {@link LocaleUtils#toLocale(String)} but rejected by {@link LocaleUtils#toLocaleStrict(String)}.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "us-EN", "zh-CN", "en-001", "us-EN-A", "-GB", "-GB-POSIX" })
+    void testToLocaleStrictRejectsDash(final String localeString) {
+        assertNotNull(LocaleUtils.toLocale(localeString));
+        assertIllegalArgumentException(() -> LocaleUtils.toLocaleStrict(localeString), localeString);
+    }
+
+    /**
+     * Strings rejected by {@link LocaleUtils#toLocale(String)} are also rejected by {@link LocaleUtils#toLocaleStrict(String)}.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "x", "us_En", "uS_EN", "us_E3", "us_EN-a", "uu_UU_", "_G", "_Gb", "x_001", "en_ＧＢ", "_ÉÉ", "en_١٢٣" })
+    void testToLocaleStrictRejectsInvalid(final String localeString) {
+        assertIllegalArgumentException(() -> LocaleUtils.toLocale(localeString), localeString);
+        assertIllegalArgumentException(() -> LocaleUtils.toLocaleStrict(localeString), localeString);
+    }
+
+    /**
+     * {@link Locale#toString()} always uses underscores, so every Locale that {@link LocaleUtils#toLocale(String)} can recreate from it, so can
+     * {@link LocaleUtils#toLocaleStrict(String)}.
+     */
+    @ParameterizedTest
+    @MethodSource("java.util.Locale#getAvailableLocales")
+    void testToLocaleStrictAllLocales(final Locale actualLocale) {
+        final Locale locale = new Locale(actualLocale.getLanguage(), actualLocale.getCountry(), actualLocale.getVariant());
+        if (actualLocale.equals(locale)) {
+            assertEquals(actualLocale, LocaleUtils.toLocaleStrict(actualLocale.toString()));
+        }
+    }
 }
