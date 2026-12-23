@@ -975,6 +975,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         }
 
         /**
+         * Applies the same bound to both arguments of a nested map.
+         *
+         * @param <T> A list of maps whose keys and values are lists of integers.
+         */
+        static class ListOfMapsBound<T extends List<? extends Map<? extends List<Integer>, ? extends List<Integer>>>> {
+        }
+
+        /**
          * Declares a member whose list element type is independent of its non-generic owner.
          */
         static class ListOwner {
@@ -1111,6 +1119,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Checks a nested map as a fixed element type and as a wildcard upper bound.
+     *
+     * @param key The map key type.
+     * @param value The map value type.
+     * @param expected Whether both assignments satisfy the bound.
+     * @see WildcardUpperBounds.ListOfMapsBound
+     */
+    private static void assertWildcardMapArguments(final Type key, final Type value, final boolean expected) {
+        final TypeVariable<?> variable = WildcardUpperBounds.ListOfMapsBound.class.getTypeParameters()[0];
+        final Type map = TypeUtils.parameterize(Map.class, key, value);
+        final Type fixed = TypeUtils.wildcardType().withUpperBounds(TypeUtils.parameterize(List.class, map)).build();
+        final Type extending = TypeUtils.wildcardType().withUpperBounds(listExtending(map)).build();
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, fixed)), "List<Map<K, V>>");
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, extending)), "List<? extends Map<K, V>>");
+    }
+
+    /**
      * Reads a class file so the class can be defined in an isolated loader.
      *
      * @param type The class to read.
@@ -1129,6 +1154,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             }
             return output.toByteArray();
         }
+    }
+
+    /**
+     * Defines a hidden copy of a member class whose original owner does not declare the copy.
+     *
+     * @return The hidden class that inherits {@code List<Integer>}.
+     * @throws IOException If reading the member class fails.
+     * @throws ReflectiveOperationException If defining the hidden class fails.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://openjdk.org/jeps/371">JEP 371, Hidden Classes</a>
+     */
+    private static Class<?> hiddenIntegerList() throws IOException, ReflectiveOperationException {
+        // Invoke the Java 15 API reflectively so the test still compiles on Java 8.
+        final Object options = Array.newInstance(Class.forName("java.lang.invoke.MethodHandles$Lookup$ClassOption"), 0);
+        final Method defineHiddenClass = MethodHandles.Lookup.class.getMethod("defineHiddenClass", byte[].class, boolean.class, options.getClass());
+        final byte[] bytes = classBytes(WildcardUpperBounds.ListOwner.IntegerList.class);
+        final MethodHandles.Lookup lookup = (MethodHandles.Lookup) defineHiddenClass.invoke(MethodHandles.lookup(), bytes, false, options);
+        return lookup.lookupClass();
     }
 
     /**
@@ -1538,6 +1581,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final TypeVariable<?> nestedLists = variables[7];
         final TypeVariable<?> maps = RawListBounds.class.getTypeParameters()[1];
         final Type rawLists = TypeUtils.parameterize(List.class, List.class);
+        final Type listOfIntegers = TypeUtils.parameterize(List.class, Integer.class);
         final Type genericRawOwner = TypeUtils.parameterize(GenericRawOuterChild.class, String.class);
         final Type integerList = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(Outer.class, String.class), Outer.IntegerList.class);
         return Stream.of(
@@ -1555,7 +1599,43 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(lists, listExtending(String.class), false),
                 Arguments.of(maps, listExtending(Map.class), true),
                 Arguments.of(maps, TypeUtils.parameterize(List.class, Map.class), false),
-                Arguments.of(nestedLists, listExtending(listExtending(List.class)), true));
+                Arguments.of(nestedLists, listExtending(listExtending(List.class)), true),
+                Arguments.of(nestedLists, listExtending(TypeUtils.parameterize(List.class, listOfIntegers)), true),
+                Arguments.of(nestedLists, listExtending(rawLists), false),
+                Arguments.of(nestedLists, TypeUtils.parameterize(List.class, listExtending(listOfIntegers)), true),
+                Arguments.of(nestedLists, TypeUtils.parameterize(List.class, listExtending(List.class)), false));
+    }
+
+    /**
+     * Supplies both orders of a member with an unavailable owner and a raw or parameterized list.
+     *
+     * @return The owner lookup error, whether the member is the key, the other argument, and the expected result.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesOuterWildcardCaptureMap() {
+        final Type integers = TypeUtils.parameterize(List.class, Integer.class);
+        return Stream.of(NoClassDefFoundError.class, UnsupportedClassVersionError.class).flatMap(error -> Stream.of(
+                Arguments.of(error, true, List.class, false),
+                Arguments.of(error, false, List.class, false),
+                Arguments.of(error, true, integers, true),
+                Arguments.of(error, false, integers, true)));
+    }
+
+    /**
+     * Pairs a hidden member with a raw or parameterized list in both map argument orders.
+     *
+     * @return The key type, value type, and expected result.
+     * @throws IOException If reading the member class fails.
+     * @throws ReflectiveOperationException If defining the hidden class fails.
+     * @see #hiddenIntegerList()
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesOuterWildcardCaptureMapHiddenMember() throws IOException, ReflectiveOperationException {
+        final Class<?> member = hiddenIntegerList();
+        final Type integers = TypeUtils.parameterize(List.class, Integer.class);
+        return Stream.of(
+                Arguments.of(member, List.class, false),
+                Arguments.of(List.class, member, false),
+                Arguments.of(member, integers, true),
+                Arguments.of(integers, member, true));
     }
 
     /**
@@ -3718,6 +3798,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * </p>
      *
      * <p>
+     * For {@code D extends List<? extends List<? extends List<? extends Number>>>}, the upper bound
+     * {@code List<? extends List<List>>} fixes the innermost element type to raw {@code List}, while
+     * {@code List<List<? extends List>>} fixes the entire middle type to {@code List<? extends List>}.
+     * Neither satisfies the bound without unchecked conversion. Replacing the raw {@code List} with {@code List<Integer>}
+     * makes both cases legal (JLS 4.5.1, 4.10.2, 5.1.9, and 5.1.10).
+     * </p>
+     *
+     * <p>
      * In {@code RawListsChild<Integer>}, the raw superclass erases the inherited element type (JLS 4.8).
      * The same erasure applies to {@code Outer.ListMember} when its owner is raw, including through inheritance.
      * Both {@code Outer.ListMember.class} and {@code TypeUtils.parameterize(Outer.ListMember.class)} represent that raw member.
@@ -3737,6 +3825,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
     @ParameterizedTest(name = "{0} = ? extends {1}: {2}")
@@ -3744,6 +3833,73 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesOuterWildcardCapture(final TypeVariable<?> variable, final Type upperBound, final boolean expected) {
         final Type wildcard = TypeUtils.wildcardType().withUpperBounds(upperBound).build();
         assertEquals(expected, TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, wildcard)));
+    }
+
+    /**
+     * Tests that an unresolved member owner does not prevent checking the other argument of a nested map.
+     *
+     * <p>
+     * The member inherits {@code List<Integer>} independently of its owner. In either argument order, raw {@code List}
+     * still requires unchecked conversion to satisfy the other bound (JLS 4.10.2 and 5.1.9).
+     * </p>
+     *
+     * @param error The expected error when resolving the member's declaring class.
+     * @param memberFirst Whether the member is the map key.
+     * @param other The other map argument.
+     * @param expected Whether the assignment satisfies the bound.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @ParameterizedTest(name = "{0}, memberFirst={1}, other={2}: {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesOuterWildcardCaptureMap(final Class<? extends LinkageError> error, final boolean memberFirst, final Type other,
+            final boolean expected) throws IOException {
+        final Class<?> type = WildcardUpperBounds.ListOwner.IntegerList.class;
+        final Class<?> member = error == NoClassDefFoundError.class ? new FixtureClassLoader().define(classBytes(type))
+                : loadWithUnsupportedDependency(type, WildcardUpperBounds.ListOwner.class);
+        assertWildcardMapArguments(memberFirst ? member : other, memberFirst ? other : member, expected);
+        assertThrows(error, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests a hidden member as the key or value of a nested map. Looking up its declaring class can throw
+     * {@link IncompatibleClassChangeError}. The member still inherits {@code List<Integer>}, and a raw
+     * {@code List} in the other position still fails the bound.
+     *
+     * @param key The map key type.
+     * @param value The map value type.
+     * @param expected Whether both assignments satisfy the bound.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://openjdk.org/jeps/371">JEP 371, Hidden Classes</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @EnabledForJreRange(min = JRE.JAVA_15)
+    @ParameterizedTest(name = "key={0}, value={1}: {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesOuterWildcardCaptureMapHiddenMember(final Type key, final Type value, final boolean expected) {
+        assertWildcardMapArguments(key, value, expected);
+    }
+
+    /**
+     * Tests that a nested member still supplies its inherited {@code List<Integer>} when its owner cannot be loaded.
+     *
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesOuterWildcardCaptureUnsupportedOwnerVersion() throws IOException {
+        final Class<?> member = loadWithUnsupportedDependency(WildcardUpperBounds.ListOwner.IntegerList.class, WildcardUpperBounds.ListOwner.class);
+        final TypeVariable<?> variable = NestedWildcardBounds.class.getTypeParameters()[7];
+        final Type inner = TypeUtils.parameterize(List.class, member);
+        for (final Type upper : new Type[] { listExtending(inner), TypeUtils.parameterize(List.class, inner) }) {
+            final Type wildcard = TypeUtils.wildcardType().withUpperBounds(upper).build();
+            assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, wildcard)));
+        }
+        assertThrows(UnsupportedClassVersionError.class, member::getDeclaringClass);
     }
 
     /**
@@ -3917,12 +4073,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(classes = { WildcardUpperBounds.Owner.class, WildcardUpperBounds.ListBound.class })
     void testTypesSatisfyVariablesWildcardHiddenMember(final Class<?> declaration) throws IOException, ReflectiveOperationException {
-        // Invoke the Java 15 API reflectively so the test still compiles on Java 8.
-        final Object options = Array.newInstance(Class.forName("java.lang.invoke.MethodHandles$Lookup$ClassOption"), 0);
-        final Method defineHiddenClass = MethodHandles.Lookup.class.getMethod("defineHiddenClass", byte[].class, boolean.class, options.getClass());
-        final byte[] bytes = classBytes(WildcardUpperBounds.ListOwner.IntegerList.class);
-        final MethodHandles.Lookup lookup = (MethodHandles.Lookup) defineHiddenClass.invoke(MethodHandles.lookup(), bytes, false, options);
-        assertWildcardListElement(declaration, lookup.lookupClass());
+        assertWildcardListElement(declaration, hiddenIntegerList());
     }
 
     /**
