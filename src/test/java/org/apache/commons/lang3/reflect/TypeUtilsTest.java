@@ -822,6 +822,72 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         UpperBound<UpperBound<K, V>, ? extends List<? extends UpperBound<K, V>>> self;
     }
 
+    /**
+     * Declares field types for checking wildcard upper bounds through reflection.
+     *
+     * @param <P> The second argument of the nested {@code Pair}.
+     */
+    private static class WildcardUpperBounds<P extends List<Integer>> {
+
+        /**
+         * Restricts each list element to a subtype of {@code List<Integer>}.
+         *
+         * @param <E> A list of integers.
+         */
+        static class IntegerLists<E extends List<Integer>> extends ArrayList<E> {
+            private static final long serialVersionUID = 1L;
+        }
+
+        /**
+         * Declares a nested wildcard bound on a list of lists.
+         *
+         * @param <T> A list of lists of numbers.
+         */
+        static class ListBound<T extends List<? extends List<? extends Number>>> {
+        }
+
+        /**
+         * Declares independent bounds on an owner and its member class.
+         *
+         * @param <K> The owner's list type.
+         */
+        static class Owner<K extends List<?>> extends ArrayList<Integer> {
+            private static final long serialVersionUID = 1L;
+
+            /**
+             * Declares a bound independent of the owner's type parameter.
+             *
+             * @param <V> A list of integers.
+             */
+            class Inner<V extends List<Integer>> {
+            }
+        }
+
+        /**
+         * Declares independent bounds on two parameters of the same class.
+         *
+         * @param <K> A list of any element type.
+         * @param <V> A list of integers.
+         */
+        static class Pair<K extends List<?>, V extends List<Integer>> extends ArrayList<Integer> {
+            private static final long serialVersionUID = 1L;
+        }
+
+        /**
+         * Inherits a list of raw lists when parameterized.
+         *
+         * @param <E> An unused parameter that allows raw use of this class.
+         */
+        static class RawLists<E> extends ArrayList<List> {
+            private static final long serialVersionUID = 1L;
+        }
+
+        ListBound<IntegerLists<? extends List>> inherited = new ListBound<>();
+        ListBound<? extends RawLists> rawUpper;
+        Owner<? extends List<String>>.Inner<Owner<? extends List>> withOwner = new Owner<List<String>>().new Inner<Owner<? extends List>>();
+        Pair<? extends List<String>, Pair<? extends List, P>> withoutOwner = new Pair<List<String>, Pair<? extends List, P>>();
+    }
+
     public static Comparable<Integer> intComparable;
 
     public static Comparable<Long> longComparable;
@@ -3210,6 +3276,31 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that independent bounds hold both separately and together, including when the owner declares {@code K}.
+     *
+     * <p>
+     * The argument for {@code V} is another parameterization of {@code Owner} or {@code Pair}. Both classes extend
+     * {@code ArrayList<Integer>} regardless of their first argument. The assignment for {@code K} therefore has no effect
+     * on whether {@code V} satisfies {@code List<Integer>} (JLS 4.5 and 4.10.2).
+     * </p>
+     *
+     * @param field The field declaring the two independent assignments.
+     * @throws NoSuchFieldException If the field does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "withOwner", "withoutOwner" })
+    void testTypesSatisfyVariablesIndependentWildcardBounds(final String field) throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) WildcardUpperBounds.class.getDeclaredField(field).getGenericType();
+        final Map<TypeVariable<?>, Type> assignments = TypeUtils.getTypeArguments(type);
+        assertEquals(2, assignments.size(), type::toString);
+        assignments.forEach((variable, argument) ->
+                assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, argument)), variable::getName));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments), type::toString);
+    }
+
+    /**
      * Tests an array type introduced by a superclass when {@code K} already has 255 dimensions.
      *
      * <p>
@@ -3230,6 +3321,26 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final ParameterizedType candidate = TypeUtils.parameterize(List.class, elementType);
         final ParameterizedType type = TypeUtils.parameterize(InheritedArrayLowerBound.class, componentType, candidate);
         assertEquals(expected, TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
+     * Tests that capture preserves the declared element bound when determining an inherited list type.
+     *
+     * <p>
+     * For {@code IntegerLists<? extends List>}, the captured element type is bounded by both raw {@code List} and the
+     * declared bound {@code List<Integer>} (JLS 5.1.10). The inherited list therefore satisfies
+     * {@code List<? extends List<? extends Number>>} (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @throws NoSuchFieldException If the field declaring the parameterized type does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesInheritedWildcardCapture() throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) WildcardUpperBounds.class.getDeclaredField("inherited").getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
     }
 
     /**
@@ -3322,6 +3433,26 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesRawListInWildcardBounds(final TypeVariable<?> variable, final Type elementType, final boolean expected) {
         final Type candidate = TypeUtils.parameterize(List.class, elementType);
         assertEquals(expected, TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
+    }
+
+    /**
+     * Tests the field declaration {@code ListBound<? extends RawLists>}.
+     *
+     * <p>
+     * The direct superclass of raw {@code RawLists} is raw {@code ArrayList} (JLS 4.8). Capture combines the explicit
+     * upper bound {@code RawLists} with the declared bound {@code List<? extends List<? extends Number>>} (JLS 4.5 and 5.1.10).
+     * The declaration does not require {@code RawLists} itself to be a subtype of that parameterized list.
+     * </p>
+     *
+     * @throws NoSuchFieldException If the field declaring the parameterized type does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesRawWildcardUpperBound() throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) WildcardUpperBounds.class.getDeclaredField("rawUpper").getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
     }
 
     /**
