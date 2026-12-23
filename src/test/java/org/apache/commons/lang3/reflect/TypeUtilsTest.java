@@ -556,11 +556,13 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param <I> A list of inner classes whose enclosing type has a numeric type argument.
      * @param <T> A class whose type argument is a subtype of {@code List<String>}.
      * @param <D> A list of lists of lists of numbers.
+     * @param <V> A map with unrestricted keys and lists of integers as values.
      */
     private static class NestedWildcardBounds<C extends List<? extends Comparable<?>>, L extends List<? extends List<? extends Number>>,
             M extends Map<String, ? extends List<? extends Number>>, K extends List<? extends Class<?>>,
             S extends List<? extends NestedWildcardBounds.Box<? extends Number>>, I extends List<? extends Outer<? extends Number>.Inner>,
-            T extends Class<? extends List<String>>, D extends List<? extends List<? extends List<? extends Number>>>> {
+            T extends Class<? extends List<String>>, D extends List<? extends List<? extends List<? extends Number>>>,
+            V extends Map<?, ? extends List<Integer>>> {
 
         /**
          * A static nested class with an independent type parameter.
@@ -571,6 +573,10 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             // empty
         }
 
+        ArrayList<List<Integer>> arrayListOfIntegerLists;
+        ArrayList<List> arrayListOfRawLists;
+        HashMap<List, List<Integer>> hashMapWithRawKey;
+        HashMap<List<Integer>, List> hashMapWithRawValue;
         List<ArrayList<Integer>> integerArrayLists;
         Map<String, ArrayList<Integer>> integerArrayListsByString;
         List<Box<Integer>> integerBoxes;
@@ -582,6 +588,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         List<Integer> integers;
         List<Class<? extends Number>> numberClasses;
         List<Object> objects;
+        List<List> rawLists;
         List<Box<String>> stringBoxes;
         List<Outer<String>.Inner> stringInners;
         Class<List<String>> stringListClass;
@@ -1085,9 +1092,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("C", "timeUnits", true),
                 Arguments.of("C", "objects", false),
                 Arguments.of("C", "stringLists", false),
+                Arguments.of("L", "arrayListOfIntegerLists", true),
+                Arguments.of("L", "arrayListOfRawLists", false),
                 Arguments.of("L", "integerLists", true),
                 Arguments.of("L", "integerArrayLists", true),
                 Arguments.of("L", "stringLists", false),
+                Arguments.of("L", "rawLists", false),
                 Arguments.of("L", "strings", false),
                 Arguments.of("M", "integerListsByString", true),
                 Arguments.of("M", "integerArrayListsByString", true),
@@ -1101,7 +1111,9 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("I", "integerInners", true),
                 Arguments.of("I", "stringInners", false),
                 Arguments.of("T", "stringListClass", true),
-                Arguments.of("T", "variableListClass", false));
+                Arguments.of("T", "variableListClass", false),
+                Arguments.of("V", "hashMapWithRawKey", true),
+                Arguments.of("V", "hashMapWithRawValue", false));
     }
 
     /**
@@ -1307,6 +1319,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type map = TypeUtils.parameterize(Map.class, String.class, List.class);
         return Stream.of(
                 Arguments.of(variables[0], List.class, true),
+                Arguments.of(variables[1], Map.class, false),
                 Arguments.of(variables[1], map, true));
     }
 
@@ -3032,8 +3045,20 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * Tests wildcard containment within parameterized bounds.
      *
      * <p>
+     * For {@code V extends Map<?, ? extends List<Integer>>}, the key and value types of a {@code HashMap} must each satisfy
+     * their corresponding wildcard (JLS 4.5.1 and 4.10.2). The unbounded key wildcard accepts raw {@code List}, but the value
+     * wildcard requires a subtype of {@code List<Integer>}.
+     * </p>
+     *
+     * <p>
+     * Since {@code ArrayList<E>} implements {@code List<E>} (JLS 4.10.2), the bound check for {@code ArrayList<List<Integer>>}
+     * uses {@code List<List<Integer>>}. For {@code ArrayList<List>}, the corresponding supertype is {@code List<List>}.
+     * </p>
+     *
+     * <p>
      * For {@code L extends List<? extends List<? extends Number>>}, the element type must be a subtype of {@code List<? extends Number>}
      * (JLS 4.5, 4.5.1, and 4.10.2). Both {@code List<Integer>} and {@code ArrayList<Integer>} qualify.
+     * Raw {@code List} would require unchecked conversion (JLS 4.8 and 5.1.9).
      * </p>
      *
      * @param variableName The type parameter whose bound is checked.
@@ -3042,7 +3067,9 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @throws NoSuchFieldException If the named field does not exist.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      */
     @ParameterizedTest(name = "{0} = {1}: {2}")
     @MethodSource
@@ -3418,8 +3445,8 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * Tests wildcard containment when the bound explicitly uses raw {@code List} (JLS 4.5.1 and 4.8).
      *
      * <p>
-     * For {@code ? super List}, the candidate element type is raw {@code List}. For {@code ? extends Map<String, List>},
-     * the candidate element type is {@code Map<String, List>}. Each matches its bound (JLS 4.5.1).
+     * Raw {@code List} satisfies {@code ? super List}. For {@code ? extends Map<String, List>}, the value type is raw, but the map itself is parameterized.
+     * A raw {@code Map} would require unchecked conversion to {@code Map<String, List>} (JLS 5.1.9).
      * </p>
      *
      * @param variable The type variable whose bound is checked.
@@ -3427,6 +3454,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param expected Whether the candidate satisfies the bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      */
     @ParameterizedTest(name = "{0} = List<{1}>: {2}")
     @MethodSource
