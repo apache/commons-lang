@@ -193,6 +193,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-1857" type="fix" dev="ggregory" due-to="James Carman, Gary Gregory">Fix TypeUtils.isAssignable(Type, Type) rejecting generic arrays as Cloneable and Serializable (#1944).</action>
     <action issue="LANG-1857" type="fix" dev="ggregory" due-to="James Carman, Gary Gregory">Prevent boxing, unboxing, and primitive widening when TypeUtils.isAssignable(Type, Type) compares array component types (#1944).</action>
     <action issue="LANG-1857" type="fix" dev="ggregory" due-to="James Carman, Gary Gregory">Prevent TypeUtils.isAssignable(Type, Type) from applying unchecked conversion to raw type arguments when checking wildcard bounds (#1944).</action>
+    <action issue="LANG-1857" type="fix" dev="ggregory" due-to="James Carman, Gary Gregory">Fix TypeUtils.typesSatisfyVariables(Map) accepting fixed raw type arguments that require unchecked conversion to satisfy a wildcard upper bound (#1944).</action>
     <!-- ADD -->
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>

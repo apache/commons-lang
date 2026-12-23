@@ -997,6 +997,45 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether a fixed raw argument would require unchecked conversion to satisfy a wildcard upper bound.
+     *
+     * @param type The candidate parameterized type already checked for assignability to the bound.
+     * @param bound The declared bound of the type variable.
+     * @return Whether a raw argument occupies a position requiring a parameterized upper bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    private static boolean hasUncheckedTypeArgument(final ParameterizedType type, final ParameterizedType bound) {
+        final Type[] bounds = bound.getActualTypeArguments();
+        Type[] arguments = null;
+        for (int i = 0; i < bounds.length; i++) {
+            if (!(bounds[i] instanceof WildcardType)) {
+                continue;
+            }
+            if (arguments == null) {
+                // Resolve the arguments once, in the order of the bound's type parameters (JLS 4.10.2).
+                final Class<?> boundClass = getRawType(bound);
+                if (boundClass.equals(type.getRawType())) {
+                    arguments = type.getActualTypeArguments();
+                } else {
+                    final Map<TypeVariable<?>, Type> inherited = getTypeArguments(type, boundClass);
+                    arguments = Arrays.stream(boundClass.getTypeParameters()).map(inherited::get).toArray(Type[]::new);
+                }
+            }
+            if (!isRawGenericClass(arguments[i])) {
+                continue;
+            }
+            for (final Type upper : ((WildcardType) bounds[i]).getUpperBounds()) {
+                if (upper instanceof ParameterizedType && ((ParameterizedType) upper).getActualTypeArguments().length > 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Tests whether the specified type denotes an array type.
      *
      * @param type The type to be checked.
@@ -1862,13 +1901,26 @@ public class TypeUtils {
     }
 
     /**
-     * Determines whether or not specified types satisfy the bounds of their mapped type variables. When a type parameter extends another (such as
-     * {@code <T, S extends T>}), uses another as a type parameter (such as {@code <T, S extends Comparable>>}), or otherwise depends on another type variable
-     * to be specified, the dependencies must be included in {@code typeVarAssigns}.
+     * Tests whether the specified types satisfy the bounds of their mapped type variables.
+     *
+     * <p>
+     * If a bound depends on another type variable, as in {@code <T, S extends T>} or {@code <T, S extends Comparable<T>>},
+     * include that variable in {@code typeVariableMap}.
+     * </p>
+     *
+     * <p>
+     * For example, {@code List<List<Integer>>} satisfies {@code List<? extends List<? extends Number>>}.
+     * {@code List<List>} fails because raw {@code List} would require unchecked conversion to {@code List<? extends Number>}.
+     * Wildcard containment requires subtyping (JLS 4.5.1 and 4.10.2).
+     * </p>
      *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
      * @return whether or not the types can be assigned to their respective type variables.
      * @throws NullPointerException Thrown if {@code typeVariableMap} is {@code null}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      */
     public static boolean typesSatisfyVariables(final Map<TypeVariable<?>, Type> typeVariableMap) {
         Objects.requireNonNull(typeVariableMap, "typeVariableMap");
@@ -1879,6 +1931,10 @@ public class TypeUtils {
             final Type type = entry.getValue();
             for (final Type bound : getImplicitBounds(typeVar)) {
                 if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
+                    return false;
+                }
+                if (type instanceof ParameterizedType && bound instanceof ParameterizedType
+                        && hasUncheckedTypeArgument((ParameterizedType) type, (ParameterizedType) bound)) {
                     return false;
                 }
             }
