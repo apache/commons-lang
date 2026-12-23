@@ -19,6 +19,7 @@ package org.apache.commons.lang3.reflect;
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Insets;
+import java.io.File;
 import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
@@ -41,6 +43,10 @@ import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -62,12 +68,14 @@ import java.util.stream.Stream;
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.ClassUtils;
+import org.apache.commons.lang3.SystemUtils;
 import org.apache.commons.lang3.reflect.testbed.Foo;
 import org.apache.commons.lang3.reflect.testbed.GenericParent;
 import org.apache.commons.lang3.reflect.testbed.GenericTypeHolder;
 import org.apache.commons.lang3.reflect.testbed.StringParameterizedChild;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -592,6 +600,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static class NestedWildcardLowerBound<K, V extends List<? super List<? extends K>>> {
     }
 
+    /**
+     * Inherits a list of lists whose element type has a declared upper bound.
+     *
+     * @param <E> The element type of the inner list.
+     */
+    private static class NumberLists<E extends Number> extends ArrayList<List<E>> {
+        private static final long serialVersionUID = 1L;
+    }
+
     private static class NumberTestImpl implements TestIF<Number> {
     }
 
@@ -676,11 +693,59 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Checks rotated type arguments in a separate JVM so a nonterminating lookup cannot hang the test suite.
+     *
+     * @param <X> The first type parameter.
+     * @param <Y> The second type parameter.
+     * @param <Z> The third type parameter.
+     */
+    public static final class Rotate<X, Y, Z> {
+
+        /**
+         * Declares an array lower bound involving {@code T extends Rotate}.
+         */
+        private static class ArrayBound<T extends Rotate, V extends List<? super T[]>> {
+        }
+
+        /**
+         * Declares a nested lower bound involving {@code T extends Rotate}.
+         */
+        private static class NestedBound<T extends Rotate, V extends List<? super List<? extends T>>> {
+        }
+
+        ArrayBound<Rotate<Y, Z, X>, List<Rotate<?, ?, ?>[]>> array;
+        NestedBound<Rotate<Y, Z, X>, List<List<? extends Rotate<?, ?, ?>>>> nested;
+
+        /**
+         * Checks the bounds of the named field without requiring JUnit in the child JVM.
+         *
+         * @param args The field name.
+         * @throws NoSuchFieldException If the field does not exist.
+         */
+        public static void main(final String[] args) throws NoSuchFieldException {
+            final ParameterizedType type = (ParameterizedType) Rotate.class.getDeclaredField(args[0]).getGenericType();
+            if (!TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type))) {
+                throw new AssertionError(type);
+            }
+            // The parent reads the log as UTF-8 regardless of the child JVM's output encoding.
+            final byte[] marker = ("Checked " + args[0]).getBytes(StandardCharsets.UTF_8);
+            System.out.write(marker, 0, marker.length);
+            System.out.flush();
+        }
+    }
+
+    /**
      * Declares a wildcard bound that refers to a static nested class.
      */
     private static class StaticBound<T extends List<? extends StaticBound.Box<?>>> {
         static class Box<E> {
         }
+    }
+
+    /**
+     * Inherits {@code Outer<String>.Inner} through a parameterized superclass.
+     */
+    private static class StringOuterChild extends Outer<String> {
     }
 
     /**
@@ -690,6 +755,30 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      */
     private static class SuperLists<E> extends ArrayList<List<? super E>> {
         private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Declares valid assignments in which the second type argument is the first type parameter.
+     *
+     * @param <X> The first type parameter.
+     * @param <Y> The second type parameter.
+     */
+    private static class Swap<X, Y> {
+
+        /**
+         * Declares an array lower bound involving {@code T extends Swap}.
+         */
+        private static class ArrayBound<T extends Swap, V extends List<? super T[]>> {
+        }
+
+        /**
+         * Declares a nested lower bound involving {@code T extends Swap}.
+         */
+        private static class NestedBound<T extends Swap, V extends List<? super List<? extends T>>> {
+        }
+
+        ArrayBound<Swap<Y, X>, List<Swap<?, ? extends X>[]>> array;
+        NestedBound<Swap<Y, X>, List<List<? extends Swap<?, ? extends X>>>> nested;
     }
 
     public class Tester implements This<String, B> {
@@ -992,6 +1081,19 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies array and nested lower bounds for an assignment with a cyclic owner.
+     *
+     * @return The variable to check and the candidate list element type.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesCyclicOwner() {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        return Stream.of(
+                Arguments.of(variables[1], TypeUtils.genericArrayType(strings)),
+                Arguments.of(variables[2], listExtending(strings)));
+    }
+
+    /**
      * Supplies concrete and wildcard candidates for lower bounds involving a variable declared with a raw list bound.
      *
      * @return The variable to check, the assignment for {@code T}, the candidate element type, and the expected result.
@@ -1008,6 +1110,32 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(variables[1], strings, superArray, true),
                 Arguments.of(variables[2], strings, nested, true),
                 Arguments.of(variables[2], strings, superNested, true));
+    }
+
+    /**
+     * Supplies equivalent array representations inside an invariant list argument.
+     *
+     * <p>
+     * Reflection represents {@code int[]} and {@code String[]} as classes. Commons Lang also supports a synthetic {@link GenericArrayType} for each.
+     * Both representations denote the same array type, so switching between them must preserve the type argument of {@code List} (JLS 4.3.4 and 4.5.1).
+     * </p>
+     *
+     * @return The variable to check, the assignment for {@code T}, the candidate element type, and the expected result.
+     * @see TypeUtils#genericArrayType(Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.3.4">JLS 4.3.4, When Reference Types Are the Same</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDependentListBoundsMixedArrays() {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        return Stream.of(int[].class, String[].class).flatMap(array -> {
+            final Type reflected = TypeUtils.parameterize(List.class, array);
+            final Type synthetic = TypeUtils.parameterize(List.class, TypeUtils.genericArrayType(array.getComponentType()));
+            return Stream.of(
+                    Arguments.of(variables[1], reflected, TypeUtils.genericArrayType(synthetic), true),
+                    Arguments.of(variables[1], synthetic, TypeUtils.genericArrayType(reflected), true),
+                    Arguments.of(variables[2], reflected, listExtending(synthetic), true),
+                    Arguments.of(variables[2], synthetic, listExtending(reflected), true));
+        });
     }
 
     /**
@@ -1033,8 +1161,19 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * For {@code SuperLists<? super Integer>}, the capture of the type argument for {@code E} has lower bound {@code Integer} (JLS 5.1.10).
      * </p>
      *
+     * <p>
+     * For {@code ArrayValues<? super Number>}, the capture {@code C} is a supertype of {@code Number}, so {@code Integer[]} is a subtype of {@code C[]}
+     * (JLS 4.10.3). The inherited {@code List<C[]>} therefore satisfies {@code List<? super Integer[]>}.
+     * </p>
+     *
+     * <p>
+     * For both {@code NumberLists<?>} and {@code NumberLists<? super Integer>}, the capture {@code C} retains the declared upper bound {@code Number}.
+     * The inherited {@code List<List<C>>} therefore satisfies {@code List<? extends List<? extends Number>>} (JLS 4.10.2 and 5.1.10).
+     * </p>
+     *
      * @return The variable to check, the assignment for {@code T}, the candidate element type, and the expected result.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
     static Stream<Arguments> testTypesSatisfyVariablesInheritedDependentListBounds() {
@@ -1043,13 +1182,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type superInteger = TypeUtils.wildcardType().withLowerBounds(Integer.class).build();
         final Type upper = TypeUtils.parameterize(ExtendsLists.class, extendsNumber);
         final Type lower = TypeUtils.parameterize(SuperLists.class, superInteger);
+        final Type arrays = TypeUtils.parameterize(ArrayValues.class, TypeUtils.wildcardType().withLowerBounds(Number.class).build());
+        final Type integerArrays = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(Integer[].class).build());
+        final Type anyNumbers = TypeUtils.parameterize(NumberLists.class, TypeUtils.WILDCARD_ALL);
+        final Type superIntegers = TypeUtils.parameterize(NumberLists.class, superInteger);
         final Type numbers = listExtending(listExtending(Number.class));
         final Type integers = listExtending(TypeUtils.parameterize(List.class, superInteger));
         return Stream.of(
                 Arguments.of(variables[1], upper, TypeUtils.genericArrayType(numbers), true),
                 Arguments.of(variables[1], lower, TypeUtils.genericArrayType(integers), true),
                 Arguments.of(variables[2], upper, listExtending(numbers), true),
-                Arguments.of(variables[2], lower, listExtending(integers), true));
+                Arguments.of(variables[2], lower, listExtending(integers), true),
+                Arguments.of(variables[1], arrays, TypeUtils.genericArrayType(integerArrays), true),
+                Arguments.of(variables[2], arrays, listExtending(integerArrays), true),
+                Arguments.of(variables[1], anyNumbers, TypeUtils.genericArrayType(numbers), true),
+                Arguments.of(variables[2], anyNumbers, listExtending(numbers), true),
+                Arguments.of(variables[1], superIntegers, TypeUtils.genericArrayType(numbers), true),
+                Arguments.of(variables[2], superIntegers, listExtending(numbers), true));
     }
 
     /**
@@ -1066,14 +1215,16 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
-     * Supplies upper and lower wildcard bounds for members inherited from raw superclasses.
+     * Supplies upper and lower wildcard bounds for members inherited from raw and parameterized superclasses.
      *
      * <p>
      * {@code RawOuterChild.Inner} and {@code GenericRawOuterChild<String>.Inner} both denote raw {@code Outer.Inner} (JLS 4.8 and 8.5).
+     * {@code StringOuterChild.Inner} denotes {@code Outer<String>.Inner}, including when it qualifies {@code Deep} (JLS 4.5.2).
      * Reflection reports the declaring class, so the tests use {@link TypeUtils#parameterizeWithOwner(Type, Class, Type...)} to retain the subclass.
      * </p>
      *
      * @return The declaration, the assignment for {@code T}, the candidate list element type, and the expected result.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
      */
@@ -1081,13 +1232,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type raw = TypeUtils.parameterizeWithOwner(RawOuterChild.class, Outer.Inner.class);
         final Type genericRaw = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(GenericRawOuterChild.class, String.class), Outer.Inner.class);
         final Type deepRaw = TypeUtils.parameterizeWithOwner(raw, Outer.Inner.Deep.class);
+        final Type declared = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(Outer.class, String.class), Outer.Inner.class);
+        final Type inherited = TypeUtils.parameterizeWithOwner(StringOuterChild.class, Outer.Inner.class);
+        final Type synthetic = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(StringOuterChild.class), Outer.Inner.class);
+        final Type deepDeclared = TypeUtils.parameterizeWithOwner(declared, Outer.Inner.Deep.class);
+        final Type deepInherited = TypeUtils.parameterizeWithOwner(inherited, Outer.Inner.Deep.class);
         return Stream.of(
                 Arguments.of(ChainedUpperBound.class, raw, Outer.Inner.class, true),
                 Arguments.of(ChainedUpperBound.class, genericRaw, Outer.Inner.class, true),
                 Arguments.of(ChainedUpperBound.class, deepRaw, Outer.Inner.Deep.class, true),
                 Arguments.of(ChainedLowerBound.class, Outer.Inner.class, raw, true),
                 Arguments.of(ChainedLowerBound.class, Outer.Inner.class, genericRaw, true),
-                Arguments.of(ChainedLowerBound.class, Outer.Inner.Deep.class, deepRaw, true));
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.Deep.class, deepRaw, true),
+                Arguments.of(ChainedUpperBound.class, declared, inherited, true),
+                Arguments.of(ChainedLowerBound.class, inherited, declared, true),
+                Arguments.of(ChainedUpperBound.class, declared, synthetic, true),
+                Arguments.of(ChainedLowerBound.class, synthetic, declared, true),
+                Arguments.of(ChainedUpperBound.class, deepDeclared, deepInherited, true),
+                Arguments.of(ChainedLowerBound.class, deepInherited, deepDeclared, true));
     }
 
     /**
@@ -2942,6 +3104,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that checking a dependent lower bound terminates when a custom type reports itself as its owner.
+     *
+     * <p>
+     * This malformed owner chain cannot occur in Java source. Only termination without an exception or stack overflow is required.
+     * </p>
+     *
+     * @param variable The variable whose bound is checked.
+     * @param element The candidate list element type.
+     */
+    @ParameterizedTest(name = "{0} = List<{1}>")
+    @MethodSource
+    void testTypesSatisfyVariablesCyclicOwner(final TypeVariable<?> variable, final Type element) {
+        final CyclicParameterizedType cyclic = new CyclicParameterizedType(List.class, String.class);
+        cyclic.setOwnerType(cyclic);
+        final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
+        assignments.put(DependentListBounds.class.getTypeParameters()[0], cyclic);
+        assignments.put(variable, TypeUtils.parameterize(List.class, element));
+        assertDoesNotThrow(() -> TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
      * Tests substitution of {@code T extends List} in a generic array or nested wildcard before checking the lower bound.
      *
      * <p>
@@ -2958,8 +3141,9 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
      */
-    @ParameterizedTest(name = "{0} = List<{2}>, T = {1}: {3}")
-    @MethodSource({ "testTypesSatisfyVariablesDependentListBounds", "testTypesSatisfyVariablesInheritedDependentListBounds" })
+    @ParameterizedTest(name = "[{index}] {0} = List<{2}>, T = {1}: {3}")
+    @MethodSource({ "testTypesSatisfyVariablesDependentListBounds", "testTypesSatisfyVariablesInheritedDependentListBounds",
+            "testTypesSatisfyVariablesDependentListBoundsMixedArrays" })
     void testTypesSatisfyVariablesDependentListBounds(final TypeVariable<?> variable, final Type assignment, final Type element, final boolean expected) {
         final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
         assignments.put(DependentListBounds.class.getTypeParameters()[0], assignment);
@@ -3082,6 +3266,63 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that rotating three type arguments preserves both dependent lower bounds.
+     *
+     * <p>
+     * Substitution is simultaneous (JLS 4.5). The type {@code Rotate<Y, Z, X>} is a subtype of {@code Rotate<?, ?, ?>} (JLS 4.5.1 and 4.10.2).
+     * Following the assignments transitively can loop indefinitely, so the check runs in a child JVM with a timeout.
+     * </p>
+     *
+     * @param field The field declaring the array or nested lower bound.
+     * @param tempDir The directory for the child's output.
+     * @throws Exception If class locations cannot be resolved, the child process or its log cannot be accessed, or waiting is interrupted.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "array", "nested" })
+    void testTypesSatisfyVariablesRotatedArguments(final String field, @TempDir final Path tempDir) throws Exception {
+        final Path java = Paths.get(System.getProperty("java.home"), "bin", SystemUtils.IS_OS_WINDOWS ? "java.exe" : "java");
+        // Reflection loads the enclosing test class, whose superclass may be in a separate output directory.
+        final String classPath = Paths.get(Rotate.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
+                + Paths.get(AbstractLangTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
+                + Paths.get(TypeUtils.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        final Path log = tempDir.resolve("rotate.log");
+        final Process process = new ProcessBuilder(java.toString(), "-cp", classPath, Rotate.class.getName(), field)
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(15, TimeUnit.SECONDS), "Checking the " + field + " bound timed out");
+            final String output = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+            assertEquals(0, process.exitValue(), output);
+            assertTrue(output.contains("Checked " + field), output);
+        } finally {
+            process.destroyForcibly();
+            assertTrue(process.waitFor(10, TimeUnit.SECONDS), "The child JVM must terminate even if the test fails");
+        }
+    }
+
+    /**
+     * Tests that swapping two type arguments preserves their identities in dependent lower bounds.
+     *
+     * <p>
+     * The second argument of {@code Swap<Y, X>} remains {@code X} after simultaneous substitution (JLS 4.5).
+     * It therefore satisfies {@code ? extends X} in {@code Swap<?, ? extends X>} (JLS 4.5.1).
+     * </p>
+     *
+     * @param field The field declaring the array or nested lower bound.
+     * @throws NoSuchFieldException If the field does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "array", "nested" })
+    void testTypesSatisfyVariablesSwappedArguments(final String field) throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) Swap.class.getDeclaredField(field).getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
      * Tests upper and lower wildcard bounds when a non-generic type is represented by a synthetic {@link ParameterizedType}.
      *
      * <p>
@@ -3108,7 +3349,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      */
-    @ParameterizedTest(name = "{0}, T = {1}, V = List<{2}>: {3}")
+    @ParameterizedTest(name = "[{index}] {0}, T = {1}, V = List<{2}>: {3}")
     @MethodSource({ "testTypesSatisfyVariablesSyntheticNonGenericType", "testTypesSatisfyVariablesSyntheticRawOwner",
             "testTypesSatisfyVariablesSyntheticInheritedOwner" })
     void testTypesSatisfyVariablesSyntheticNonGenericType(final Class<?> declaration, final Type bound, final Type elementType, final boolean expected) {
