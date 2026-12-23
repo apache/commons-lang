@@ -126,19 +126,22 @@ public class ThresholdCircuitBreaker extends AbstractCircuitBreaker<Long> {
      */
     @Override
     public boolean incrementAndCheckState(final Long increment) {
-        if (threshold == 0) {
-            open();
-        }
         final long delta = increment.longValue();
         if (delta < 0) {
             throw new IllegalArgumentException("Increment must not be negative: " + delta);
         }
-        final long used = this.used.accumulateAndGet(delta, (current, add) -> {
-            final long next = current + add;
-            // Both operands are non-negative, so overflow shows up as a decrease: saturate.
-            return next < current ? Long.MAX_VALUE : next;
-        });
-        if (used > threshold || used == Long.MAX_VALUE) {
+        if (threshold == 0) {
+            open();
+        }
+        long current;
+        long next;
+        boolean overflow;
+        do {
+            current = this.used.get();
+            overflow = current > Long.MAX_VALUE - delta;
+            next = overflow ? Long.MAX_VALUE : current + delta;
+        } while (!this.used.compareAndSet(current, next));
+        if (overflow || next > threshold) {
             open();
         }
         return checkState();
