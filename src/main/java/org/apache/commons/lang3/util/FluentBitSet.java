@@ -517,6 +517,15 @@ public final class FluentBitSet implements Cloneable, Serializable {
      * @return {@code this} instance.
      */
     public FluentBitSet setInclusive(final int fromIndex, final int toIndex) {
+        if (fromIndex < 0) {
+            throw new IndexOutOfBoundsException("fromIndex < 0: " + fromIndex);
+        }
+        if (toIndex < 0) {
+            throw new IndexOutOfBoundsException("toIndex < 0: " + toIndex);
+        }
+        if (fromIndex > toIndex) {
+            throw new IndexOutOfBoundsException("fromIndex: " + fromIndex + " > toIndex: " + toIndex);
+        }
         if (toIndex == Integer.MAX_VALUE) {
             // toIndex + 1 would overflow to Integer.MIN_VALUE.
             bitSet.set(fromIndex, toIndex);
