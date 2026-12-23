@@ -67,6 +67,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
@@ -939,6 +940,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Declares wildcard lower bounds for a non-generic class and a raw class.
+     *
+     * @param <S> A list whose element type is a supertype of {@code String}.
+     * @param <A> A list whose element type is a supertype of raw {@code ArrayList}.
+     */
+    private static class WildcardLowerBounds<S extends List<? super String>, A extends List<? super ArrayList>> {
+    }
+
+    /**
      * Declares field types for checking wildcard upper bounds through reflection.
      *
      * @param <P> The second argument of the nested {@code Pair}.
@@ -1579,7 +1589,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final TypeVariable<?>[] variables = NestedWildcardBounds.class.getTypeParameters();
         final TypeVariable<?> lists = variables[1];
         final TypeVariable<?> nestedLists = variables[7];
-        final TypeVariable<?> maps = RawListBounds.class.getTypeParameters()[1];
+        final TypeVariable<?>[] rawBounds = RawListBounds.class.getTypeParameters();
         final Type rawLists = TypeUtils.parameterize(List.class, List.class);
         final Type listOfIntegers = TypeUtils.parameterize(List.class, Integer.class);
         final Type genericRawOwner = TypeUtils.parameterize(GenericRawOuterChild.class, String.class);
@@ -1597,8 +1607,10 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(lists, TypeUtils.parameterize(List.class, Outer.IntegerList.class), false),
                 Arguments.of(lists, TypeUtils.parameterize(List.class, integerList), true),
                 Arguments.of(lists, listExtending(String.class), false),
-                Arguments.of(maps, listExtending(Map.class), true),
-                Arguments.of(maps, TypeUtils.parameterize(List.class, Map.class), false),
+                Arguments.of(rawBounds[0], TypeUtils.parameterize(List.class, listOfIntegers), false),
+                Arguments.of(rawBounds[0], TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(listOfIntegers).build()), true),
+                Arguments.of(rawBounds[1], listExtending(Map.class), true),
+                Arguments.of(rawBounds[1], TypeUtils.parameterize(List.class, Map.class), false),
                 Arguments.of(nestedLists, listExtending(listExtending(List.class)), true),
                 Arguments.of(nestedLists, listExtending(TypeUtils.parameterize(List.class, listOfIntegers)), true),
                 Arguments.of(nestedLists, listExtending(rawLists), false),
@@ -1645,11 +1657,29 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      */
     static Stream<Arguments> testTypesSatisfyVariablesRawListInWildcardBounds() {
         final TypeVariable<?>[] variables = RawListBounds.class.getTypeParameters();
+        final Type integers = TypeUtils.parameterize(List.class, Integer.class);
         final Type map = TypeUtils.parameterize(Map.class, String.class, List.class);
         return Stream.of(
+                Arguments.of(variables[0], integers, false),
                 Arguments.of(variables[0], List.class, true),
+                Arguments.of(variables[0], TypeUtils.parameterize(Collection.class, Integer.class), false),
+                Arguments.of(variables[0], Collection.class, true),
+                Arguments.of(variables[0], TypeUtils.wildcardType().withLowerBounds(integers).build(), false),
+                Arguments.of(variables[0], TypeUtils.wildcardType().withLowerBounds(Collection.class).build(), true),
                 Arguments.of(variables[1], Map.class, false),
                 Arguments.of(variables[1], map, true));
+    }
+
+    /**
+     * Supplies both type argument resolution failures for fixed and lower-bounded wildcard arguments.
+     *
+     * @return The exception class and whether to use a wildcard.
+     * @see ParameterizedType#getActualTypeArguments()
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesRawLowerBoundUnresolvedArguments() {
+        return Stream.of(TypeNotPresentException.class, MalformedParameterizedTypeException.class).flatMap(failure -> Stream.of(
+                Arguments.of(failure, false),
+                Arguments.of(failure, true)));
     }
 
     /**
@@ -3779,6 +3809,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that {@code List<Comparable<String>>} satisfies {@code List<? super String>}.
+     *
+     * <p>
+     * The non-generic class {@code String} implements {@code Comparable<String>}, so the lower bound is a subtype of the
+     * candidate element type without unchecked conversion (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesNonGenericLowerBound() {
+        final TypeVariable<?> variable = WildcardLowerBounds.class.getTypeParameters()[0];
+        final Type comparable = TypeUtils.parameterize(Comparable.class, String.class);
+        final Type candidate = TypeUtils.parameterize(List.class, comparable);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
+    }
+
+    /**
      * Tests capture of a wildcard assigned to a type variable with a nested wildcard bound.
      *
      * <p>
@@ -3795,6 +3844,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * <p>
      * In {@code Example<? extends List<List>>}, the element type is fixed to raw {@code List}. Capturing the outer wildcard
      * cannot narrow it to {@code List<Integer>} (JLS 4.5.1, 4.10.2, and 5.1.10).
+     * </p>
+     *
+     * <p>
+     * For {@code L extends List<? super List>}, the upper bound {@code List<List<Integer>>} fixes the element type to
+     * {@code List<Integer>}, which is not a supertype of raw {@code List}. The upper bound {@code List<? super List<Integer>>}
+     * permits {@code List<Object>}, which satisfies both bounds (JLS 4.5.1 and 5.1.10).
      * </p>
      *
      * <p>
@@ -3906,7 +3961,13 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * Tests wildcard containment when the bound explicitly uses raw {@code List} (JLS 4.5.1 and 4.8).
      *
      * <p>
-     * Raw {@code List} satisfies {@code ? super List}. For {@code ? extends Map<String, List>}, the value type is raw, but the map itself is parameterized.
+     * For {@code ? super List}, raw {@code List} is a subtype of raw {@code Collection}. Converting it to {@code List<Integer>} or
+     * {@code Collection<Integer>} requires unchecked conversion, so neither type can serve as the element type or its wildcard lower bound
+     * (JLS 4.5.1, 4.10.2, and 5.1.9).
+     * </p>
+     *
+     * <p>
+     * For {@code ? extends Map<String, List>}, the value type is raw, but the map itself is parameterized.
      * A raw {@code Map} would require unchecked conversion to {@code Map<String, List>} (JLS 5.1.9).
      * </p>
      *
@@ -3915,6 +3976,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param expected Whether the candidate satisfies the bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      */
     @ParameterizedTest(name = "{0} = List<{1}>: {2}")
@@ -3922,6 +3984,75 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesRawListInWildcardBounds(final TypeVariable<?> variable, final Type elementType, final boolean expected) {
         final Type candidate = TypeUtils.parameterize(List.class, elementType);
         assertEquals(expected, TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
+    }
+
+    /**
+     * Tests that {@code List<Serializable>} satisfies {@code List<? super ArrayList>} with a synthetic {@link ParameterizedType} for {@code Serializable}.
+     *
+     * <p>
+     * Raw {@code ArrayList} retains {@code Serializable} as a direct superinterface after erasure (JLS 4.8 and 4.10.2).
+     * Commons Lang can represent {@code Serializable} with an empty type argument list. The interface declares no type parameters,
+     * so satisfying the wildcard requires no unchecked conversion (JLS 4.5.1).
+     * </p>
+     *
+     * @see TypeUtils#parameterize(Class, Type...)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesRawLowerBoundSyntheticNonGenericType() {
+        final TypeVariable<?> variable = WildcardLowerBounds.class.getTypeParameters()[1];
+        final Type serializable = TypeUtils.parameterize(Serializable.class);
+        final Type candidate = TypeUtils.parameterize(List.class, serializable);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
+    }
+
+    /**
+     * Tests that checking {@code List<? super List>} does not resolve the type arguments of a parameterized list.
+     *
+     * <p>
+     * For both {@code List<List<T>>} and {@code List<? super List<T>>}, raw {@code List} would have to be a subtype of
+     * {@code List<T>} (JLS 4.5.1 and 4.10.2). The generic declaration alone rules this out, even when {@code T} cannot be resolved.
+     * </p>
+     *
+     * @param failure The exception class to use if the type arguments are requested.
+     * @param wildcard Whether the parameterized list is the lower bound of a wildcard.
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see TypeNotPresentException
+     * @see MalformedParameterizedTypeException
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "{0}, wildcard = {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesRawLowerBoundUnresolvedArguments(final Class<? extends RuntimeException> failure, final boolean wildcard) {
+        final AtomicBoolean argumentsRequested = new AtomicBoolean();
+        final ParameterizedType list = new ParameterizedType() {
+            @Override
+            public Type[] getActualTypeArguments() {
+                argumentsRequested.set(true);
+                if (failure == TypeNotPresentException.class) {
+                    throw new TypeNotPresentException("missing.Type", null);
+                }
+                throw new MalformedParameterizedTypeException();
+            }
+
+            @Override
+            public Type getOwnerType() {
+                return null;
+            }
+
+            @Override
+            public Type getRawType() {
+                return List.class;
+            }
+        };
+        final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(list).build() : list;
+        final Type candidate = TypeUtils.parameterize(List.class, element);
+        final TypeVariable<?> variable = RawListBounds.class.getTypeParameters()[0];
+        assertFalse(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
+        assertFalse(argumentsRequested.get(), "The raw declaration is sufficient to check the lower bound");
     }
 
     /**
