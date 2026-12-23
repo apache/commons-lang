@@ -20,16 +20,19 @@ import static org.apache.commons.lang3.LangAssertions.assertNullPointerException
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.IOException;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -253,6 +256,68 @@ class MultiBackgroundInitializerTest extends AbstractLangTest {
     @Test
     void testAddInitializerNullName() {
         assertNullPointerException(() -> initializer.addInitializer(null, createChildBackgroundInitializer()));
+    }
+
+    @Test
+    void testCloseChildThrowingNullCauseConcurrentException() throws Exception {
+        final ConcurrentException childException = new ConcurrentException("child close failure");
+        final AtomicBoolean siblingClosed = new AtomicBoolean();
+
+        final BackgroundInitializer<String> failingChild = new BackgroundInitializer<String>() {
+            @Override
+            public void close() throws ConcurrentException {
+                throw childException;
+            }
+
+            @Override
+            protected String initialize() {
+                return "failing";
+            }
+        };
+        final BackgroundInitializer<String> siblingChild = BackgroundInitializer.<String>builder()
+                .setInitializer(() -> "sibling")
+                .setCloser(v -> siblingClosed.set(true))
+                .get();
+
+        initializer.addInitializer("failing", failingChild);
+        initializer.addInitializer("sibling", siblingChild);
+        initializer.start();
+        initializer.get();
+
+        final ConcurrentException thrown = assertThrows(ConcurrentException.class, initializer::close);
+        assertTrue(siblingClosed.get(), "Sibling initializer must still be closed");
+        assertEquals(1, thrown.getSuppressed().length);
+        assertSame(childException, thrown.getSuppressed()[0]);
+    }
+
+    @Test
+    void testCloseNestedMultiBackgroundInitializerWithFailure() throws Exception {
+        final IOException ioException = new IOException("inner close failure");
+        final AtomicBoolean siblingClosed = new AtomicBoolean();
+
+        final BackgroundInitializer<String> failingInnerChild = BackgroundInitializer.<String>builder()
+                .setInitializer(() -> "inner")
+                .setCloser(v -> {
+                    throw ioException;
+                })
+                .get();
+        final MultiBackgroundInitializer nested = new MultiBackgroundInitializer();
+        nested.addInitializer("innerChild", failingInnerChild);
+
+        final BackgroundInitializer<String> siblingChild = BackgroundInitializer.<String>builder()
+                .setInitializer(() -> "sibling")
+                .setCloser(v -> siblingClosed.set(true))
+                .get();
+
+        initializer.addInitializer("nested", nested);
+        initializer.addInitializer("sibling", siblingChild);
+        initializer.start();
+        initializer.get();
+
+        final ConcurrentException thrown = assertThrows(ConcurrentException.class, initializer::close);
+        assertTrue(siblingClosed.get(), "Sibling initializer must still be closed");
+        assertEquals(1, thrown.getSuppressed().length);
+        assertSame(ioException, thrown.getSuppressed()[0]);
     }
 
     /**

@@ -278,9 +278,21 @@ public class MultiBackgroundInitializer extends BackgroundInitializer<MultiBackg
                     exception = new ConcurrentException();
                 }
                 if (e instanceof ConcurrentException) {
-                    // Because ConcurrentException is only created by classes in this package
-                    // we can safely unwrap it.
-                    exception.addSuppressed(e.getCause());
+                    // Unwrap cause when present; otherwise propagate suppressed exceptions (for example,
+                    // from a nested MultiBackgroundInitializer) or the ConcurrentException itself.
+                    final Throwable cause = e.getCause();
+                    if (cause != null) {
+                        exception.addSuppressed(cause);
+                    } else {
+                        final Throwable[] suppressed = e.getSuppressed();
+                        if (suppressed.length > 0) {
+                            for (final Throwable s : suppressed) {
+                                exception.addSuppressed(s);
+                            }
+                        } else {
+                            exception.addSuppressed(e);
+                        }
+                    }
                 } else {
                     exception.addSuppressed(e);
                 }
