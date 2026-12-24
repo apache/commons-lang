@@ -1200,7 +1200,8 @@ public class TypeUtils {
      * For {@code ? super S} to contain {@code T} or {@code ? super T}, {@code S} must be a subtype of {@code T} (JLS 4.5.1).
      * For a direct {@code ? super S[]} bound, compare the mapped component with the candidate array's component
      * when both have the same generic declaration (JLS 4.10.3).
-     * For a raw source, checking the declarations avoids resolving the target's actual type arguments, which may be unavailable.
+     * For a direct {@code ? super G<? extends S>} bound, compare corresponding wildcard upper bounds (JLS 4.5.1).
+     * Checking a raw type against a parameterization of the same declaration does not require resolving that parameterization's arguments.
      *
      * @param argument The fixed argument or a wildcard argument of the candidate.
      * @param bound The corresponding wildcard in the declared bound.
@@ -1223,7 +1224,8 @@ public class TypeUtils {
         }
         final Type lower = lowerBounds[0];
         final boolean array = directAssignments != null && lower instanceof GenericArrayType;
-        if (!(lower instanceof Class<?>) && !array) {
+        final boolean nested = directAssignments != null && lower instanceof ParameterizedType;
+        if (!(lower instanceof Class<?>) && !array && !nested) {
             return false;
         }
         final Type target;
@@ -1235,6 +1237,10 @@ public class TypeUtils {
             target = argumentBounds[0];
         } else {
             target = argument;
+        }
+        if (nested) {
+            return target instanceof ParameterizedType
+                    && hasUncheckedNestedLowerBound((ParameterizedType) lower, (ParameterizedType) target, directAssignments);
         }
         if (array) {
             if (!(target instanceof GenericArrayType)) {
@@ -1292,6 +1298,88 @@ public class TypeUtils {
             }
         }
         return false;
+    }
+
+    /**
+     * Tests whether a mapped raw type in {@code G<? extends T>} requires unchecked conversion to satisfy a nested wildcard.
+     * For example, {@code List<? extends List>} cannot satisfy {@code List<? extends List<String>>} because raw {@code List}
+     * is not a subtype of {@code List<String>} (JLS 4.5.1, 4.10.2 and 5.1.9).
+     *
+     * @param lower The declared lower bound.
+     * @param target The candidate argument or its lower bound.
+     * @param assignments The type variable assignments.
+     * @return Whether the comparison requires unchecked conversion at an unbounded type parameter.
+     * @see #getTypeVariableAssignment(TypeVariable, Map)
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasUncheckedNestedLowerBound(final ParameterizedType lower, final ParameterizedType target,
+            final Map<TypeVariable<?>, Type> assignments) {
+        if (lower == target) {
+            return false;
+        }
+        try {
+            final Type[] bounds = lower.getActualTypeArguments();
+            Type[] arguments = null;
+            TypeVariable<?>[] parameters = null;
+            for (int i = 0; i < bounds.length; i++) {
+                if (!(bounds[i] instanceof WildcardType)) {
+                    continue;
+                }
+                final Type variable = getSingleUpperBound((WildcardType) bounds[i]);
+                final Type source = variable instanceof TypeVariable<?> ? getTypeVariableAssignment((TypeVariable<?>) variable, assignments) : null;
+                if (!(source instanceof Class<?>)) {
+                    continue;
+                }
+                if (arguments == null) {
+                    // Only the same declaration guarantees that the arguments correspond by position (JLS 4.10.2).
+                    final Type declaration = lower.getRawType();
+                    if (!(declaration instanceof Class<?>) || declaration != target.getRawType()) {
+                        return false;
+                    }
+                    arguments = target.getActualTypeArguments();
+                    parameters = ((Class<?>) declaration).getTypeParameters();
+                    if (arguments.length != bounds.length || parameters.length != bounds.length) {
+                        return false;
+                    }
+                }
+                if (arguments[i] instanceof WildcardType && hasUncheckedNestedUpperBound((Class<?>) source, (WildcardType) arguments[i], parameters[i])) {
+                    return true;
+                }
+            }
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
+            // Preserve the initial assignability result if the nested type cannot be resolved.
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * Tests one pair of nested wildcard upper bounds. A declared bound can further constrain the capture of the source wildcard
+     * (JLS 5.1.10), so only an unbounded parameter lets us decide from the mapped upper bound alone.
+     *
+     * @param source The mapped upper bound.
+     * @param target The corresponding wildcard in the candidate.
+     * @param parameter The type parameter of the nested declaration.
+     * @return Whether the raw source requires unchecked conversion to the target's upper bound.
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasUncheckedNestedUpperBound(final Class<?> source, final WildcardType target, final TypeVariable<?> parameter) {
+        try {
+            final Type upper = getSingleUpperBound(target);
+            if (!(upper instanceof ParameterizedType) || ((ParameterizedType) upper).getRawType() != source || source.getTypeParameters().length == 0) {
+                return false;
+            }
+            final Type[] bounds = parameter.getBounds();
+            return bounds.length == 1 && bounds[0] == Object.class;
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
+            // An unresolved bound does not prevent checking the remaining arguments.
+            return false;
+        }
     }
 
     /**
@@ -2483,6 +2571,12 @@ public class TypeUtils {
      * {@code List[]} is not a subtype of {@code List<String>[]} (JLS 4.5.1, 4.10.3 and 5.1.9).
      * Both candidates also fail for {@code T = List<Integer>} because {@code List<Integer>} is not a subtype of
      * {@code List<String>} (JLS 4.10.2).
+     * </p>
+     *
+     * <p>
+     * For {@code List<? super List<? extends T>>}, mapping {@code T} to raw {@code List} gives the lower bound
+     * {@code List<? extends List>}. Neither {@code List<List<? extends List<String>>>} nor {@code List<? super List<? extends List<String>>>}
+     * satisfies this bound because {@code ? extends List<String>} does not contain {@code ? extends List} (JLS 4.5.1 and 4.10.2).
      * </p>
      *
      * <p>
