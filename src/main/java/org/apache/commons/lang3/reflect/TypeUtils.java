@@ -1075,12 +1075,103 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether a fixed argument requires unchecked conversion after substituting a wildcard bound.
+     * Substitute the variable once (JLS 4.5). The argument must be a subtype of the upper bound or a supertype of the lower bound (JLS 4.5.1).
+     *
+     * @param argument The candidate type argument.
+     * @param bound The corresponding declared wildcard.
+     * @param typeVarAssigns The type variable assignments.
+     * @return Whether a raw owner would need unchecked conversion.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    private static boolean hasUncheckedMappedOwner(final Type argument, final WildcardType bound, final Map<TypeVariable<?>, Type> typeVarAssigns) {
+        if (!(argument instanceof Class<?> || argument instanceof ParameterizedType)) {
+            return false;
+        }
+        for (final Type upper : bound.getUpperBounds()) {
+            if (upper instanceof TypeVariable<?> && hasUncheckedOwnerConversion(argument, typeVarAssigns.get(upper))) {
+                return true;
+            }
+        }
+        if (argument instanceof ParameterizedType) {
+            for (final Type lower : bound.getLowerBounds()) {
+                if (lower instanceof TypeVariable<?> && hasUncheckedOwnerConversion(typeVarAssigns.get(lower), argument)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Tests whether a raw member would need unchecked conversion to the same member of a parameterized owner.
+     * A member class with no type parameters can still have a parameterized owner, as in {@code Outer<String>.Inner} (JLS 4.5 and 4.8).
+     *
+     * <p>
+     * Preserve the assignability result if access to the declaring class or a lazily resolved owner is denied.
+     * The same applies if incompatible binaries create a circular superclass chain when loading the owner (JLS 13.4.4 and JVMS 5.3.5).
+     * Making the owner's superclass {@code final} can also prevent the owner from loading, with {@link VerifyError} (Java SE 8)
+     * or {@link IncompatibleClassChangeError} (Java SE 21).
+     * </p>
+     *
+     * @param source The proposed subtype in a wildcard containment check.
+     * @param target The required supertype in the same check.
+     * @return Whether a declaring class is raw in the source and parameterized in the target, or {@code false} if the owner cannot be resolved.
+     * @see Class#getDeclaringClass()
+     * @see ParameterizedType#getOwnerType()
+     * @see ClassCircularityError
+     * @see SecurityException
+     * @see VerifyError
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-13.html#jls-13.4.2">JLS 13.4.2, final Classes (Java SE 8)</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-13.html#jls-13.4.2.3">JLS 13.4.2.3, final Classes (Java SE 21)</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-13.html#jls-13.4.4">JLS 13.4.4, Superclasses and Superinterfaces</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.3.5">JVMS 5.3.5, Deriving a Class from a Class File</a>
+     */
+    private static boolean hasUncheckedOwnerConversion(Type source, Type target) {
+        try {
+            while (target instanceof ParameterizedType && source != target) {
+                final ParameterizedType parameterized = (ParameterizedType) target;
+                final Class<?> member = getRawType(parameterized);
+                final Type sourceClass = source instanceof ParameterizedType ? ((ParameterizedType) source).getRawType() : source;
+                if (sourceClass != member || Modifier.isStatic(member.getModifiers())) {
+                    return false;
+                }
+                final Class<?> declaring = member.getDeclaringClass();
+                if (declaring == null) {
+                    return false;
+                }
+                // Follow only the declaring class chain. A subclass can inherit the member with different owner arguments (JLS 4.5.2).
+                target = parameterized.getOwnerType();
+                if (!(target instanceof ParameterizedType) || ((ParameterizedType) target).getRawType() != declaring) {
+                    return false;
+                }
+                source = source == member ? declaring : ((ParameterizedType) source).getOwnerType();
+                if (source == declaring && declaring.getTypeParameters().length > 0) {
+                    return true;
+                }
+            }
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | NoClassDefFoundError
+                | IncompatibleClassChangeError | ClassFormatError | ClassCircularityError | VerifyError ex) {
+            // Preserve the assignability result if the owner cannot be resolved.
+            return false;
+        }
+        return false;
+    }
+
+    /**
      * Tests whether a type argument would require unchecked conversion to satisfy a wildcard bound.
      *
      * @param type The candidate parameterized type already checked for assignability to the bound.
      * @param bound The declared bound or the corresponding nested upper bound.
      * @param outerWildcard Whether the candidate is the upper bound of an outer wildcard.
      * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
+     * @param typeVarAssigns The type variable assignments.
      * @return Whether an argument requires unchecked conversion to satisfy the bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
@@ -1088,7 +1179,7 @@ public class TypeUtils {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
     private static boolean hasUncheckedTypeArgument(final ParameterizedType type, final ParameterizedType bound, final boolean outerWildcard,
-            final boolean nested) {
+            final boolean nested, final Map<TypeVariable<?>, Type> typeVarAssigns) {
         final Type[] bounds = bound.getActualTypeArguments();
         Type[] arguments = null;
         Class<?> directClass = null;
@@ -1114,6 +1205,10 @@ public class TypeUtils {
                 continue;
             }
             final WildcardType wildcard = (WildcardType) bounds[i];
+            // Only compare direct arguments here. A raw supertype can erase the inherited element type (JLS 4.8).
+            if (!nested && directClass != null && hasUncheckedMappedOwner(argument, wildcard, typeVarAssigns)) {
+                return true;
+            }
             // Capture is not recursive. Inherited arguments can have different declared bounds (JLS 4.10.2 and 5.1.10).
             final boolean innerWildcard = !outerWildcard && directClass != null && argument instanceof WildcardType;
             if ((argument instanceof ParameterizedType || innerWildcard) && hasUncheckedLowerBound(argument, wildcard)) {
@@ -1122,7 +1217,7 @@ public class TypeUtils {
             // Follow the explicit upper bound only while the enclosing type can still be narrowed (JLS 4.5.1 and 5.1.10).
             if (outerWildcard && (argument instanceof WildcardType || argument instanceof ParameterizedType)) {
                 final Type upper = getSingleUpperBound(wildcard);
-                if (upper instanceof ParameterizedType && hasUncheckedTypeArgument(argument, (ParameterizedType) upper, true)) {
+                if (upper instanceof ParameterizedType && hasUncheckedTypeArgument(argument, (ParameterizedType) upper, true, typeVarAssigns)) {
                     return true;
                 }
                 continue;
@@ -1158,12 +1253,14 @@ public class TypeUtils {
      * @param type The candidate type already checked for assignability to the bound.
      * @param bound The declared bound or the corresponding nested upper bound.
      * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
+     * @param typeVarAssigns The type variable assignments.
      * @return Whether a type argument requires unchecked conversion to satisfy the bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
-    private static boolean hasUncheckedTypeArgument(final Type type, final ParameterizedType bound, final boolean nested) {
+    private static boolean hasUncheckedTypeArgument(final Type type, final ParameterizedType bound, final boolean nested,
+            final Map<TypeVariable<?>, Type> typeVarAssigns) {
         final boolean outerWildcard = type instanceof WildcardType;
         final Type upper = outerWildcard ? getSingleUpperBound((WildcardType) type) : type;
         if (!(upper instanceof ParameterizedType)) {
@@ -1174,7 +1271,7 @@ public class TypeUtils {
         if ((outerWildcard || nested) && !getRawType(bound).equals(candidate.getRawType())) {
             return false;
         }
-        return hasUncheckedTypeArgument(candidate, bound, outerWildcard, nested);
+        return hasUncheckedTypeArgument(candidate, bound, outerWildcard, nested, typeVarAssigns);
     }
 
     /**
@@ -2124,6 +2221,12 @@ public class TypeUtils {
      * {@code List<Integer>} requires unchecked conversion (JLS 4.8 and 5.1.9).
      * </p>
      *
+     * <p>
+     * A wildcard bound can also depend on the type arguments of an enclosing class. For example, if {@code T} maps to
+     * {@code Outer<String>.Inner}, then {@code List<Outer.Inner>} fails {@code List<? extends T>} because the raw member
+     * lacks the owner's type argument (JLS 4.5 and 4.8).
+     * </p>
+     *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
      * @return whether or not the types can be assigned to their respective type variables.
      * @throws NullPointerException Thrown if {@code typeVariableMap} is {@code null}.
@@ -2145,7 +2248,7 @@ public class TypeUtils {
                 if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
                     return false;
                 }
-                if (bound instanceof ParameterizedType && hasUncheckedTypeArgument(type, (ParameterizedType) bound, false)) {
+                if (bound instanceof ParameterizedType && hasUncheckedTypeArgument(type, (ParameterizedType) bound, false, typeVariableMap)) {
                     return false;
                 }
             }
