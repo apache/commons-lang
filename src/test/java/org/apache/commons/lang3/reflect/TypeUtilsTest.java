@@ -63,6 +63,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1645,8 +1646,22 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return Stream.of(
                 Arguments.of(variables[1], strings, array, true),
                 Arguments.of(variables[1], strings, superArray, true),
+                Arguments.of(variables[1], List.class, array, false),
+                Arguments.of(variables[1], List.class, superArray, false),
                 Arguments.of(variables[2], strings, nested, true),
                 Arguments.of(variables[2], strings, superNested, true));
+    }
+
+    /**
+     * Supplies fixed and lower-bounded array arguments followed by valid and invalid assignments for {@code N}.
+     *
+     * @return The element types of {@code A} and {@code N}, and the expected result.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDependentListBoundsAccessOrder() {
+        final Type array = TypeUtils.genericArrayType(TypeUtils.parameterize(List.class, String.class));
+        return Stream.of(array, TypeUtils.wildcardType().withLowerBounds(array).build()).flatMap(element -> Stream.of(
+                Arguments.of(element, Object.class, true),
+                Arguments.of(element, String.class, false)));
     }
 
     /**
@@ -1673,6 +1688,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                     Arguments.of(variables[2], reflected, listExtending(synthetic), true),
                     Arguments.of(variables[2], synthetic, listExtending(reflected), true));
         });
+    }
+
+    /**
+     * Supplies fixed and lower-bounded wildcard arguments for {@code T = List}.
+     * The synthetic {@code List[]} has a {@link Class} component, while {@code List<String>[]} has a {@link ParameterizedType} component.
+     *
+     * @return The element type of {@code A} and the expected result.
+     * @see TypeUtils#genericArrayType(Type)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDependentListBoundsRawArray() {
+        final Type rawArray = TypeUtils.genericArrayType(List.class);
+        final Type stringListArray = TypeUtils.genericArrayType(TypeUtils.parameterize(List.class, String.class));
+        return Stream.of(
+                Arguments.of(rawArray, true),
+                Arguments.of(TypeUtils.wildcardType().withLowerBounds(rawArray).build(), true),
+                Arguments.of(stringListArray, false),
+                Arguments.of(TypeUtils.wildcardType().withLowerBounds(stringListArray).build(), false));
     }
 
     /**
@@ -4029,7 +4061,9 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      *
      * <p>
      * With {@code T = List<String>}, the lower bounds become {@code List<String>[]} and {@code List<? extends List<String>>} (JLS 4.5).
-     * Each substituted {@code ? super} wildcard contains the candidate type argument (JLS 4.5.1).
+     * For {@code ? super T[]} to contain {@code List<String>[]} or {@code ? super List<String>[]}, {@code T[]} must be a subtype
+     * of {@code List<String>[]} (JLS 4.5.1 and 4.10.3). With {@code T} mapped to raw {@code List}, both candidates fail
+     * because converting {@code List[]} to {@code List<String>[]} requires unchecked conversion (JLS 4.8 and 5.1.9).
      * </p>
      *
      * @param variable The variable whose bound is checked.
@@ -4038,8 +4072,10 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param expected Whether the candidate satisfies the substituted bound.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      */
     @ParameterizedTest(name = "[{index}] {0} = List<{2}>, T = {1}: {3}")
     @MethodSource({ "testTypesSatisfyVariablesDependentListBounds", "testTypesSatisfyVariablesInheritedDependentListBounds",
@@ -4048,6 +4084,51 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
         assignments.put(DependentListBounds.class.getTypeParameters()[0], assignment);
         assignments.put(variable, TypeUtils.parameterize(List.class, element));
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that checking {@code A extends List<? super T[]>} preserves the iteration order of an access-ordered map.
+     * Calling {@link LinkedHashMap#get(Object)} for {@code T} moves it to the end and invalidates the iterator before it reaches {@code N}.
+     * Both array arguments satisfy the bound on {@code A}, so the result depends on {@code N}.
+     *
+     * @param element The fixed or lower-bounded wildcard argument of {@code A}.
+     * @param nestedElement The element type of {@code N}.
+     * @param expected Whether {@code N} satisfies its bound.
+     * @see LinkedHashMap#LinkedHashMap(int, float, boolean)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "A = List<{0}>, N = List<{1}>: {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesDependentListBoundsAccessOrder(final Type element, final Class<?> nestedElement, final boolean expected) {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>(16, 0.75f, true);
+        assignments.put(variables[0], TypeUtils.parameterize(List.class, String.class));
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+        assignments.put(variables[2], TypeUtils.parameterize(List.class, nestedElement));
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+        assertArrayEquals(variables, assignments.keySet().toArray());
+    }
+
+    /**
+     * Tests {@code A extends List<? super T[]>} with {@code A} first in the map so the lookup must reach the second entry to find {@code T}.
+     * With {@code T} mapped to raw {@code List}, the wildcard {@code ? super T[]} contains both {@code List[]} and {@code ? super List[]}.
+     * It excludes both forms with {@code List<String>[]} because converting {@code List[]} to {@code List<String>[]} requires unchecked conversion
+     * (JLS 4.5.1 and 5.1.9).
+     *
+     * @param element The fixed or lower-bounded wildcard argument of {@code A}.
+     * @param expected Whether {@code A} satisfies its bound.
+     * @see LinkedHashMap
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @ParameterizedTest(name = "A = List<{0}>, T = List: {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesDependentListBoundsRawArray(final Type element, final boolean expected) {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+        assignments.put(variables[0], List.class);
         assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
     }
 
