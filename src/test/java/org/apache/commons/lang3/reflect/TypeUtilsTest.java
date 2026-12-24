@@ -1374,6 +1374,38 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         }.define(classBytes(type));
     }
 
+    /**
+     * Compiles local classes whose enclosing method or constructor is missing from the version of {@code Host} loaded at run time.
+     *
+     * @param executable The kind of enclosing executable whose parameter type changed.
+     * @param tempDir The directory for compiling the two versions.
+     * @return The isolated class loader, to be closed by the caller.
+     * @throws IOException If creating the fixture fails.
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    private static URLClassLoader newMissingEnclosingExecutableLoader(final Class<?> executable, final Path tempDir) throws IOException {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "A JDK compiler is required to change the enclosing executable");
+        final Path source = tempDir.resolve("Host.java");
+        final Path host = tempDir.resolve("Host.class");
+        final String[] options = { "-proc:none", "-encoding", "UTF-8", "-d", tempDir.toString(), source.toString() };
+        final boolean constructor = executable == Constructor.class;
+        final String code = "class Outer<T> implements Comparable<String> { public int compareTo(String s) { return 0; } "
+                + "class Inner {} class Nested extends Outer<T> {} } "
+                + "public class Host { public static Class<?> child, bounds; static { " + (constructor ? "new Host(0);" : "make(0);") + " } "
+                + (constructor ? "<T> Host" : "static <T> void make") + "(int i) { class Child extends Outer<T> { java.util.List<T> values; } "
+                + "class Bounds<V extends Child & Comparable<String>, W extends Outer<T>, X extends W> {} "
+                + "child = Child.class; bounds = Bounds.class; } }";
+        Files.write(source, code.getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, options));
+        final byte[] firstHost = Files.readAllBytes(host);
+        Files.write(source, code.replace("int i", "long i").getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, options));
+        // Keep the InnerClasses entries consistent while Child and Bounds still refer to the missing long overload.
+        Files.write(host, firstHost);
+        return new URLClassLoader(new URL[] { tempDir.toUri().toURL() }, null);
+    }
+
     public static <G extends Comparable<G>> G stub() {
         return null;
     }
@@ -1565,6 +1597,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies fixed and lower-bounded wildcard arguments for arrays with parameterized components.
+     *
+     * @return The bound declaration, the assignment for {@code T}, the candidate list element type, and the expected result.
+     * @see TypeUtils#genericArrayType(Type)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesArrayComponentArguments() {
+        final Type integers = TypeUtils.parameterize(Swap.class, String.class, Integer.class);
+        final Type numbers = TypeUtils.genericArrayType(TypeUtils.parameterize(Swap.class, String.class, Number.class));
+        final Type extendsNumber = TypeUtils.wildcardType().withUpperBounds(Number.class).build();
+        final Type subtypes = TypeUtils.genericArrayType(TypeUtils.parameterize(Swap.class, String.class, extendsNumber));
+        final Type values = TypeUtils.parameterize(ArrayValues.class, String.class);
+        final Type lists = TypeUtils.genericArrayType(TypeUtils.parameterize(List.class, String[].class));
+        return Stream.of(
+                Arguments.of(Swap.ArrayBound.class, integers, numbers, false),
+                Arguments.of(Swap.ArrayBound.class, integers, TypeUtils.wildcardType().withLowerBounds(numbers).build(), false),
+                Arguments.of(Swap.ArrayBound.class, integers, subtypes, true),
+                Arguments.of(Swap.ArrayBound.class, integers, TypeUtils.wildcardType().withLowerBounds(subtypes).build(), true),
+                Arguments.of(DependentListBounds.class, values, lists, true),
+                Arguments.of(DependentListBounds.class, values, TypeUtils.wildcardType().withLowerBounds(lists).build(), true));
+    }
+
+    /**
      * Supplies list element types for {@code A extends List<? super K[]>} when {@code K} already has 255 dimensions.
      *
      * @return The candidate element types and expected results.
@@ -1639,6 +1693,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     static Stream<Arguments> testTypesSatisfyVariablesDependentListBounds() {
         final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
         final Type strings = TypeUtils.parameterize(List.class, String.class);
+        final Type integers = TypeUtils.parameterize(List.class, Integer.class);
         final Type array = TypeUtils.genericArrayType(strings);
         final Type nested = listExtending(strings);
         final Type superArray = TypeUtils.wildcardType().withLowerBounds(array).build();
@@ -1646,6 +1701,8 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return Stream.of(
                 Arguments.of(variables[1], strings, array, true),
                 Arguments.of(variables[1], strings, superArray, true),
+                Arguments.of(variables[1], integers, array, false),
+                Arguments.of(variables[1], integers, superArray, false),
                 Arguments.of(variables[1], List.class, array, false),
                 Arguments.of(variables[1], List.class, superArray, false),
                 Arguments.of(variables[2], strings, nested, true),
@@ -1788,6 +1845,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     static Stream<Arguments> testTypesSatisfyVariablesMissingEnclosingExecutable() {
         return Stream.of(ChainedUpperBound.class, ChainedLowerBound.class).flatMap(declaration -> Stream.of(Method.class, Constructor.class)
                 .flatMap(executable -> Stream.of(OwnerLookup.values()).map(lookup -> Arguments.of(declaration, executable, lookup))));
+    }
+
+    /**
+     * Supplies both missing executables, both positions of the lazy array component, and both argument forms.
+     *
+     * @return The executable kind, whether the source is lazy, and whether to use a lower-bounded wildcard.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesMissingEnclosingExecutableArray() {
+        return Stream.of(Method.class, Constructor.class).flatMap(executable -> Stream.of(true, false).flatMap(lazySource -> Stream.of(
+                Arguments.of(executable, lazySource, false),
+                Arguments.of(executable, lazySource, true))));
+    }
+
+    /**
+     * Supplies both missing executables and both argument forms for a lazy raw type lookup.
+     *
+     * @return The executable kind and whether to use a lower-bounded wildcard.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesMissingEnclosingExecutableRawType() {
+        return Stream.of(Method.class, Constructor.class).flatMap(executable -> Stream.of(
+                Arguments.of(executable, false),
+                Arguments.of(executable, true)));
     }
 
     /**
@@ -3814,6 +3893,38 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests the type arguments of array components when checking {@code List<? super T[]>}.
+     * For both {@code List<S[]>} and {@code List<? super S[]>}, {@code T} must be a subtype of {@code S} (JLS 4.5.1 and 4.10.3).
+     *
+     * <p>
+     * For {@code T = Swap<String, Integer>}, the second argument satisfies {@code ? extends Number}.
+     * A fixed second argument of {@code Number} requires an exact match (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * <p>
+     * {@code ArrayValues<String>} inherits {@code List<String[]>} through {@code ArrayList<String[]>} (JLS 4.10.2).
+     * Comparing {@code String} directly with {@code String[]} across these different declarations would reject a valid assignment.
+     * </p>
+     *
+     * @param declaration The class declaring the array lower bound.
+     * @param assignment The assignment for {@code T}.
+     * @param element The fixed or lower-bounded wildcard argument of the candidate list.
+     * @param expected Whether the candidate satisfies the substituted bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     */
+    @ParameterizedTest(name = "T = {1}, candidate = List<{2}>: {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesArrayComponentArguments(final Class<?> declaration, final Type assignment, final Type element, final boolean expected) {
+        final TypeVariable<?>[] variables = declaration.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
+        assignments.put(variables[0], assignment);
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
      * Tests a lower bound of {@code K[]} when {@code K} has the maximum number of array dimensions.
      *
      * <p>
@@ -4062,7 +4173,8 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * <p>
      * With {@code T = List<String>}, the lower bounds become {@code List<String>[]} and {@code List<? extends List<String>>} (JLS 4.5).
      * For {@code ? super T[]} to contain {@code List<String>[]} or {@code ? super List<String>[]}, {@code T[]} must be a subtype
-     * of {@code List<String>[]} (JLS 4.5.1 and 4.10.3). With {@code T} mapped to raw {@code List}, both candidates fail
+     * of {@code List<String>[]} (JLS 4.5.1 and 4.10.3). Both candidates fail for {@code T = List<Integer>} because
+     * {@code List<Integer>} is not a subtype of {@code List<String>} (JLS 4.10.2). They also fail for raw {@code List}
      * because converting {@code List[]} to {@code List<String>[]} requires unchecked conversion (JLS 4.8 and 5.1.9).
      * </p>
      *
@@ -4329,26 +4441,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     @MethodSource
     void testTypesSatisfyVariablesMissingEnclosingExecutable(final Class<?> declaration, final Class<?> executable, final OwnerLookup lookup,
             @TempDir final Path tempDir) throws IOException, ReflectiveOperationException {
-        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        assertNotNull(compiler, "A JDK compiler is required to change the enclosing executable");
-        final Path source = tempDir.resolve("Host.java");
-        final Path host = tempDir.resolve("Host.class");
-        final String[] options = { "-proc:none", "-encoding", "UTF-8", "-d", tempDir.toString(), source.toString() };
-        final boolean constructor = executable == Constructor.class;
-        final String code = "class Outer<T> implements Comparable<String> { public int compareTo(String s) { return 0; } "
-                + "class Inner {} class Nested extends Outer<T> {} } "
-                + "public class Host { public static Class<?> child, bounds; static { " + (constructor ? "new Host(0);" : "make(0);") + " } "
-                + (constructor ? "<T> Host" : "static <T> void make") + "(int i) { class Child extends Outer<T> {} "
-                + "class Bounds<V extends Child & Comparable<String>, W extends Outer<T>, X extends W> {} "
-                + "child = Child.class; bounds = Bounds.class; } }";
-        Files.write(source, code.getBytes(StandardCharsets.UTF_8));
-        assertEquals(0, compiler.run(null, null, null, options));
-        final byte[] firstHost = Files.readAllBytes(host);
-        Files.write(source, code.replace("int i", "long i").getBytes(StandardCharsets.UTF_8));
-        assertEquals(0, compiler.run(null, null, null, options));
-        // Keep the InnerClasses entries consistent while Child and Bounds still refer to the missing long overload.
-        Files.write(host, firstHost);
-        try (URLClassLoader loader = new URLClassLoader(new URL[] { tempDir.toUri().toURL() }, null)) {
+        try (URLClassLoader loader = newMissingEnclosingExecutableLoader(executable, tempDir)) {
             final Class<?> hostClass = loader.loadClass("Host");
             final Class<?> child = (Class<?>) hostClass.getField("child").get(null);
             final Class<?> bounds = (Class<?>) hostClass.getField("bounds").get(null);
@@ -4375,13 +4468,127 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
             final Class<?> local = variableBound ? bounds : child;
             assertNull(local.getDeclaringClass());
-            assertThrows(InternalError.class, constructor ? local::getEnclosingConstructor : local::getEnclosingMethod);
+            assertThrows(InternalError.class, executable == Constructor.class ? local::getEnclosingConstructor : local::getEnclosingMethod);
             if (variableBound) {
                 assertArrayEquals(new Type[] { variables[1] }, variables[2].getBounds());
                 assertThrows(InternalError.class, variables[1]::getBounds);
             } else {
                 assertThrows(InternalError.class, child::getGenericSuperclass);
             }
+        }
+    }
+
+    /**
+     * Tests that checking {@code A extends List<? super T[]>} preserves the assignability result when either array component
+     * resolves its type arguments lazily. The field {@code Child.values} has type {@code List<T>}, where the missing
+     * enclosing method or constructor declares {@code T}. Reading the raw field type succeeds, but resolving its generic
+     * type throws {@link InternalError}.
+     *
+     * @param executable The kind of enclosing executable whose parameter type changed.
+     * @param lazySource Whether to resolve the mapped component lazily instead of the candidate component.
+     * @param wildcard Whether the candidate uses a lower-bounded wildcard.
+     * @param tempDir The directory for compiling the two versions.
+     * @throws IOException If creating the fixture or closing the class loader fails.
+     * @throws ReflectiveOperationException If the fixture or its field cannot be obtained.
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see Field#getGenericType()
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    @ParameterizedTest(name = "[{index}] missing {0}, lazy source = {1}, wildcard = {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesMissingEnclosingExecutableArray(final Class<?> executable, final boolean lazySource, final boolean wildcard,
+            @TempDir final Path tempDir) throws IOException, ReflectiveOperationException {
+        try (URLClassLoader loader = newMissingEnclosingExecutableLoader(executable, tempDir)) {
+            final Class<?> child = (Class<?>) loader.loadClass("Host").getField("child").get(null);
+            final Field field = child.getDeclaredField("values");
+            final AtomicBoolean argumentsRequested = new AtomicBoolean();
+            final ParameterizedType lazy = new ParameterizedType() {
+                @Override
+                public Type[] getActualTypeArguments() {
+                    argumentsRequested.set(true);
+                    return ((ParameterizedType) field.getGenericType()).getActualTypeArguments();
+                }
+
+                @Override
+                public Type getOwnerType() {
+                    return null;
+                }
+
+                @Override
+                public Type getRawType() {
+                    return field.getType();
+                }
+            };
+            final Type strings = TypeUtils.parameterize(List.class, String.class);
+            final Type array = TypeUtils.genericArrayType(lazySource ? strings : lazy);
+            final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(array).build() : array;
+            final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+            final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+            assignments.put(variables[0], lazySource ? lazy : strings);
+            assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+            assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+            assertTrue(argumentsRequested.get(), "The comparison must reach the lazy component");
+            assertThrows(InternalError.class, executable == Constructor.class ? child::getEnclosingConstructor : child::getEnclosingMethod);
+            assertThrows(InternalError.class, field::getGenericType);
+        }
+    }
+
+    /**
+     * Tests that a missing enclosing executable during a lazy raw type lookup does not prevent checking the next assignment.
+     * Checking {@code A extends List<? super T[]>} first requires the raw type of the mapped component {@code T}.
+     * The lazy component reads the generic type of {@code Child.values}, which refers to the missing executable's type variable.
+     * The invalid assignment {@code N = List<String>} must still be rejected before checking {@code T} itself.
+     *
+     * @param executable The kind of enclosing executable whose parameter type changed.
+     * @param wildcard Whether the candidate uses a lower-bounded wildcard.
+     * @param tempDir The directory for compiling the two versions.
+     * @throws IOException If creating the fixture or closing the class loader fails.
+     * @throws ReflectiveOperationException If the fixture or its field cannot be obtained.
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see Field#getGenericType()
+     * @see ParameterizedType#getRawType()
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    @ParameterizedTest(name = "[{index}] missing {0}, wildcard = {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesMissingEnclosingExecutableRawType(final Class<?> executable, final boolean wildcard,
+            @TempDir final Path tempDir) throws IOException, ReflectiveOperationException {
+        try (URLClassLoader loader = newMissingEnclosingExecutableLoader(executable, tempDir)) {
+            final Class<?> child = (Class<?>) loader.loadClass("Host").getField("child").get(null);
+            final Field field = child.getDeclaredField("values");
+            final AtomicBoolean rawTypeRequested = new AtomicBoolean();
+            final ParameterizedType lazy = new ParameterizedType() {
+                @Override
+                public Type[] getActualTypeArguments() {
+                    return ((ParameterizedType) field.getGenericType()).getActualTypeArguments();
+                }
+
+                @Override
+                public Type getOwnerType() {
+                    return null;
+                }
+
+                @Override
+                public Type getRawType() {
+                    rawTypeRequested.set(true);
+                    return ((ParameterizedType) field.getGenericType()).getRawType();
+                }
+            };
+            final Type strings = TypeUtils.parameterize(List.class, String.class);
+            final Type array = TypeUtils.genericArrayType(strings);
+            final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(array).build() : array;
+            final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+            final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+            assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+            assignments.put(variables[2], strings);
+            assignments.put(variables[0], lazy);
+            assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+            assertTrue(rawTypeRequested.get(), "The array comparison must request the mapped component's raw type");
+            assertThrows(InternalError.class, executable == Constructor.class ? child::getEnclosingConstructor : child::getEnclosingMethod);
+            assertThrows(InternalError.class, field::getGenericType);
         }
     }
 
