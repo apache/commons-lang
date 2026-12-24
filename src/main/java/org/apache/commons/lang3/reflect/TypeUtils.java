@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
 
 import org.apache.commons.lang3.AppendableJoiner;
 import org.apache.commons.lang3.ArrayUtils;
@@ -841,6 +842,18 @@ public class TypeUtils {
     }
 
     /**
+     * Gets the sole type argument of a parameterized type.
+     *
+     * @param type The type to inspect.
+     * @return The type argument, or {@code null} if there is not exactly one.
+     * @see ParameterizedType#getActualTypeArguments()
+     */
+    private static Type getSingleTypeArgument(final ParameterizedType type) {
+        final Type[] arguments = type.getActualTypeArguments();
+        return arguments.length == 1 ? arguments[0] : null;
+    }
+
+    /**
      * Gets the sole implicit or explicit upper bound of a wildcard with no lower bound.
      *
      * @param wildcard The wildcard to inspect.
@@ -860,8 +873,8 @@ public class TypeUtils {
      * @see ParameterizedType#getActualTypeArguments()
      */
     private static WildcardType getSingleWildcardArgument(final ParameterizedType type) {
-        final Type[] arguments = type.getActualTypeArguments();
-        return arguments.length == 1 && arguments[0] instanceof WildcardType ? (WildcardType) arguments[0] : null;
+        final Type argument = getSingleTypeArgument(type);
+        return argument instanceof WildcardType ? (WildcardType) argument : null;
     }
 
     /**
@@ -1055,7 +1068,7 @@ public class TypeUtils {
     }
 
     /**
-     * Tests whether two parameterizations have conflicting class arguments or inherited wildcard bounds.
+     * Tests whether two parameterizations have conflicting fixed arguments or inherited wildcard bounds.
      *
      * <p>
      * A fixed type argument contains only itself (JLS 4.5.1 and 4.10.2). For example, {@code List<Integer>} is not a subtype
@@ -1070,8 +1083,9 @@ public class TypeUtils {
      *
      * @param source The mapped array component or nested wildcard upper bound.
      * @param target The corresponding component or upper bound in the candidate.
+     * @param arrayComponent Whether to check for an inherited array argument when comparing array components.
      * @return Whether the arguments rule out subtyping.
-     * @see #hasConflictingInheritedWildcard(ParameterizedType, Class, ParameterizedType, Class)
+     * @see #hasConflictingInheritedArgument(ParameterizedType, Class, ParameterizedType, Class, boolean)
      * @see Class#getEnclosingConstructor()
      * @see Class#getEnclosingMethod()
      * @see ParameterizedType#getActualTypeArguments()
@@ -1081,7 +1095,7 @@ public class TypeUtils {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
      */
-    private static boolean hasConflictingTypeArguments(final ParameterizedType source, final ParameterizedType target) {
+    private static boolean hasConflictingTypeArguments(final ParameterizedType source, final ParameterizedType target, final boolean arrayComponent) {
         if (source == target) {
             return false;
         }
@@ -1095,7 +1109,7 @@ public class TypeUtils {
             final Type targetDeclaration = target.getRawType();
             if (declaration != targetDeclaration) {
                 return targetDeclaration instanceof Class<?>
-                        && hasConflictingInheritedWildcard(source, (Class<?>) declaration, target, (Class<?>) targetDeclaration);
+                        && hasConflictingInheritedArgument(source, (Class<?>) declaration, target, (Class<?>) targetDeclaration, arrayComponent);
             }
             sourceArguments = source.getActualTypeArguments();
             targetArguments = target.getActualTypeArguments();
@@ -1114,7 +1128,19 @@ public class TypeUtils {
     }
 
     /**
-     * Tests whether an inherited wildcard conflicts with the corresponding wildcard in the target type.
+     * Tests whether an inherited type argument conflicts with the corresponding argument in the target type.
+     *
+     * <p>
+     * If {@code S<E>} inherits {@code List<E[]>}, then {@code S<E>[]} cannot be a subtype of {@code List<String>[]}
+     * (JLS 4.5.1, 4.10.2 and 4.10.3). A fixed non-array class argument cannot equal {@code E[]}. Inspecting the declaration
+     * avoids constructing an array class when {@code E} already has 255 dimensions (JVMS 4.3.2).
+     * </p>
+     *
+     * <p>
+     * Resolving the target arguments or the source hierarchy can also expose an unrelated array type in a generic signature
+     * (JVMS 4.7.9.1). If reflection cannot create its array class because it exceeds 255 dimensions, preserve the initial
+     * assignability result.
+     * </p>
      *
      * <p>
      * Suppose {@code S<E>} inherits {@code List<List<? extends E>>} and {@code E} is unbounded. For {@code S<? extends Number>},
@@ -1127,22 +1153,42 @@ public class TypeUtils {
      * @param sourceClass Its generic declaration.
      * @param target The corresponding component or upper bound in the candidate.
      * @param targetClass Its generic declaration.
-     * @return Whether the inherited and required wildcards have incompatible class bounds in the same direction.
-     * @see #inheritsWildcard(Class, Class, Type, boolean)
+     * @param arrayComponent Whether the types being compared are array components.
+     * @return Whether the inherited argument rules out subtyping.
+     * @see #inheritsTypeArgument(Class, Class, boolean, BiPredicate)
+     * @see Array#newInstance(Class, int)
+     * @see Class#getGenericInterfaces()
+     * @see Class#getGenericSuperclass()
+     * @see GenericArrayType#getGenericComponentType()
+     * @see ParameterizedType#getActualTypeArguments()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.3.2">JVMS 4.3.2, Field Descriptors</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.9.1">JVMS 4.7.9.1, Signatures</a>
      */
-    private static boolean hasConflictingInheritedWildcard(final ParameterizedType source, final Class<?> sourceClass,
-            final ParameterizedType target, final Class<?> targetClass) {
+    private static boolean hasConflictingInheritedArgument(final ParameterizedType source, final Class<?> sourceClass,
+            final ParameterizedType target, final Class<?> targetClass, final boolean arrayComponent) {
         if (!targetClass.isAssignableFrom(sourceClass)) {
             return false;
         }
-        final WildcardType actual = getSingleWildcardArgument(source);
-        if (actual == null) {
+        final Type sourceArgument = getSingleTypeArgument(source);
+        if (arrayComponent && sourceArgument instanceof Class<?>) {
+            try {
+                final Type targetArgument = getSingleTypeArgument(target);
+                return targetArgument instanceof Class<?> && !((Class<?>) targetArgument).isArray()
+                        && inheritsTypeArgument(sourceClass, targetClass, false, (parameter, argument) -> argument instanceof GenericArrayType
+                                && parameter.equals(((GenericArrayType) argument).getGenericComponentType()));
+            } catch (final IllegalArgumentException | UnsupportedOperationException ex) {
+                // Some JDKs wrap the array creation failure when resolving a generic signature (JVMS 4.3.2 and 4.7.9.1).
+                return false;
+            }
+        }
+        if (!(sourceArgument instanceof WildcardType)) {
             return false;
         }
+        final WildcardType actual = (WildcardType) sourceArgument;
         final WildcardType outer = getSingleWildcardArgument(target);
         if (outer == null || outer.getLowerBounds().length != 0) {
             return false;
@@ -1170,7 +1216,21 @@ public class TypeUtils {
         final Class<?> fromClass = (Class<?>) from[0];
         final Class<?> toClass = (Class<?>) to[0];
         final boolean contained = lower ? fromClass.isAssignableFrom(toClass) : toClass.isAssignableFrom(fromClass);
-        return !contained && inheritsWildcard(sourceClass, targetClass, upper.getRawType(), lower);
+        if (contained) {
+            return false;
+        }
+        final Type nested = upper.getRawType();
+        return inheritsTypeArgument(sourceClass, targetClass, true, (parameter, argument) -> {
+            if (!(argument instanceof ParameterizedType) || ((ParameterizedType) argument).getRawType() != nested) {
+                return false;
+            }
+            final WildcardType wildcard = getSingleWildcardArgument((ParameterizedType) argument);
+            if (wildcard == null) {
+                return false;
+            }
+            final Type[] bounds = lower ? wildcard.getLowerBounds() : wildcard.getUpperBounds();
+            return bounds.length == 1 && parameter.equals(bounds[0]);
+        });
     }
 
     /**
@@ -1281,14 +1341,14 @@ public class TypeUtils {
      * Tests whether a lower bound conflicts with the candidate argument under the wildcard containment rules.
      * For {@code ? super S} to contain {@code T} or {@code ? super T}, {@code S} must be a subtype of {@code T} (JLS 4.5.1).
      * For a direct {@code ? super S[]} bound, compare the mapped component with the candidate array's component
-     * for conflicting class arguments or inherited wildcard bounds (JLS 4.10.2 and 4.10.3).
+     * for conflicting fixed arguments or inherited wildcard bounds (JLS 4.10.2 and 4.10.3).
      * For a direct {@code ? super G<? extends S>} bound, compare corresponding wildcard upper bounds (JLS 4.5.1).
      * Checking a raw type against a parameterization of the same declaration does not require resolving that parameterization's arguments.
      *
      * @param argument The fixed argument or a wildcard argument of the candidate.
      * @param bound The corresponding wildcard in the declared bound.
      * @param directAssignments The type variable assignments for a direct argument, or {@code null} otherwise.
-     * @return Whether the comparison requires unchecked conversion or encounters conflicting class arguments or inherited wildcard bounds.
+     * @return Whether the comparison requires unchecked conversion or encounters conflicting fixed arguments or inherited wildcard bounds.
      * @see Class#getTypeParameters()
      * @see GenericArrayType#getGenericComponentType()
      * @see ParameterizedType#getRawType()
@@ -1341,7 +1401,7 @@ public class TypeUtils {
                 }
                 final ParameterizedType targetComponent = (ParameterizedType) component;
                 if (source instanceof ParameterizedType) {
-                    return hasConflictingTypeArguments((ParameterizedType) source, targetComponent);
+                    return hasConflictingTypeArguments((ParameterizedType) source, targetComponent, true);
                 }
                 return targetComponent.getRawType() == source && ((Class<?>) source).getTypeParameters().length > 0;
             } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError ex) {
@@ -1393,7 +1453,7 @@ public class TypeUtils {
      * @param assignments The type variable assignments.
      * @return Whether an unbounded type parameter has incompatible wildcard upper bounds.
      * @see #getTypeVariableAssignment(TypeVariable, Map)
-     * @see #hasConflictingTypeArguments(ParameterizedType, ParameterizedType)
+     * @see #hasConflictingTypeArguments(ParameterizedType, ParameterizedType, boolean)
      * @see TypeVariable#getBounds()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
@@ -1454,7 +1514,7 @@ public class TypeUtils {
      * @param target The corresponding wildcard in the candidate.
      * @param parameter The type parameter of the nested declaration.
      * @return Whether the upper bounds require unchecked conversion or have conflicting class arguments or inherited wildcard bounds.
-     * @see #hasConflictingTypeArguments(ParameterizedType, ParameterizedType)
+     * @see #hasConflictingTypeArguments(ParameterizedType, ParameterizedType, boolean)
      * @see TypeVariable#getBounds()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
@@ -1468,7 +1528,7 @@ public class TypeUtils {
             }
             final ParameterizedType required = (ParameterizedType) upper;
             final boolean incompatible = source instanceof ParameterizedType
-                    ? hasConflictingTypeArguments((ParameterizedType) source, required)
+                    ? hasConflictingTypeArguments((ParameterizedType) source, required, false)
                     : required.getRawType() == source && ((Class<?>) source).getTypeParameters().length > 0;
             if (!incompatible) {
                 return false;
@@ -1653,24 +1713,25 @@ public class TypeUtils {
     }
 
     /**
-     * Tests whether the source type inherits a single argument of the form {@code H<? extends E>} or {@code H<? super E>}.
+     * Tests whether the source inherits a single argument such as {@code E[]} or {@code H<? extends E>}.
      *
      * <p>
-     * Follow the declared parameter through supertypes that pass it on unchanged. This preserves its identity for capture
-     * conversion and avoids substituting unrelated arguments, which could require constructing an array class.
+     * Exactly one supertype must introduce the matching argument. Each other supertype must pass its parameter on unchanged
+     * (JLS 4.10.2). This avoids substituting unrelated arguments, which could require constructing an array class.
      * </p>
      *
      * @param source The source declaration to start from.
      * @param target The supertype whose argument to check.
-     * @param nested The expected declaration of {@code H}.
-     * @param lower Whether to look for {@code ? super E} instead of {@code ? extends E}.
-     * @return Whether the inherited wildcard refers to the single unbounded parameter of the source type.
+     * @param requireUnbounded Whether the parameter must be unbounded up to the point where the matching argument is introduced.
+     * @param matches Tests the current type parameter and the argument supplied to its immediate supertype.
+     * @return Whether the source inherits the matching argument for the target's type parameter.
      * @see #getClosestParentType(Class, Class)
      * @see TypeVariable#getBounds()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
-    private static boolean inheritsWildcard(Class<?> source, final Class<?> target, final Type nested, final boolean lower) {
+    private static boolean inheritsTypeArgument(Class<?> source, final Class<?> target, final boolean requireUnbounded,
+            final BiPredicate<TypeVariable<?>, Type> matches) {
         boolean found = false;
         while (source != target) {
             final Type parent = getClosestParentType(source, target);
@@ -1687,7 +1748,7 @@ public class TypeUtils {
             if (parameters.length != 1 || arguments.length != 1) {
                 return false;
             }
-            if (!found) {
+            if (!found && requireUnbounded) {
                 // A declared bound can narrow the capture beyond the wildcard's explicit upper bound (JLS 5.1.10).
                 final Type[] bounds = parameters[0].getBounds();
                 if (bounds.length != 1 || bounds[0] != Object.class) {
@@ -1695,15 +1756,7 @@ public class TypeUtils {
                 }
             }
             if (!parameters[0].equals(arguments[0])) {
-                if (found || !(arguments[0] instanceof ParameterizedType) || ((ParameterizedType) arguments[0]).getRawType() != nested) {
-                    return false;
-                }
-                final WildcardType wildcard = getSingleWildcardArgument((ParameterizedType) arguments[0]);
-                if (wildcard == null) {
-                    return false;
-                }
-                final Type[] bounds = lower ? wildcard.getLowerBounds() : wildcard.getUpperBounds();
-                if (bounds.length != 1 || !parameters[0].equals(bounds[0])) {
+                if (found || !matches.test(parameters[0], arguments[0])) {
                     return false;
                 }
                 found = true;

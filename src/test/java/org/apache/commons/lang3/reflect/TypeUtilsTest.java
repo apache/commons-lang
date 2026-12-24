@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -324,6 +325,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Uses a bounded type variable as the component type of the list elements.
+     *
+     * @param <E> The array component type, bounded by {@link Number}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     */
+    private interface BoundedArrayValues<E extends Number> extends List<E[]> {
+    }
+
+    /**
      * Retains the upper bound {@link Number} when capturing the wildcard in {@code BoundedExtendsLists<?>}.
      *
      * @param <E> The upper bound of the inner wildcard.
@@ -536,6 +546,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param <E> The independent type parameter.
      */
     private interface FixedLists<E> extends List<List<String>> {
+    }
+
+    /**
+     * Fixes the list element type at {@link String} regardless of its type argument.
+     *
+     * @param <E> A type parameter independent of the list element type.
+     */
+    private interface FixedStringList<E> extends List<String> {
+    }
+
+    /**
+     * Passes {@code E[]} to {@link FixedStringList}, which inherits {@code List<String>}.
+     *
+     * @param <E> The component type of the intermediate array argument.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    private interface FixedStringListChild<E> extends FixedStringList<E[]> {
     }
 
     /**
@@ -1705,13 +1732,21 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type subtypes = TypeUtils.genericArrayType(TypeUtils.parameterize(Swap.class, String.class, extendsNumber));
         final Type values = TypeUtils.parameterize(ArrayValues.class, String.class);
         final Type lists = TypeUtils.genericArrayType(TypeUtils.parameterize(List.class, String[].class));
+        final Type boundedValues = TypeUtils.parameterize(BoundedArrayValues.class, Integer.class);
+        final Type fixedStrings = TypeUtils.parameterize(FixedStringListChild.class, Integer.class);
+        final Type stringLists = TypeUtils.genericArrayType(TypeUtils.parameterize(List.class, String.class));
+        final Type superStringLists = TypeUtils.wildcardType().withLowerBounds(stringLists).build();
         return Stream.of(
                 Arguments.of(Swap.ArrayBound.class, integers, numbers, false),
                 Arguments.of(Swap.ArrayBound.class, integers, TypeUtils.wildcardType().withLowerBounds(numbers).build(), false),
                 Arguments.of(Swap.ArrayBound.class, integers, subtypes, true),
                 Arguments.of(Swap.ArrayBound.class, integers, TypeUtils.wildcardType().withLowerBounds(subtypes).build(), true),
                 Arguments.of(DependentListBounds.class, values, lists, true),
-                Arguments.of(DependentListBounds.class, values, TypeUtils.wildcardType().withLowerBounds(lists).build(), true));
+                Arguments.of(DependentListBounds.class, values, TypeUtils.wildcardType().withLowerBounds(lists).build(), true),
+                Arguments.of(DependentListBounds.class, boundedValues, stringLists, false),
+                Arguments.of(DependentListBounds.class, boundedValues, superStringLists, false),
+                Arguments.of(DependentListBounds.class, fixedStrings, stringLists, true),
+                Arguments.of(DependentListBounds.class, fixedStrings, superStringLists, true));
     }
 
     /**
@@ -2139,6 +2174,40 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(List.class, member, false),
                 Arguments.of(member, integers, true),
                 Arguments.of(integers, member, true));
+    }
+
+    /**
+     * Supplies fixtures with a 256-dimensional array in a generic superinterface or superclass signature.
+     *
+     * <p>
+     * The array occurs only in the {@code Signature} attribute (JVMS 4.7.9.1). Both fixtures load, but resolving all the type
+     * arguments requires an array class beyond the 255 dimensions permitted by JVMS 4.3.2.
+     * </p>
+     *
+     * @param tempDir The directory for compiling the fixtures.
+     * @return The fixture, whether to resolve the target arguments lazily, and whether to use a lower-bounded wildcard.
+     * @throws IOException If writing the source or reading a class file fails.
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.3.2">JVMS 4.3.2, Field Descriptors</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.9.1">JVMS 4.7.9.1, Signatures</a>
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesOversizedArraySignature(@TempDir final Path tempDir) throws IOException {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "A JDK compiler is required to create the array signatures");
+        final Path source = tempDir.resolve("ArraySignatures.java");
+        final String array = "String" + String.join("", Collections.nCopies(256, "[]"));
+        final String code = "interface ViaInterface<E> extends java.util.List<String>, java.util.function.Function<E, " + array + "> {} "
+                + "abstract class Base<E, F> extends java.util.AbstractList<E> {} "
+                + "abstract class ViaSuperclass<E> extends Base<E, " + array + "> {}";
+        Files.write(source, code.getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, "-proc:none", "-encoding", "UTF-8", "-d", tempDir.toString(), source.toString()));
+        final FixtureClassLoader loader = new FixtureClassLoader();
+        final Class<?> viaInterface = loader.define(Files.readAllBytes(tempDir.resolve("ViaInterface.class")));
+        loader.define(Files.readAllBytes(tempDir.resolve("Base.class")));
+        final Class<?> viaSuperclass = loader.define(Files.readAllBytes(tempDir.resolve("ViaSuperclass.class")));
+        return Stream.of(false, true).flatMap(wildcard -> Stream.of(
+                Arguments.of(viaInterface, false, wildcard),
+                Arguments.of(viaSuperclass, false, wildcard),
+                Arguments.of(viaInterface, true, wildcard)));
     }
 
     /**
@@ -4108,10 +4177,20 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * Comparing {@code String} directly with {@code String[]} across these different declarations would reject a valid assignment.
      * </p>
      *
+     * <p>
+     * {@code Integer} satisfies the declared bound {@code E extends Number} (JLS 4.4). {@code BoundedArrayValues<Integer>} inherits
+     * {@code List<Integer[]>}, which is not a subtype of {@code List<String>} (JLS 4.5.1 and 4.10.2). Both candidate forms fail.
+     * {@code FixedStringListChild<Integer>} inherits {@code List<String>} through {@code FixedStringList<Integer[]>} because
+     * {@code FixedStringList} always uses {@code String} as its element type. Both candidate forms therefore pass (JLS 4.10.3).
+     * </p>
+     *
      * @param declaration The class declaring the array lower bound.
      * @param assignment The assignment for {@code T}.
      * @param element The fixed or lower-bounded wildcard argument of the candidate list.
      * @param expected Whether the candidate satisfies the substituted bound.
+     * @see BoundedArrayValues
+     * @see FixedStringListChild
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
@@ -4437,6 +4516,36 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assignments.put(variables[2], TypeUtils.parameterize(List.class, nestedElement));
         assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
         assertArrayEquals(variables, assignments.keySet().toArray());
+    }
+
+    /**
+     * Tests a mapped array lower bound when an inherited type argument exceeds the JVM array dimension limit.
+     *
+     * <p>
+     * With {@code T = ArrayValues<K>}, {@code T} inherits {@code List<K[]>} (JLS 4.10.2). The wildcard {@code ?} contains
+     * {@code K[]}, while the fixed argument {@code String} contains only itself (JLS 4.5.1). Thus {@code ? super T[]} contains
+     * {@code List<?>[]} and excludes {@code List<String>[]} (JLS 4.10.3). When {@code K} has 255 dimensions, the comparison
+     * must avoid constructing an array class for {@code K[]} (JVMS 4.3.2).
+     * </p>
+     *
+     * @see DependentListBounds
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.3.2">JVMS 4.3.2, Field Descriptors</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesDependentListBoundsMaximumDimensions() {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Type component = Array.newInstance(String.class, new int[255]).getClass();
+        final Type anyList = TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL);
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
+        assignments.put(variables[0], TypeUtils.parameterize(ArrayValues.class, component));
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, TypeUtils.genericArrayType(anyList)));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, TypeUtils.genericArrayType(strings)));
+        assertFalse(TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
@@ -5088,6 +5197,59 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, wildcard)));
         }
         assertThrows(UnsupportedClassVersionError.class, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests that an oversized array in an unrelated type argument does not invalidate a mapped array lower bound.
+     *
+     * <p>
+     * Each mapped component is a subtype of {@code List<String>}, so both {@code List<String>[]} and {@code ? super List<String>[]}
+     * satisfy the lower bound {@code ? super T[]}. Resolving the source hierarchy or the lazy target arguments also encounters
+     * a 256-dimensional array in the generic signature (JVMS 4.3.2 and 4.7.9.1).
+     * </p>
+     *
+     * @param fixture The class or interface with the oversized array in its signature.
+     * @param lazyTarget Whether to read the candidate's type arguments from the first superinterface.
+     * @param wildcard Whether the candidate uses a lower-bounded wildcard.
+     * @see Class#getGenericInterfaces()
+     * @see Class#getGenericSuperclass()
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.3.2">JVMS 4.3.2, Field Descriptors</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.9.1">JVMS 4.7.9.1, Signatures</a>
+     */
+    @ParameterizedTest(name = "[{index}] {0}, lazy target = {1}, wildcard = {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesOversizedArraySignature(final Class<?> fixture, final boolean lazyTarget, final boolean wildcard) {
+        final AtomicBoolean argumentsRequested = new AtomicBoolean();
+        final ParameterizedType target = lazyTarget ? new ParameterizedType() {
+            @Override
+            public Type[] getActualTypeArguments() {
+                argumentsRequested.set(true);
+                return ((ParameterizedType) fixture.getGenericInterfaces()[0]).getActualTypeArguments();
+            }
+
+            @Override
+            public Type getOwnerType() {
+                return null;
+            }
+
+            @Override
+            public Type getRawType() {
+                return List.class;
+            }
+        } : TypeUtils.parameterize(List.class, String.class);
+        final Type array = TypeUtils.genericArrayType(target);
+        final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(array).build() : array;
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], TypeUtils.parameterize(lazyTarget ? ArrayList.class : fixture, String.class));
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+        assertEquals(lazyTarget, argumentsRequested.get());
+        final RuntimeException failure = assertThrows(RuntimeException.class,
+                fixture.isInterface() ? fixture::getGenericInterfaces : fixture::getGenericSuperclass);
+        // Some JDKs wrap the array creation failure when resolving a generic signature.
+        assertInstanceOf(IllegalArgumentException.class, failure instanceof UnsupportedOperationException ? failure.getCause() : failure);
     }
 
     /**
