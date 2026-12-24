@@ -565,6 +565,9 @@ public class FastDateParser implements DateParser, Serializable {
          * @return A shared strategy instance for the given Locale.
          */
         static Strategy getIsoExtendedStrategy(final Locale locale) {
+            if (ISO_EXTENDED_ZONE_CACHE.size() >= AbstractFormatCache.MAX_CACHE_SIZE && !ISO_EXTENDED_ZONE_CACHE.containsKey(locale)) {
+                clearIsoExtendedCache();
+            }
             return ISO_EXTENDED_ZONE_CACHE.computeIfAbsent(LocaleUtils.toLocale(locale), k -> new TimeZoneStrategy(k, true));
         }
 
@@ -1101,7 +1104,11 @@ public class FastDateParser implements DateParser, Serializable {
      * @return A TextStrategy for the field and Locale
      */
     private Strategy getLocaleSpecificStrategy(final int field, final Calendar definingCalendar) {
-        return getCache(field).computeIfAbsent(locale,
+        final ConcurrentMap<Locale, Strategy> cache = getCache(field);
+        if (cache.size() >= AbstractFormatCache.MAX_CACHE_SIZE && !cache.containsKey(locale)) {
+             cache.clear();
+        }
+        return cache.computeIfAbsent(locale,
                 k -> field == Calendar.ZONE_OFFSET ? new TimeZoneStrategy(locale, false)
                         : new CaseInsensitiveTextStrategy(field, definingCalendar, locale));
     }
