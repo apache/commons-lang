@@ -38,6 +38,7 @@ import org.apache.commons.lang3.time.DurationFormatUtils.Unit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.DefaultTimeZone;
 
@@ -836,6 +837,19 @@ class DurationFormatUtilsTest extends AbstractLangTest {
         final Token token2 = new Token(new StringBuilder("y"), false, -1);
         assertNotEquals(token, token2, "Token equal to Token with wrong value class.");
         assertNotEquals(token, createTokenWithCount(Unit.YEAR, 1), "Token equal to Token with different count.");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "([+H ]mm:ss), 65, (01:05)",
+        "([+H ]mm:ss), 3665, (+1 01:05)",
+        "[H:](mm:ss), 65, (01:05)",
+        "[H:](mm:ss), 3665, 1:(01:05)"
+    })
+    void testLiteralAtOptionalBlockBoundary(final String pattern, final long seconds, final String expected) {
+        final long millis = Duration.ofSeconds(seconds).toMillis();
+        assertEquals(expected, DurationFormatUtils.formatDuration(millis, pattern));
+        assertEquals(expected, DurationFormatUtils.formatPeriod(0L, millis, pattern, true, TimeZone.getTimeZone("UTC")));
     }
 
     @Test
