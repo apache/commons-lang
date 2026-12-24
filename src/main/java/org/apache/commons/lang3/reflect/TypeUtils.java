@@ -1023,6 +1023,26 @@ public class TypeUtils {
     }
 
     /**
+     * Gets a type variable's assignment without changing the map's iteration order.
+     * Calling {@link Map#get(Object)} on an access-ordered {@link java.util.LinkedHashMap} can invalidate the iterator
+     * used by {@link #typesSatisfyVariables(Map)}.
+     *
+     * @param variable The type variable to look up.
+     * @param assignments The type variable assignments.
+     * @return The assigned type, or {@code null} if the variable is unassigned.
+     * @see Map#entrySet()
+     * @see java.util.LinkedHashMap#LinkedHashMap(int, float, boolean)
+     */
+    private static Type getTypeVariableAssignment(final TypeVariable<?> variable, final Map<TypeVariable<?>, Type> assignments) {
+        for (final Map.Entry<TypeVariable<?>, Type> entry : assignments.entrySet()) {
+            if (variable.equals(entry.getKey())) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Tests whether following the owner types of the given type leads back to a type that was already seen. Only a custom {@link ParameterizedType} can do that.
      *
      * @param type The type whose owner chain to check.
@@ -1129,22 +1149,32 @@ public class TypeUtils {
     /**
      * Tests whether a raw lower bound would require unchecked conversion to satisfy the wildcard containment rules.
      * For {@code ? super S} to contain {@code T} or {@code ? super T}, {@code S} must be a subtype of {@code T} (JLS 4.5.1).
+     * For a direct {@code ? super S[]} bound, compare the mapped component with the candidate array's component
+     * when both have the same generic declaration (JLS 4.10.3).
      * Checking the declarations avoids resolving the target's actual type arguments, which may be unavailable.
      *
      * @param argument The fixed argument or a wildcard argument of the candidate.
      * @param bound The corresponding wildcard in the declared bound.
-     * @return Whether the lower bound is a raw generic declaration and the target requires type arguments.
+     * @param directAssignments The type variable assignments for a direct argument, or {@code null} otherwise.
+     * @return Whether the lower bound or its mapped array component requires unchecked conversion.
      * @see Class#getTypeParameters()
+     * @see GenericArrayType#getGenericComponentType()
      * @see ParameterizedType#getRawType()
      * @see ParameterizedType#getActualTypeArguments()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      */
-    private static boolean hasUncheckedLowerBound(final Type argument, final WildcardType bound) {
+    private static boolean hasUncheckedLowerBound(final Type argument, final WildcardType bound, final Map<TypeVariable<?>, Type> directAssignments) {
         final Type[] lowerBounds = bound.getLowerBounds();
-        if (lowerBounds.length != 1 || !(lowerBounds[0] instanceof Class<?>)) {
+        if (lowerBounds.length != 1) {
+            return false;
+        }
+        final Type lower = lowerBounds[0];
+        final boolean array = directAssignments != null && lower instanceof GenericArrayType;
+        if (!(lower instanceof Class<?>) && !array) {
             return false;
         }
         final Type target;
@@ -1157,8 +1187,26 @@ public class TypeUtils {
         } else {
             target = argument;
         }
+        if (array) {
+            if (!(target instanceof GenericArrayType)) {
+                return false;
+            }
+            try {
+                final Type variable = getArrayComponentType(lower);
+                final Type source = variable instanceof TypeVariable<?> ? getTypeVariableAssignment((TypeVariable<?>) variable, directAssignments) : null;
+                if (!(source instanceof Class<?>)) {
+                    return false;
+                }
+                final Type component = getArrayComponentType(target);
+                return component instanceof ParameterizedType && ((ParameterizedType) component).getRawType() == source
+                        && ((Class<?>) source).getTypeParameters().length > 0;
+            } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError ex) {
+                // Preserve the assignability result if the array component cannot be resolved.
+                return false;
+            }
+        }
         return target instanceof ParameterizedType && getRawType((ParameterizedType) target).getTypeParameters().length > 0
-                && ((Class<?>) lowerBounds[0]).getTypeParameters().length > 0;
+                && ((Class<?>) lower).getTypeParameters().length > 0;
     }
 
     /**
@@ -1297,7 +1345,9 @@ public class TypeUtils {
             }
             // Capture is not recursive. Inherited arguments can have different declared bounds (JLS 4.10.2 and 5.1.10).
             final boolean innerWildcard = !outerWildcard && directClass != null && argument instanceof WildcardType;
-            if ((argument instanceof ParameterizedType || innerWildcard) && hasUncheckedLowerBound(argument, wildcard)) {
+            final boolean directArgument = !nested && !outerWildcard && directClass != null;
+            if ((argument instanceof ParameterizedType || innerWildcard || directArgument && argument instanceof GenericArrayType)
+                    && hasUncheckedLowerBound(argument, wildcard, directArgument ? typeVarAssigns : null)) {
                 return true;
             }
             // Follow the explicit upper bound only while the enclosing type can still be narrowed (JLS 4.5.1 and 5.1.10).
@@ -2373,6 +2423,12 @@ public class TypeUtils {
      * </p>
      *
      * <p>
+     * For {@code List<? super T[]>}, mapping {@code T} to raw {@code List} gives the lower bound {@code List[]}.
+     * Neither {@code List<List<String>[]>} nor {@code List<? super List<String>[]>} satisfies this bound because
+     * {@code List[]} is not a subtype of {@code List<String>[]} (JLS 4.5.1, 4.10.3 and 5.1.9).
+     * </p>
+     *
+     * <p>
      * A wildcard bound can also depend on the type arguments of an enclosing class. For example, if {@code T} maps to
      * {@code Outer<String>.Inner}, then {@code List<Outer.Inner>} fails {@code List<? extends T>} because the raw member
      * lacks the owner's type argument (JLS 4.5 and 4.8). The same applies to {@code Child.Inner} when
@@ -2387,6 +2443,7 @@ public class TypeUtils {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
