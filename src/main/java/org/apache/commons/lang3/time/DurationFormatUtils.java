@@ -657,6 +657,7 @@ public class DurationFormatUtils {
                 }
                 optionalIndex++;
                 inOptional = true;
+                buffer = null;
                 previous = null;
                 break;
             case ']':
@@ -664,6 +665,7 @@ public class DurationFormatUtils {
                     throw new IllegalArgumentException("Attempting to close unopened optional block at index: " + i);
                 }
                 inOptional = false;
+                buffer = null;
                 previous = null;
                 break;
             case '\'':
