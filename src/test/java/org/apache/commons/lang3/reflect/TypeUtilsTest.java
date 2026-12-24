@@ -1943,6 +1943,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * </p>
      *
      * <p>
+     * For {@code N extends List<? super List<? extends T>>}, both {@code List<List<? extends S>>} and
+     * {@code List<? super List<? extends S>>} require {@code List<? extends T>} to be a subtype of {@code List<? extends S>}.
+     * In both cases {@code T} must be a subtype of {@code S} (JLS 4.5.1 and 4.10.2), so the same two incompatible inherited bounds fail for {@code N}.
+     * </p>
+     *
+     * <p>
      * For {@code ArrayValues<? super Number>}, the capture {@code C} is a supertype of {@code Number}, so {@code Integer[]} is a subtype of {@code C[]}
      * (JLS 4.10.3). The inherited {@code List<C[]>} therefore satisfies {@code List<? super Integer[]>}.
      * </p>
@@ -1953,6 +1959,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * </p>
      *
      * @return The variable to check, the assignment for {@code T}, the candidate element type, and the expected result.
+     * @see DependentListBounds
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
@@ -1978,7 +1985,11 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(variables[1], lower, TypeUtils.genericArrayType(integers), true),
                 Arguments.of(variables[1], lower, TypeUtils.genericArrayType(wide), false),
                 Arguments.of(variables[2], upper, listExtending(numbers), true),
+                Arguments.of(variables[2], upper, listExtending(narrow), false),
+                Arguments.of(variables[2], upper, TypeUtils.wildcardType().withLowerBounds(listExtending(narrow)).build(), false),
                 Arguments.of(variables[2], lower, listExtending(integers), true),
+                Arguments.of(variables[2], lower, listExtending(wide), false),
+                Arguments.of(variables[2], lower, TypeUtils.wildcardType().withLowerBounds(listExtending(wide)).build(), false),
                 Arguments.of(variables[1], arrays, TypeUtils.genericArrayType(integerArrays), true),
                 Arguments.of(variables[2], arrays, listExtending(integerArrays), true),
                 Arguments.of(variables[1], anyNumbers, TypeUtils.genericArrayType(numbers), true),
@@ -4386,12 +4397,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param element The candidate list element type.
      * @param expected Whether the candidate satisfies the substituted bound.
      * @see #testTypesSatisfyVariablesInheritedArrayWildcardBounds()
+     * @see #testTypesSatisfyVariablesInheritedDependentListBounds()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
      */
     @ParameterizedTest(name = "[{index}] {0} = List<{2}>, T = {1}: {3}")
     @MethodSource({ "testTypesSatisfyVariablesDependentListBounds", "testTypesSatisfyVariablesInheritedDependentListBounds",
