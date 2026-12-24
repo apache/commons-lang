@@ -700,6 +700,69 @@ public class TypeUtils {
     }
 
     /**
+     * Gets the generic superclass while checking an inherited member's owner. Resolving a type variable declared
+     * by an enclosing method or constructor can throw {@link InternalError} if that executable has changed
+     * since the local class was compiled.
+     *
+     * @param cls The class whose superclass is needed.
+     * @return The generic superclass, or {@code null} if absent or unresolved.
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see Class#getGenericSuperclass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    private static Type getOwnerSuperclass(final Class<?> cls) {
+        try {
+            return cls.getGenericSuperclass();
+        } catch (final InternalError ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Gets the parameterized declaration of a non-static member's owner, which may inherit the member (JLS 8.5).
+     * For example, if {@code Child<T> extends Outer<T>}, the superclass signature {@code Outer<T>} suffices for
+     * {@code Child<String>.Inner}. The unchecked conversion check only needs to know whether the owner retains
+     * its type arguments (JLS 4.5.2 and 4.10.2).
+     * Resolving a qualifier's declaring class or generic superclass can violate a loading constraint
+     * if two class loaders disagree on the identity of a class (JVMS 5.3.4).
+     *
+     * @param owner The type qualifying the member.
+     * @param declaring The class declaring the member.
+     * @return The parameterized declaring type, or {@code null} if the declaring type is raw or cannot be determined.
+     * @see Class#getDeclaringClass()
+     * @see Class#getGenericSuperclass()
+     * @see LinkageError
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.3.4">JVMS 5.3.4, Loading Constraints</a>
+     */
+    private static ParameterizedType getParameterizedDeclaringType(Type owner, final Class<?> declaring) {
+        final Type raw = owner instanceof ParameterizedType ? ((ParameterizedType) owner).getRawType() : owner;
+        if (!(raw instanceof Class<?>) || !declaring.isAssignableFrom((Class<?>) raw)) {
+            return null;
+        }
+        try {
+            for (Class<?> cls = (Class<?>) raw; cls != declaring; cls = cls.getSuperclass()) {
+                // A raw subclass erases its superclass even when the declaration supplies type arguments (JLS 4.8).
+                if (isRawQualifier(owner, cls)) {
+                    return null;
+                }
+                owner = getOwnerSuperclass(cls);
+                if (owner == null) {
+                    return null;
+                }
+            }
+        } catch (final LinkageError ex) {
+            // An unresolved owner cannot establish an unchecked conversion.
+            return null;
+        }
+        return owner instanceof ParameterizedType ? (ParameterizedType) owner : null;
+    }
+
+    /**
      * Gets the raw {@link Class} corresponding to the given type.
      *
      * @param parameterizedType The type to be converted.
@@ -985,25 +1048,49 @@ public class TypeUtils {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      */
     private static boolean hasRawSupertype(final Type type, final Class<?> toClass) {
+        return hasRawSupertype(type, toClass, false);
+    }
+
+    /**
+     * Tests for a raw type on the path to {@code toClass}. When checking an inherited member's owner,
+     * an unresolved superclass also stops the check because it cannot establish an unchecked conversion.
+     * Only the first bound of a type variable can lead to the declaring class of a non-static member
+     * since any additional bounds are interfaces (JLS 4.4).
+     *
+     * @param type The source type, assignable to {@code toClass}.
+     * @param toClass The target class or interface.
+     * @param owner Whether the target is the declaring class of a non-static member.
+     * @return Whether the path contains a raw type or an owner superclass could not be resolved.
+     * @see #getOwnerSuperclass(Class)
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     */
+    private static boolean hasRawSupertype(final Type type, final Class<?> toClass, final boolean owner) {
         if (type instanceof Class<?> || type instanceof ParameterizedType) {
             if (isRawGenericClass(type)) {
                 return true;
             }
             final Class<?> cls = getRawType(type, null);
-            return !cls.isPrimitive() && !toClass.equals(cls) && hasRawSupertype(getClosestParentType(cls, toClass), toClass);
+            if (cls.isPrimitive() || toClass.equals(cls)) {
+                return false;
+            }
+            final Type parent = owner ? getOwnerSuperclass(cls) : getClosestParentType(cls, toClass);
+            return parent == null ? owner : hasRawSupertype(parent, toClass, owner);
         }
         final Type[] bounds;
         if (type instanceof TypeVariable<?>) {
-            bounds = getImplicitBounds((TypeVariable<?>) type);
+            final TypeVariable<?> variable = (TypeVariable<?>) type;
+            // Normalizing an intersection can resolve a local class's superclass before the guarded owner lookup.
+            bounds = owner ? variable.getBounds() : getImplicitBounds(variable);
         } else if (type instanceof WildcardType) {
             bounds = getImplicitUpperBounds((WildcardType) type);
         } else {
             return false;
         }
-        // Follow the same first matching bound as getTypeArguments().
+        // Follow the first bound assignable to the target.
         for (final Type bound : bounds) {
             if (isAssignable(bound, toClass)) {
-                return hasRawSupertype(bound, toClass);
+                return hasRawSupertype(bound, toClass, owner);
             }
         }
         return false;
@@ -1146,9 +1233,8 @@ public class TypeUtils {
                 if (declaring == null) {
                     return false;
                 }
-                // Follow only the declaring class chain. A subclass can inherit the member with different owner arguments (JLS 4.5.2).
-                target = parameterized.getOwnerType();
-                if (!(target instanceof ParameterizedType) || ((ParameterizedType) target).getRawType() != declaring) {
+                target = getParameterizedDeclaringType(parameterized.getOwnerType(), declaring);
+                if (target == null) {
                     return false;
                 }
                 source = source == member ? declaring : ((ParameterizedType) source).getOwnerType();
@@ -1837,6 +1923,71 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether the qualifier of an inherited member is raw. A synthetic {@link ParameterizedType} can represent
+     * a non-static member of a raw enclosing class. A raw subclass inherits members from the erasure of its
+     * superclass (JLS 4.8 and 8.5). Erasure leaves a non-generic top-level or static declaring class unchanged
+     * (JLS 4.6). A declaring class with no type parameters can still be raw through an enclosing type (JLS 4.8).
+     *
+     * <p>
+     * Resolving a type variable's bound can throw {@link InternalError} if the bound refers to a type parameter
+     * of a missing enclosing method or constructor. For {@code W extends Outer<T>, X extends W}, resolving
+     * either qualifier requires the executable that declared {@code T}.
+     * </p>
+     *
+     * @param qualifier The type qualifying the inherited member.
+     * @param cls The class of the qualifier.
+     * @return Whether the qualifier is raw or its superclass or type variable bound could not be resolved.
+     * @see Class#getDeclaringClass()
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see ParameterizedType#getOwnerType()
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.6">JLS 4.6, Type Erasure</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    private static boolean isRawQualifier(Type qualifier, Class<?> cls) {
+        Set<Type> seen = null;
+        while (qualifier instanceof ParameterizedType) {
+            final ParameterizedType parameterized = (ParameterizedType) qualifier;
+            final Class<?> raw = getRawType(parameterized);
+            final boolean inherited = raw != cls;
+            if (inherited && hasRawSupertype(qualifier, cls, true)) {
+                return true;
+            }
+            if (Modifier.isStatic(raw.getModifiers())) {
+                return false;
+            }
+            if (inherited) {
+                // A class can recur in distinct qualifiers, as in Outer.Child.Child. Guard against cyclic owner objects.
+                if (seen == null) {
+                    seen = newIdentitySet();
+                }
+                if (!seen.add(qualifier)) {
+                    return false;
+                }
+            }
+            cls = raw.getDeclaringClass();
+            // Check the declaring class before following an owner that may name a raw subclass (JLS 4.6 and 4.8).
+            if (cls == null || !isRawGenericClass(cls)) {
+                return false;
+            }
+            qualifier = parameterized.getOwnerType();
+        }
+        if (qualifier instanceof TypeVariable<?>) {
+            try {
+                return hasRawSupertype(qualifier, cls, true);
+            } catch (final InternalError ex) {
+                // Stop the owner check if a direct or chained bound cannot be resolved.
+                return true;
+            }
+        }
+        return hasRawSupertype(qualifier, cls, true);
+    }
+
+    /**
      * Tests whether two type arrays hold the very same types, compared by identity so that no {@code equals()} or {@code hashCode()} of a custom {@link Type}
      * is called.
      *
@@ -2224,7 +2375,8 @@ public class TypeUtils {
      * <p>
      * A wildcard bound can also depend on the type arguments of an enclosing class. For example, if {@code T} maps to
      * {@code Outer<String>.Inner}, then {@code List<Outer.Inner>} fails {@code List<? extends T>} because the raw member
-     * lacks the owner's type argument (JLS 4.5 and 4.8).
+     * lacks the owner's type argument (JLS 4.5 and 4.8). The same applies to {@code Child.Inner} when
+     * {@code Child extends Outer<String>} inherits {@code Inner} (JLS 4.5.2 and 8.5).
      * </p>
      *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
@@ -2232,10 +2384,12 @@ public class TypeUtils {
      * @throws NullPointerException Thrown if {@code typeVariableMap} is {@code null}.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
      */
     public static boolean typesSatisfyVariables(final Map<TypeVariable<?>, Type> typeVariableMap) {
         Objects.requireNonNull(typeVariableMap, "typeVariableMap");
