@@ -17,6 +17,7 @@
 package org.apache.commons.lang3.time;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -183,6 +184,23 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         final Date summer = parser.parse("26.10.2014 02:00:00 MESZ");
         final Date standard = parser.parse("26.10.2014 02:00:00 MEZ");
         assertNotEquals(summer.getTime(), standard.getTime());
+    }
+
+    @Test
+    void testIsoExtendedZoneCacheIsBounded() {
+        FastDateParser.TimeZoneStrategy.clearIsoExtendedCache();
+        final Object first = FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.US);
+        assertTrue(first == FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.US));
+
+        // Exceed the cache bound with distinct locales; the cache must flush, not grow forever.
+        final Locale[] locales = Locale.getAvailableLocales();
+        assumeTrue(locales.length > AbstractFormatCache.MAX_CACHE_SIZE);
+        for (int i = 0; i <= AbstractFormatCache.MAX_CACHE_SIZE; i++) {
+            FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(locales[i]);
+        }
+        assertFalse(first == FastDateParser.TimeZoneStrategy.getIsoExtendedStrategy(Locale.US));
+
+        FastDateParser.TimeZoneStrategy.clearIsoExtendedCache();
     }
 
     @ParameterizedTest
