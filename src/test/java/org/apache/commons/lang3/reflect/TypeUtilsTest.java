@@ -324,6 +324,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Retains the upper bound {@link Number} when capturing the wildcard in {@code BoundedExtendsLists<?>}.
+     *
+     * @param <E> The upper bound of the inner wildcard.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private interface BoundedExtendsLists<E extends Number> extends List<List<? extends E>> {
+    }
+
+    /**
      * Inherits {@link Fixed.Child} from a non-generic superclass even when {@code Bridge} is raw.
      *
      * @param <T> A type parameter independent of {@code Fixed}.
@@ -488,6 +497,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         private static final long serialVersionUID = 1L;
     }
 
+    /**
+     * Passes its type parameter unchanged to {@link ExtendsLists}.
+     *
+     * @param <E> The inherited upper bound.
+     */
+    private static class ExtendsListsChild<E> extends ExtendsLists<E> {
+        private static final long serialVersionUID = 1L;
+    }
+
     /** Declares a member whose superclass is independent of the type arguments of any subclass of {@code Fixed}. */
     private static class Fixed {
 
@@ -497,11 +515,43 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Fixes the inner wildcard's upper bound at {@link Integer}.
+     *
+     * @param <E> A type parameter independent of the list element type.
+     */
+    private interface FixedExtendsLists<E> extends List<List<? extends Integer>> {
+    }
+
+    /**
+     * Passes {@code List<? extends E>} to {@link FixedExtendsLists}, which fixes the element type at {@code List<? extends Integer>}.
+     *
+     * @param <E> The upper bound used only in the intermediate type argument.
+     */
+    private interface FixedExtendsListsChild<E> extends FixedExtendsLists<List<? extends E>> {
+    }
+
+    /**
      * Inherits a fixed list element type independent of its type argument.
      *
      * @param <E> The independent type parameter.
      */
     private interface FixedLists<E> extends List<List<String>> {
+    }
+
+    /**
+     * Fixes the inner wildcard's lower bound at {@link Number}.
+     *
+     * @param <E> A type parameter independent of the list element type.
+     */
+    private interface FixedSuperLists<E> extends List<List<? super Number>> {
+    }
+
+    /**
+     * Passes {@code List<? super E>} to {@link FixedSuperLists}, which fixes the element type at {@code List<? super Number>}.
+     *
+     * @param <E> The lower bound used only in the intermediate type argument.
+     */
+    private interface FixedSuperListsChild<E> extends FixedSuperLists<List<? super E>> {
     }
 
     /**
@@ -1014,6 +1064,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param <E> The lower bound.
      */
     private static class SuperLists<E> extends ArrayList<List<? super E>> {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Passes its type parameter unchanged to {@link SuperLists}.
+     *
+     * @param <E> The inherited lower bound.
+     */
+    private static class SuperListsChild<E> extends SuperLists<E> {
         private static final long serialVersionUID = 1L;
     }
 
@@ -1824,11 +1883,63 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies inherited wildcard bounds for {@code A extends List<? super T[]>}.
+     *
+     * <p>
+     * Both {@code S[]} and {@code ? super S[]} require {@code T[]} to be a subtype of {@code S[]} (JLS 4.5.1 and 4.10.3).
+     * In the component types, {@code ? extends Number} contains {@code ? extends Integer}, whereas {@code ? super Integer}
+     * contains {@code ? super Number}. Reversing either comparison fails even when a subclass passes its parameter unchanged.
+     * </p>
+     *
+     * <p>
+     * The capture of {@code ?} in {@code BoundedExtendsLists<?>} has upper bound {@code Number} (JLS 5.1.10).
+     * In {@link FixedExtendsLists} and {@link FixedSuperLists}, the inherited element type is independent of the type parameter.
+     * This remains true when a child passes a list containing a wildcard as the intermediate type argument (JLS 4.10.2).
+     * </p>
+     *
+     * @return The variable {@code A}, the assignment for {@code T}, the candidate element type, and the expected result.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesInheritedArrayWildcardBounds() {
+        final TypeVariable<?> variable = DependentListBounds.class.getTypeParameters()[1];
+        final Type extendsInteger = TypeUtils.wildcardType().withUpperBounds(Integer.class).build();
+        final Type extendsNumber = TypeUtils.wildcardType().withUpperBounds(Number.class).build();
+        final Type superInteger = TypeUtils.wildcardType().withLowerBounds(Integer.class).build();
+        final Type superNumber = TypeUtils.wildcardType().withLowerBounds(Number.class).build();
+        final Type extendsIntegerLists = TypeUtils.genericArrayType(listExtending(TypeUtils.parameterize(List.class, extendsInteger)));
+        final Type extendsNumberLists = TypeUtils.genericArrayType(listExtending(TypeUtils.parameterize(List.class, extendsNumber)));
+        final Type superIntegerLists = TypeUtils.genericArrayType(listExtending(TypeUtils.parameterize(List.class, superInteger)));
+        final Type superNumberLists = TypeUtils.genericArrayType(listExtending(TypeUtils.parameterize(List.class, superNumber)));
+        final Type bounded = TypeUtils.parameterize(BoundedExtendsLists.class, TypeUtils.WILDCARD_ALL);
+        return Stream.of(
+                Arguments.of(variable, TypeUtils.parameterize(ExtendsLists.class, extendsInteger), extendsNumberLists, true),
+                Arguments.of(variable, TypeUtils.parameterize(SuperLists.class, superNumber), superIntegerLists, true),
+                Arguments.of(variable, TypeUtils.parameterize(ExtendsLists.class, extendsNumber),
+                        TypeUtils.wildcardType().withLowerBounds(extendsIntegerLists).build(), false),
+                Arguments.of(variable, TypeUtils.parameterize(SuperLists.class, superInteger),
+                        TypeUtils.wildcardType().withLowerBounds(superNumberLists).build(), false),
+                Arguments.of(variable, bounded, extendsNumberLists, true),
+                Arguments.of(variable, bounded, TypeUtils.wildcardType().withLowerBounds(extendsNumberLists).build(), true),
+                Arguments.of(variable, TypeUtils.parameterize(ExtendsListsChild.class, extendsNumber), extendsIntegerLists, false),
+                Arguments.of(variable, TypeUtils.parameterize(SuperListsChild.class, superInteger), superNumberLists, false),
+                Arguments.of(variable, TypeUtils.parameterize(FixedExtendsLists.class, extendsNumber), extendsIntegerLists, true),
+                Arguments.of(variable, TypeUtils.parameterize(FixedSuperLists.class, superInteger), superNumberLists, true),
+                Arguments.of(variable, TypeUtils.parameterize(FixedExtendsListsChild.class, extendsNumber), extendsIntegerLists, true),
+                Arguments.of(variable, TypeUtils.parameterize(FixedSuperListsChild.class, superInteger), superNumberLists, true));
+    }
+
+    /**
      * Supplies assignments that introduce wildcards in an inherited type argument.
      *
      * <p>
      * For {@code ExtendsLists<? extends Number>}, the capture of the type argument for {@code E} has upper bound {@code Number}.
      * For {@code SuperLists<? super Integer>}, the capture of the type argument for {@code E} has lower bound {@code Integer} (JLS 5.1.10).
+     * In the inherited list element type, the first capture need not be a subtype of {@code Integer}, and the second need not be
+     * a supertype of {@code Number}. The corresponding {@code ? extends Integer} and {@code ? super Number} wildcards therefore
+     * fail containment (JLS 4.5.1 and 4.10.2), so the array types also fail the lower bound on {@code A} (JLS 4.10.3).
      * </p>
      *
      * <p>
@@ -1842,6 +1953,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * </p>
      *
      * @return The variable to check, the assignment for {@code T}, the candidate element type, and the expected result.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
@@ -1858,9 +1970,13 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type superIntegers = TypeUtils.parameterize(NumberLists.class, superInteger);
         final Type numbers = listExtending(listExtending(Number.class));
         final Type integers = listExtending(TypeUtils.parameterize(List.class, superInteger));
+        final Type narrow = listExtending(listExtending(Integer.class));
+        final Type wide = listExtending(TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(Number.class).build()));
         return Stream.of(
                 Arguments.of(variables[1], upper, TypeUtils.genericArrayType(numbers), true),
+                Arguments.of(variables[1], upper, TypeUtils.genericArrayType(narrow), false),
                 Arguments.of(variables[1], lower, TypeUtils.genericArrayType(integers), true),
+                Arguments.of(variables[1], lower, TypeUtils.genericArrayType(wide), false),
                 Arguments.of(variables[2], upper, listExtending(numbers), true),
                 Arguments.of(variables[2], lower, listExtending(integers), true),
                 Arguments.of(variables[1], arrays, TypeUtils.genericArrayType(integerArrays), true),
@@ -4269,6 +4385,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param assignment The assignment for {@code T}.
      * @param element The candidate list element type.
      * @param expected Whether the candidate satisfies the substituted bound.
+     * @see #testTypesSatisfyVariablesInheritedArrayWildcardBounds()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
@@ -4278,7 +4395,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      */
     @ParameterizedTest(name = "[{index}] {0} = List<{2}>, T = {1}: {3}")
     @MethodSource({ "testTypesSatisfyVariablesDependentListBounds", "testTypesSatisfyVariablesInheritedDependentListBounds",
-            "testTypesSatisfyVariablesDependentListBoundsMixedArrays" })
+            "testTypesSatisfyVariablesDependentListBoundsMixedArrays", "testTypesSatisfyVariablesInheritedArrayWildcardBounds" })
     void testTypesSatisfyVariablesDependentListBounds(final TypeVariable<?> variable, final Type assignment, final Type element, final boolean expected) {
         final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
         assignments.put(DependentListBounds.class.getTypeParameters()[0], assignment);
