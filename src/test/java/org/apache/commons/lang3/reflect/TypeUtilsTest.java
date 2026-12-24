@@ -48,6 +48,8 @@ import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,6 +71,11 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
+import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import java.util.stream.Stream;
 
 import javax.tools.JavaCompiler;
@@ -1050,6 +1057,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         }
 
         /**
+         * Declares a list of raw {@code Outer.Inner} elements.
+         *
+         * @param <E> An unused parameter that allows raw use of this interface.
+         */
+        interface RawMembers<E> extends List<Outer.Inner> {
+        }
+
+        /**
          * Uses the second type argument as the inherited list element type.
          *
          * @param <X> The type used as the element type in the field's wildcard bound.
@@ -1061,8 +1076,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             ListBound<? extends SecondList<List, X>> bound;
         }
 
+        /**
+         * Declares a list of {@code Outer<String>.Inner} elements.
+         *
+         * @param <E> An unused parameter that allows raw use of this interface.
+         */
+        interface StringMembers<E> extends List<Outer<String>.Inner> {
+        }
+
         ListBound<IntegerLists<? extends List>> inherited = new ListBound<>();
+        ChainedLowerBound<Outer.Inner, Object, ? extends StringMembers> lowerMembers;
         ListBound<? extends RawLists> rawUpper;
+        ChainedUpperBound<Outer<String>.Inner, Object, ? extends RawMembers> upperMembers;
         Owner<? extends List<String>>.Inner<Owner<? extends List>> withOwner = new Owner<List<String>>().new Inner<Owner<? extends List>>();
         Pair<? extends List<String>, Pair<? extends List, P>> withoutOwner = new Pair<List<String>, Pair<? extends List, P>>();
     }
@@ -1080,6 +1105,43 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     public static Comparable<URI> uriComparable;
 
     public static Comparable<?> wildcardComparable;
+
+    /**
+     * Checks that a raw member and its synthetic representation satisfy a mapped wildcard bound when the owner cannot be resolved.
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @param member The member class.
+     * @param owner The lazy owner lookup.
+     * @param failure The expected failure when resolving the owner.
+     * @see Class#getDeclaringClass()
+     * @see ParameterizedType#getOwnerType()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    private static void assertInaccessibleOwner(final Class<?> declaration, final Class<?> member, final Supplier<Type> owner,
+            final Class<? extends Throwable> failure) {
+        // Resolve the owner lazily so that creating the test input does not require access to the declaring class.
+        final ParameterizedType synthetic = new ParameterizedType() {
+            @Override
+            public Type[] getActualTypeArguments() {
+                return ArrayUtils.EMPTY_TYPE_ARRAY;
+            }
+
+            @Override
+            public Type getOwnerType() {
+                return owner.get();
+            }
+
+            @Override
+            public Type getRawType() {
+                return member;
+            }
+        };
+        final boolean upper = declaration == ChainedUpperBound.class;
+        final Type list = TypeUtils.parameterize(List.class, upper ? member : synthetic);
+        final ParameterizedType type = TypeUtils.parameterize(declaration, upper ? synthetic : member, Object.class, list);
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+        assertThrows(failure, synthetic::getOwnerType);
+    }
 
     /**
      * Checks whether the assignment between two declared field types agrees with {@code javac}.
@@ -1748,24 +1810,63 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     /**
      * Supplies wildcard bounds and list elements for non-generic member classes with raw or parameterized owners.
      *
+     * <p>
+     * Both the class literal and the synthetic type with a raw owner represent {@code Outer.Inner}. Neither supplies the owner
+     * argument required by {@code Outer<String>.Inner}. The same distinction applies one level deeper to {@code Inner.Deep}.
+     * </p>
+     *
+     * <p>
+     * Java source must refer to {@code GenericNumberOwner.StaticMember} without parameterizing its owner (JLS 4.5.2).
+     * Commons Lang can supply a parameterized owner synthetically, but its type argument does not affect the static member (JLS 4.8).
+     * </p>
+     *
      * @return The declaration, the assignment for {@code T}, the candidate list element type, and the expected result.
+     * @see TypeUtils#parameterizeWithOwner(Type, Class, Type...)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      */
     static Stream<Arguments> testTypesSatisfyVariablesSyntheticRawOwner() {
         final Type raw = TypeUtils.parameterize(Outer.Inner.class);
         final Type deep = TypeUtils.parameterizeWithOwner(raw, Outer.Inner.Deep.class);
         final Type strings = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(Outer.class, String.class), Outer.Inner.class);
+        final Type deepStrings = TypeUtils.parameterizeWithOwner(strings, Outer.Inner.Deep.class);
         final Type integers = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(Outer.class, Integer.class), Outer.Inner.class);
+        final Type staticMember = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(GenericNumberOwner.class, String.class),
+                GenericNumberOwner.StaticMember.class);
         return Stream.of(
                 Arguments.of(ChainedUpperBound.class, raw, Outer.Inner.class, true),
                 Arguments.of(ChainedUpperBound.class, deep, Outer.Inner.Deep.class, true),
                 Arguments.of(ChainedUpperBound.class, raw, strings, true),
+                Arguments.of(ChainedUpperBound.class, staticMember, GenericNumberOwner.StaticMember.class, true),
                 Arguments.of(ChainedUpperBound.class, raw, String.class, false),
+                Arguments.of(ChainedUpperBound.class, strings, Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, deepStrings, Outer.Inner.Deep.class, false),
+                Arguments.of(ChainedUpperBound.class, strings, raw, false),
+                Arguments.of(ChainedUpperBound.class, deepStrings, deep, false),
                 Arguments.of(ChainedUpperBound.class, strings, integers, false),
                 Arguments.of(ChainedLowerBound.class, Outer.Inner.class, raw, true),
                 Arguments.of(ChainedLowerBound.class, Outer.Inner.Deep.class, deep, true),
                 Arguments.of(ChainedLowerBound.class, strings, raw, true),
+                Arguments.of(ChainedLowerBound.class, GenericNumberOwner.StaticMember.class, staticMember, true),
                 Arguments.of(ChainedLowerBound.class, String.class, raw, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, strings, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.Deep.class, deepStrings, false),
+                Arguments.of(ChainedLowerBound.class, raw, strings, false),
+                Arguments.of(ChainedLowerBound.class, deep, deepStrings, false),
                 Arguments.of(ChainedLowerBound.class, integers, strings, false));
+    }
+
+    /**
+     * Supplies both owner lookup failures for each wildcard direction.
+     *
+     * @return The declaration and the exception type thrown by the owner lookup.
+     * @see ParameterizedType#getOwnerType()
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesUnresolvedOwner() {
+        return Stream.of(ChainedUpperBound.class, ChainedLowerBound.class).flatMap(declaration -> Stream.of(
+                Arguments.of(declaration, TypeNotPresentException.class),
+                Arguments.of(declaration, MalformedParameterizedTypeException.class)));
     }
 
     static Stream<Type> testTypeToString() {
@@ -3602,6 +3703,42 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests both wildcard directions when the member loads but its declaring class has a circular superclass chain.
+     *
+     * <p>
+     * Each version compiles independently. Combining the first version of {@code Parent} with the second version of {@code Outer}
+     * makes each a superclass of the other (JLS 13.4.4). Loading {@code Outer} then throws {@link ClassCircularityError} (JVMS 5.3.5).
+     * </p>
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @param tempDir The directory for compiling the two versions.
+     * @throws IOException If creating the fixture or closing the class loader fails.
+     * @throws ClassNotFoundException If the member class cannot be loaded.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-13.html#jls-13.4.4">JLS 13.4.4, Superclasses and Superinterfaces</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.3.5">JVMS 5.3.5, Deriving a Class from a Class File</a>
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedUpperBound.class, ChainedLowerBound.class })
+    void testTypesSatisfyVariablesCircularOwnerHierarchy(final Class<?> declaration, @TempDir final Path tempDir) throws IOException, ClassNotFoundException {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "A JDK compiler is required to create the circular superclass chain");
+        final Path source = tempDir.resolve("Outer.java");
+        final Path parent = tempDir.resolve("Parent.class");
+        final String[] options = { "-proc:none", "-encoding", "UTF-8", "-d", tempDir.toString(), source.toString() };
+        Files.write(source, "class Outer<T> {} class Parent extends Outer<String> {}".getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, options));
+        final byte[] firstParent = Files.readAllBytes(parent);
+        Files.write(source, "class Parent {} class Outer<T> extends Parent { class Inner {} }".getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, options));
+        Files.write(parent, firstParent);
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { tempDir.toUri().toURL() }, null)) {
+            final Class<?> member = loader.loadClass("Outer$Inner");
+            assertInaccessibleOwner(declaration, member, member::getDeclaringClass, ClassCircularityError.class);
+        }
+    }
+
+    /**
      * Tests that checking a dependent lower bound terminates when a custom type reports itself as its owner.
      *
      * <p>
@@ -3620,6 +3757,47 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assignments.put(DependentListBounds.class.getTypeParameters()[0], cyclic);
         assignments.put(variable, TypeUtils.parameterize(List.class, element));
         assertDoesNotThrow(() -> TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests both wildcard directions when the declaring class is accessible but a lazy {@link ParameterizedType} denies access to its owner.
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @see Class#getDeclaringClass()
+     * @see ParameterizedType#getOwnerType()
+     * @see SecurityException
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedUpperBound.class, ChainedLowerBound.class })
+    void testTypesSatisfyVariablesDeniedLazyOwnerAccess(final Class<?> declaration) {
+        assertSame(Outer.class, Outer.Inner.class.getDeclaringClass());
+        assertInaccessibleOwner(declaration, Outer.Inner.class, () -> {
+            throw new SecurityException(Outer.class.getName());
+        }, SecurityException.class);
+    }
+
+    /**
+     * Tests both wildcard directions when the member's class loader denies access to the declaring class's package.
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see SecurityException
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedUpperBound.class, ChainedLowerBound.class })
+    void testTypesSatisfyVariablesDeniedOwnerAccess(final Class<?> declaration) throws IOException {
+        final String packagePrefix = Outer.class.getPackage().getName() + ".";
+        final Class<?> member = new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.startsWith(packagePrefix)) {
+                    throw new SecurityException(name);
+                }
+                return super.findClass(name);
+            }
+        }.define(classBytes(Outer.Inner.class));
+        assertInaccessibleOwner(declaration, member, member::getDeclaringClass, SecurityException.class);
     }
 
     /**
@@ -3938,6 +4116,31 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that capturing {@code ? extends List<E>} preserves the fixed element type {@code E} (JLS 5.1.10).
+     *
+     * <p>
+     * Both {@code ? extends List<Outer.Inner>} against {@code List<? extends Outer<String>.Inner>} and
+     * {@code ? extends List<Outer<String>.Inner>} against {@code List<? super Outer.Inner>} require {@code Outer.Inner}
+     * to be a subtype of {@code Outer<String>.Inner}. An unchecked conversion cannot establish that relationship (JLS 4.5.1 and 5.1.9).
+     * </p>
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedUpperBound.class, ChainedLowerBound.class })
+    void testTypesSatisfyVariablesOuterWildcardCaptureRawMember(final Class<?> declaration) {
+        final Type strings = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(Outer.class, String.class), Outer.Inner.class);
+        final boolean upper = declaration == ChainedUpperBound.class;
+        final Type list = TypeUtils.parameterize(List.class, upper ? Outer.Inner.class : strings);
+        final Type candidate = TypeUtils.wildcardType().withUpperBounds(list).build();
+        final ParameterizedType type = TypeUtils.parameterize(declaration, upper ? strings : Outer.Inner.class, Object.class, candidate);
+        assertFalse(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
      * Tests that a nested member still supplies its inherited {@code List<Integer>} when its owner cannot be loaded.
      *
      * @throws IOException If reading the member class fails.
@@ -3955,6 +4158,36 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, wildcard)));
         }
         assertThrows(UnsupportedClassVersionError.class, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests both wildcard directions when the member loads but verification of its declaring class fails.
+     *
+     * <p>
+     * If a superclass becomes {@code final} after its subclass was compiled, loading the subclass throws {@link VerifyError}
+     * under JLS 13.4.2 (Java SE 8). JLS 13.4.2.3 (Java SE 21) specifies {@link IncompatibleClassChangeError} instead.
+     * The loader simulates the Java 8 failure so that every JDK exercises the {@code VerifyError} case.
+     * </p>
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-13.html#jls-13.4.2">JLS 13.4.2, final Classes (Java SE 8)</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-13.html#jls-13.4.2.3">JLS 13.4.2.3, final Classes (Java SE 21)</a>
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedUpperBound.class, ChainedLowerBound.class })
+    void testTypesSatisfyVariablesOwnerVerifyError(final Class<?> declaration) throws IOException {
+        final Class<?> member = new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(Outer.class.getName())) {
+                    throw new VerifyError(name);
+                }
+                return super.findClass(name);
+            }
+        }.define(classBytes(Outer.Inner.class));
+        assertInaccessibleOwner(declaration, member, member::getDeclaringClass, VerifyError.class);
     }
 
     /**
@@ -4056,6 +4289,26 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that an outer wildcard with a raw list subtype as its upper bound does not fix the inherited list element type.
+     *
+     * <p>
+     * Both raw subtypes inherit raw {@code List} (JLS 4.8). Capture combines the upper bound with the declared bound on {@code V}
+     * without requiring a conversion from {@code Outer.Inner} to {@code Outer<String>.Inner} (JLS 5.1.10).
+     * </p>
+     *
+     * @param field The field declaring the wildcard assignment.
+     * @throws NoSuchFieldException If the field does not exist.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "lowerMembers", "upperMembers" })
+    void testTypesSatisfyVariablesRawMemberListCapture(final String field) throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) WildcardUpperBounds.class.getDeclaredField(field).getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
      * Tests the field declaration {@code ListBound<? extends RawLists>}.
      *
      * <p>
@@ -4116,6 +4369,38 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests both wildcard directions when a sealed JAR contains the member but its declaring class comes from a different code source.
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @param tempDir The directory for the sealed JAR.
+     * @throws IOException If creating or reading the JAR fails.
+     * @throws ClassNotFoundException If the member class cannot be loaded.
+     * @see Class#getDeclaringClass()
+     * @see Package#isSealed(URL)
+     * @see Attributes.Name#SEALED
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedUpperBound.class, ChainedLowerBound.class })
+    void testTypesSatisfyVariablesSealedOwnerPackage(final Class<?> declaration, @TempDir final Path tempDir) throws IOException, ClassNotFoundException {
+        final Path jar = tempDir.resolve("member.jar");
+        final Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.SEALED, "true");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
+            output.putNextEntry(new JarEntry(Outer.Inner.class.getName().replace('.', '/') + ".class"));
+            output.write(classBytes(Outer.Inner.class));
+            output.closeEntry();
+        }
+        final URL memberJar = jar.toUri().toURL();
+        final URL classes = Outer.class.getProtectionDomain().getCodeSource().getLocation();
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { memberJar, classes }, null)) {
+            final Class<?> member = loader.loadClass(Outer.Inner.class.getName());
+            assertTrue(member.getPackage().isSealed(memberJar));
+            assertInaccessibleOwner(declaration, member, member::getDeclaringClass, SecurityException.class);
+        }
+    }
+
+    /**
      * Tests capture when the explicit and substituted upper bounds contain the same self-referential type.
      *
      * <p>
@@ -4169,6 +4454,12 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * even though {@code Inner} declares no type parameters (JLS 4.5).
      * </p>
      *
+     * <p>
+     * Raw {@code Outer.Inner} is not a subtype of {@code Outer<String>.Inner} (JLS 4.10.2 and 5.1.9).
+     * Consequently, {@code List<Outer.Inner>} fails {@code List<? extends Outer<String>.Inner>}, and
+     * {@code List<Outer<String>.Inner>} fails {@code List<? super Outer.Inner>} (JLS 4.5.1).
+     * </p>
+     *
      * @param declaration The declaration with an upper or lower wildcard bound.
      * @param bound The assignment for {@code T}.
      * @param elementType The element type of the candidate list.
@@ -4188,6 +4479,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type candidate = TypeUtils.parameterize(List.class, elementType);
         final ParameterizedType type = TypeUtils.parameterize(declaration, bound, Object.class, candidate);
         assertEquals(expected, TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+    }
+
+    /**
+     * Tests that a missing or malformed owner preserves the assignability result for both wildcard directions.
+     * The declaring class is available, but the synthetic member cannot resolve its owner type.
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @param failure The exception type thrown by the owner lookup.
+     * @see ParameterizedType#getOwnerType()
+     * @see TypeNotPresentException
+     * @see MalformedParameterizedTypeException
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesUnresolvedOwner(final Class<?> declaration, final Class<? extends RuntimeException> failure) {
+        assertInaccessibleOwner(declaration, Outer.Inner.class, () -> {
+            if (failure == TypeNotPresentException.class) {
+                throw new TypeNotPresentException("missing.Outer", null);
+            }
+            throw new MalformedParameterizedTypeException();
+        }, failure);
     }
 
     /**
