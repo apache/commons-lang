@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Insets;
@@ -304,6 +305,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Inherits {@link Fixed.Child} from a non-generic superclass even when {@code Bridge} is raw.
+     *
+     * @param <T> A type parameter independent of {@code Fixed}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    private static class Bridge<T> extends Fixed {
+    }
+
+    /**
      * Declares a wildcard lower bound for testing chained type variable assignments.
      */
     private static class ChainedLowerBound<T, U, V extends List<? super T>> {
@@ -459,6 +469,14 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         private static final long serialVersionUID = 1L;
     }
 
+    /** Declares a member whose superclass is independent of the type arguments of any subclass of {@code Fixed}. */
+    private static class Fixed {
+
+        /** Inherits {@code Outer<String>.Inner}. */
+        class Child extends Outer<String> {
+        }
+    }
+
     /**
      * Loads test fixtures without delegating to the application class loader.
      */
@@ -488,6 +506,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
         static class StaticMember implements TestIF<Number> {
         }
+    }
+
+    /**
+     * Inherits {@code Outer<T>.Inner} through a parameterized superclass.
+     *
+     * @param <T> The type argument of {@code Outer}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     */
+    private static class GenericOuterChild<T> extends Outer<T> {
     }
 
     /**
@@ -558,6 +585,37 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
     static class LexOrdering<T> extends MyOrdering<Iterable<T>> implements Serializable {
         private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Shares a superclass across loaders so overriding {@link #accept(LoaderToken)} constrains the identity of {@link LoaderToken}.
+     *
+     * @param <T> The type argument of the inherited owner.
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.4.2">JVMS 5.4.2, Preparation</a>
+     */
+    public abstract static class LoaderParent<T> extends Outer<T> {
+
+        /**
+         * Supplies the parameter type shared by both loaders.
+         *
+         * @param token The shared token.
+         */
+        public abstract void accept(LoaderToken token);
+    }
+
+    /** Resolving this class's generic superclass requires loading {@link LoaderToken}. */
+    private static class LoaderPlugin extends LoaderParent<LoaderToken> {
+        @Override
+        public void accept(final LoaderToken token) {
+            // Only the overriding signature matters.
+        }
+    }
+
+    /** The class whose identity both loaders must share. */
+    private static class LoaderToken {
+        /** Resolving the declaring class of this member requires loading {@link LoaderToken}. */
+        abstract class Child extends LoaderParent<String> {
+        }
     }
 
     /**
@@ -730,7 +788,19 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     /** LANG-1836: non-static inner classes whose owner type is parameterized. */
     static class Outer<T> {
 
+        /**
+         * Inherits {@code Outer<T>.Inner} unless the enclosing {@code Outer} is raw (JLS 4.8).
+         *
+         * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+         */
+        class Child extends Outer<T> {
+        }
+
         class Inner {
+
+            /** Inherits raw {@code Outer.Inner} when the enclosing {@code Outer} is raw (JLS 4.8). */
+            class Child extends Outer<T> {
+            }
 
             /**
              * Tests a member whose owner is itself a member of a raw type.
@@ -772,6 +842,32 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         InnerU<T> innerUT;
 
         Map<T, T> map;
+    }
+
+    /**
+     * Declares direct and chained bounds for type variables that qualify {@code Outer.Child}.
+     *
+     * @param <W> A variable bounded by {@code Outer<String>}.
+     * @param <X> A variable bounded by {@code W}.
+     * @param <R> A variable bounded by raw {@code Outer}.
+     * @param <S> A variable bounded by {@code R}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     */
+    private static class OwnerBounds<W extends Outer<String>, X extends W, R extends Outer, S extends R> {
+    }
+
+    /** Ways to qualify an inherited member when owner metadata cannot be resolved. */
+    private enum OwnerLookup {
+        /** Use the qualifying class directly. */
+        DIRECT,
+        /** Use a member of the qualifying class. */
+        NESTED,
+        /** Use a member of a type variable whose first bound is the local class. */
+        INTERSECTION,
+        /** Use a member of a variable bounded by {@code Outer<T>}. */
+        DIRECT_BOUND,
+        /** Use a member of a variable bounded by another variable that extends {@code Outer<T>}. */
+        CHAINED_BOUND
     }
 
     private static class ParameterizedRawTestImpl<T> extends TestImpl {
@@ -1643,6 +1739,26 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies both wildcard directions and both owner lookups for each operation that violates a loading constraint.
+     *
+     * @return The bound declaration, the class that triggers the lookup, and the owner lookup.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesLoaderConstraint() {
+        return Stream.of(ChainedUpperBound.class, ChainedLowerBound.class).flatMap(declaration -> Stream.of(LoaderPlugin.class, LoaderToken.Child.class)
+                .flatMap(qualifier -> Stream.of(OwnerLookup.DIRECT, OwnerLookup.NESTED).map(lookup -> Arguments.of(declaration, qualifier, lookup))));
+    }
+
+    /**
+     * Supplies both wildcard directions and each owner lookup for a missing enclosing method or constructor.
+     *
+     * @return The bound declaration, the kind of enclosing executable, and the owner lookup.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesMissingEnclosingExecutable() {
+        return Stream.of(ChainedUpperBound.class, ChainedLowerBound.class).flatMap(declaration -> Stream.of(Method.class, Constructor.class)
+                .flatMap(executable -> Stream.of(OwnerLookup.values()).map(lookup -> Arguments.of(declaration, executable, lookup))));
+    }
+
+    /**
      * Supplies explicit upper bounds for outer wildcards and the expected results after capture conversion.
      *
      * @return The type variable, the upper bound of its wildcard argument, and the expected result.
@@ -1745,35 +1861,112 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies upper and lower wildcard bounds for members inherited through different declaring classes of {@code Child}.
+     *
+     * <p>
+     * Raw {@code Bridge} inherits {@code Child} from {@code Fixed}. Erasure leaves {@code Fixed} unchanged,
+     * so {@code Bridge.Child.Inner} and {@code Bridge.Child.Child.Inner} both denote {@code Outer<String>.Inner}
+     * (JLS 4.6, 4.8 and 8.5). Neither admits raw {@code Outer.Inner} as a subtype (JLS 4.10.2 and 5.1.9).
+     * </p>
+     *
+     * <p>
+     * {@code Outer.Inner} declares no type parameters and is a non-static member of raw {@code Outer}.
+     * Consequently, {@code Outer.Inner.Child.Inner} and {@code Outer.Inner.Child.Child.Inner} both denote raw
+     * {@code Outer.Inner} (JLS 4.8).
+     * </p>
+     *
+     * @return The declaration, the assignment for {@code T}, the candidate list element type, and the expected result.
+     * @see TypeUtils#parameterizeWithOwner(Type, Class, Type...)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.6">JLS 4.6, Type Erasure</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSyntheticDeclaringClass() {
+        final Type fixedChild = TypeUtils.parameterizeWithOwner(Bridge.class, Fixed.Child.class);
+        final Type fixed = TypeUtils.parameterizeWithOwner(fixedChild, Outer.Inner.class);
+        final Type fixedRepeated = TypeUtils.parameterizeWithOwner(TypeUtils.parameterizeWithOwner(fixedChild, Outer.Child.class), Outer.Inner.class);
+        final Type rawChild = TypeUtils.parameterize(Outer.Inner.Child.class);
+        final Type raw = TypeUtils.parameterizeWithOwner(rawChild, Outer.Inner.class);
+        final Type rawRepeated = TypeUtils.parameterizeWithOwner(TypeUtils.parameterizeWithOwner(rawChild, Outer.Child.class), Outer.Inner.class);
+        return Stream.of(
+                Arguments.of(ChainedUpperBound.class, fixed, Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, fixedRepeated, Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, raw, Outer.Inner.class, true),
+                Arguments.of(ChainedUpperBound.class, rawRepeated, Outer.Inner.class, true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, fixed, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, fixedRepeated, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, raw, true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, rawRepeated, true));
+    }
+
+    /**
      * Supplies upper and lower wildcard bounds for members inherited from raw and parameterized superclasses.
      *
      * <p>
      * {@code RawOuterChild.Inner} and {@code GenericRawOuterChild<String>.Inner} both denote raw {@code Outer.Inner} (JLS 4.8 and 8.5).
-     * {@code StringOuterChild.Inner} denotes {@code Outer<String>.Inner}, including when it qualifies {@code Deep} (JLS 4.5.2).
+     * Using {@code GenericOuterChild} or {@code Outer.Child} raw also erases its superclass, even when a synthetic
+     * {@link ParameterizedType} represents {@code Outer.Child} with a raw enclosing {@code Outer} (JLS 4.8).
+     * In {@code Outer.Child.Child.Inner}, the first {@code Child} inherits the second from raw {@code Outer},
+     * so {@code Inner} remains raw. In {@code Outer<String>.Child.Child.Inner}, both occurrences of
+     * {@code Child} have {@code Outer<String>} as their superclass (JLS 4.5.2, 4.8 and 8.5).
+     * </p>
+     *
+     * <p>
+     * {@code StringOuterChild.Inner} and {@code GenericOuterChild<String>.Inner} both denote {@code Outer<String>.Inner} (JLS 4.5.2).
+     * Neither accepts raw {@code Outer.Inner} as a subtype. The same distinction applies to {@code Inner.Deep} (JLS 4.10.2 and 5.1.9).
      * Reflection reports the declaring class, so the tests use {@link TypeUtils#parameterizeWithOwner(Type, Class, Type...)} to retain the subclass.
      * </p>
      *
      * @return The declaration, the assignment for {@code T}, the candidate list element type, and the expected result.
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
      */
     static Stream<Arguments> testTypesSatisfyVariablesSyntheticInheritedOwner() {
         final Type raw = TypeUtils.parameterizeWithOwner(RawOuterChild.class, Outer.Inner.class);
         final Type genericRaw = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(GenericRawOuterChild.class, String.class), Outer.Inner.class);
+        final Type rawChild = TypeUtils.parameterizeWithOwner(GenericOuterChild.class, Outer.Inner.class);
+        final Type rawQualifier = TypeUtils.parameterize(Outer.Child.class);
+        final Type rawNested = TypeUtils.parameterizeWithOwner(rawQualifier, Outer.Inner.class);
+        final Type rawRepeated = TypeUtils.parameterizeWithOwner(TypeUtils.parameterizeWithOwner(rawQualifier, Outer.Child.class), Outer.Inner.class);
         final Type deepRaw = TypeUtils.parameterizeWithOwner(raw, Outer.Inner.Deep.class);
-        final Type declared = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(Outer.class, String.class), Outer.Inner.class);
+        final Type strings = TypeUtils.parameterize(Outer.class, String.class);
+        final Type declared = TypeUtils.parameterizeWithOwner(strings, Outer.Inner.class);
         final Type inherited = TypeUtils.parameterizeWithOwner(StringOuterChild.class, Outer.Inner.class);
+        final Type genericInherited = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(GenericOuterChild.class, String.class), Outer.Inner.class);
+        final Type qualifier = TypeUtils.parameterizeWithOwner(strings, Outer.Child.class);
+        final Type nested = TypeUtils.parameterizeWithOwner(qualifier, Outer.Inner.class);
+        final Type repeated = TypeUtils.parameterizeWithOwner(TypeUtils.parameterizeWithOwner(qualifier, Outer.Child.class), Outer.Inner.class);
         final Type synthetic = TypeUtils.parameterizeWithOwner(TypeUtils.parameterize(StringOuterChild.class), Outer.Inner.class);
         final Type deepDeclared = TypeUtils.parameterizeWithOwner(declared, Outer.Inner.Deep.class);
         final Type deepInherited = TypeUtils.parameterizeWithOwner(inherited, Outer.Inner.Deep.class);
         return Stream.of(
                 Arguments.of(ChainedUpperBound.class, raw, Outer.Inner.class, true),
                 Arguments.of(ChainedUpperBound.class, genericRaw, Outer.Inner.class, true),
+                Arguments.of(ChainedUpperBound.class, rawChild, Outer.Inner.class, true),
+                Arguments.of(ChainedUpperBound.class, rawNested, Outer.Inner.class, true),
+                Arguments.of(ChainedUpperBound.class, rawRepeated, Outer.Inner.class, true),
                 Arguments.of(ChainedUpperBound.class, deepRaw, Outer.Inner.Deep.class, true),
+                Arguments.of(ChainedUpperBound.class, inherited, Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, genericInherited, Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, nested, Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, repeated, Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, deepInherited, Outer.Inner.Deep.class, false),
                 Arguments.of(ChainedLowerBound.class, Outer.Inner.class, raw, true),
                 Arguments.of(ChainedLowerBound.class, Outer.Inner.class, genericRaw, true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, rawChild, true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, rawNested, true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, rawRepeated, true),
                 Arguments.of(ChainedLowerBound.class, Outer.Inner.Deep.class, deepRaw, true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, inherited, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, genericInherited, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, nested, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, repeated, false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.Deep.class, deepInherited, false),
                 Arguments.of(ChainedUpperBound.class, declared, inherited, true),
                 Arguments.of(ChainedLowerBound.class, inherited, declared, true),
                 Arguments.of(ChainedUpperBound.class, declared, synthetic, true),
@@ -1855,6 +2048,37 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(ChainedLowerBound.class, raw, strings, false),
                 Arguments.of(ChainedLowerBound.class, deep, deepStrings, false),
                 Arguments.of(ChainedLowerBound.class, integers, strings, false));
+    }
+
+    /**
+     * Supplies both wildcard directions for inherited members qualified by type variables with resolvable bounds.
+     * A type variable has the members of its bound (JLS 4.4). For {@code W extends Outer<String>} and {@code X extends W},
+     * both {@code W.Child.Inner} and {@code X.Child.Inner} denote {@code Outer<String>.Inner} (JLS 4.5.2 and 8.5).
+     * For {@code R extends Outer} and {@code S extends R}, {@code Child} inherits from raw {@code Outer}, so
+     * {@code R.Child.Inner} and {@code S.Child.Inner} both denote raw {@code Outer.Inner} (JLS 4.8).
+     *
+     * @return The declaration, the assignment for {@code T}, the candidate list element type, and the expected result.
+     * @see OwnerBounds
+     * @see TypeUtils#parameterizeWithOwner(Type, Class, Type...)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSyntheticTypeVariableOwner() {
+        final Type[] members = Arrays.stream(OwnerBounds.class.getTypeParameters())
+                .map(variable -> TypeUtils.parameterizeWithOwner(variable, Outer.Child.class))
+                .map(child -> TypeUtils.parameterizeWithOwner(child, Outer.Inner.class))
+                .toArray(Type[]::new);
+        return Stream.of(
+                Arguments.of(ChainedUpperBound.class, members[0], Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, members[1], Outer.Inner.class, false),
+                Arguments.of(ChainedUpperBound.class, members[2], Outer.Inner.class, true),
+                Arguments.of(ChainedUpperBound.class, members[3], Outer.Inner.class, true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, members[0], false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, members[1], false),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, members[2], true),
+                Arguments.of(ChainedLowerBound.class, Outer.Inner.class, members[3], true));
     }
 
     /**
@@ -3945,6 +4169,142 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that a loading constraint violation preserves the assignability result for an inherited member.
+     * Overriding {@link LoaderParent#accept(LoaderToken)} requires both loaders to resolve {@link LoaderToken} to the same class.
+     * The isolated loader instead tries to define its own copy when resolving the generic superclass of {@link LoaderPlugin}
+     * or the declaring class of {@link LoaderToken.Child}.
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @param qualifier The class whose generic superclass or declaring class cannot be resolved.
+     * @param lookup How to qualify {@code Inner}.
+     * @throws IOException If reading a fixture class fails.
+     * @throws ClassNotFoundException If the isolated plugin cannot be loaded.
+     * @see Class#getDeclaringClass()
+     * @see Class#getGenericSuperclass()
+     * @see LinkageError
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.3.4">JVMS 5.3.4, Loading Constraints</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.4.2">JVMS 5.4.2, Preparation</a>
+     */
+    @ParameterizedTest(name = "[{index}] {0}, qualifier = {1}, lookup = {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesLoaderConstraint(final Class<?> declaration, final Class<?> qualifier, final OwnerLookup lookup)
+            throws IOException, ClassNotFoundException {
+        final byte[] token = classBytes(LoaderToken.class);
+        final FixtureClassLoader loader = new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(LoaderParent.class.getName())) {
+                    return LoaderParent.class;
+                }
+                if (name.equals(LoaderToken.class.getName())) {
+                    return define(token);
+                }
+                return super.findClass(name);
+            }
+        };
+        final Class<?> plugin = loader.define(classBytes(LoaderPlugin.class));
+        // Prepare the override before either reflection operation attempts to load the token.
+        Class.forName(plugin.getName(), true, loader);
+        final Class<?> child = qualifier == LoaderPlugin.class ? plugin : loader.define(classBytes(qualifier));
+        final Type owner = lookup == OwnerLookup.DIRECT ? child : TypeUtils.parameterizeWithOwner(child, Outer.Child.class);
+        final Type inherited = TypeUtils.parameterizeWithOwner(owner, Outer.Inner.class);
+        final boolean upper = declaration == ChainedUpperBound.class;
+        final Type list = TypeUtils.parameterize(List.class, upper ? Outer.Inner.class : inherited);
+        final ParameterizedType type = TypeUtils.parameterize(declaration, upper ? inherited : Outer.Inner.class, Object.class, list);
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+        assertThrowsExactly(LinkageError.class, qualifier == LoaderPlugin.class ? child::getGenericSuperclass : child::getDeclaringClass);
+    }
+
+    /**
+     * Tests that a missing enclosing method or constructor preserves the assignability result for an inherited member.
+     * Resolving the superclass of the local class {@code Child extends Outer<T>} throws {@link InternalError}
+     * when the executable declaring {@code T} is missing. The lookup occurs directly for {@code Child.Inner}
+     * and while checking the owner of {@code Nested} for {@code Child.Nested.Inner} or {@code V.Nested.Inner}.
+     * For {@code V extends Child & Comparable<String>}, comparing the bounds would also resolve the superclass
+     * because {@code Child} inherits {@code Comparable<String>} from {@code Outer<T>}.
+     *
+     * <p>
+     * For {@code W extends Outer<T>} and {@code X extends W}, resolving {@code W}'s bound requires the missing
+     * executable's {@code T}. This happens directly for {@code W.Nested.Inner} and when following the bound
+     * of {@code X} for {@code X.Nested.Inner}.
+     * </p>
+     *
+     * @param declaration The class declaring the upper or lower wildcard bound.
+     * @param executable The kind of enclosing executable whose parameter type changed.
+     * @param lookup How to qualify {@code Inner}.
+     * @param tempDir The directory for compiling the two versions.
+     * @throws IOException If creating the fixture or closing the class loader fails.
+     * @throws ReflectiveOperationException If the fixture cannot be loaded or its local class cannot be obtained.
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see Class#getGenericSuperclass()
+     * @see ParameterizedType#getOwnerType()
+     * @see TypeVariable#getBounds()
+     * @see TypeUtils#parameterizeWithOwner(Type, Class, Type...)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    @ParameterizedTest(name = "[{index}] {0}, missing {1}, lookup = {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesMissingEnclosingExecutable(final Class<?> declaration, final Class<?> executable, final OwnerLookup lookup,
+            @TempDir final Path tempDir) throws IOException, ReflectiveOperationException {
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "A JDK compiler is required to change the enclosing executable");
+        final Path source = tempDir.resolve("Host.java");
+        final Path host = tempDir.resolve("Host.class");
+        final String[] options = { "-proc:none", "-encoding", "UTF-8", "-d", tempDir.toString(), source.toString() };
+        final boolean constructor = executable == Constructor.class;
+        final String code = "class Outer<T> implements Comparable<String> { public int compareTo(String s) { return 0; } "
+                + "class Inner {} class Nested extends Outer<T> {} } "
+                + "public class Host { public static Class<?> child, bounds; static { " + (constructor ? "new Host(0);" : "make(0);") + " } "
+                + (constructor ? "<T> Host" : "static <T> void make") + "(int i) { class Child extends Outer<T> {} "
+                + "class Bounds<V extends Child & Comparable<String>, W extends Outer<T>, X extends W> {} "
+                + "child = Child.class; bounds = Bounds.class; } }";
+        Files.write(source, code.getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, options));
+        final byte[] firstHost = Files.readAllBytes(host);
+        Files.write(source, code.replace("int i", "long i").getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, compiler.run(null, null, null, options));
+        // Keep the InnerClasses entries consistent while Child and Bounds still refer to the missing long overload.
+        Files.write(host, firstHost);
+        try (URLClassLoader loader = new URLClassLoader(new URL[] { tempDir.toUri().toURL() }, null)) {
+            final Class<?> hostClass = loader.loadClass("Host");
+            final Class<?> child = (Class<?>) hostClass.getField("child").get(null);
+            final Class<?> bounds = (Class<?>) hostClass.getField("bounds").get(null);
+            final TypeVariable<?>[] variables = bounds.getTypeParameters();
+            final Class<?> member = loader.loadClass("Outer$Inner");
+            final Class<?> nested = loader.loadClass("Outer$Nested");
+            final boolean variableBound = lookup == OwnerLookup.DIRECT_BOUND || lookup == OwnerLookup.CHAINED_BOUND;
+            final Type owner;
+            if (variableBound) {
+                // Defer bound resolution until the check because parameterizeWithOwner() validates the owner eagerly.
+                final CyclicParameterizedType synthetic = new CyclicParameterizedType(nested);
+                synthetic.setOwnerType(lookup == OwnerLookup.DIRECT_BOUND ? variables[1] : variables[2]);
+                owner = synthetic;
+            } else if (lookup == OwnerLookup.INTERSECTION) {
+                assertArrayEquals(new Type[] { child, TypeUtils.parameterize(Comparable.class, String.class) }, variables[0].getBounds());
+                owner = TypeUtils.parameterizeWithOwner(variables[0], nested);
+            } else {
+                owner = lookup == OwnerLookup.DIRECT ? child : TypeUtils.parameterizeWithOwner(child, nested);
+            }
+            final Type inherited = TypeUtils.parameterizeWithOwner(owner, member);
+            final boolean upper = declaration == ChainedUpperBound.class;
+            final Type list = TypeUtils.parameterize(List.class, upper ? member : inherited);
+            final ParameterizedType type = TypeUtils.parameterize(declaration, upper ? inherited : member, Object.class, list);
+            assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
+            final Class<?> local = variableBound ? bounds : child;
+            assertNull(local.getDeclaringClass());
+            assertThrows(InternalError.class, constructor ? local::getEnclosingConstructor : local::getEnclosingMethod);
+            if (variableBound) {
+                assertArrayEquals(new Type[] { variables[1] }, variables[2].getBounds());
+                assertThrows(InternalError.class, variables[1]::getBounds);
+            } else {
+                assertThrows(InternalError.class, child::getGenericSuperclass);
+            }
+        }
+    }
+
+    /**
      * Tests that a captured array type cannot stand for every subtype of its upper bound.
      *
      * <p>
@@ -4474,7 +4834,8 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      */
     @ParameterizedTest(name = "[{index}] {0}, T = {1}, V = List<{2}>: {3}")
     @MethodSource({ "testTypesSatisfyVariablesSyntheticNonGenericType", "testTypesSatisfyVariablesSyntheticRawOwner",
-            "testTypesSatisfyVariablesSyntheticInheritedOwner" })
+            "testTypesSatisfyVariablesSyntheticInheritedOwner", "testTypesSatisfyVariablesSyntheticDeclaringClass",
+            "testTypesSatisfyVariablesSyntheticTypeVariableOwner" })
     void testTypesSatisfyVariablesSyntheticNonGenericType(final Class<?> declaration, final Type bound, final Type elementType, final boolean expected) {
         final Type candidate = TypeUtils.parameterize(List.class, elementType);
         final ParameterizedType type = TypeUtils.parameterize(declaration, bound, Object.class, candidate);
