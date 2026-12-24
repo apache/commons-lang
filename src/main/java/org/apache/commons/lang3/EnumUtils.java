@@ -16,7 +16,6 @@
  */
 package org.apache.commons.lang3;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -295,11 +294,11 @@ public class EnumUtils {
      * </p>
      *
      * @param <E> The type of the enumeration.
-     * @param enumClass  The class of the enum to query, not null.
+     * @param enumClass  The class of the enum to query, null returns an empty list.
      * @return The modifiable list of enums, never null.
      */
     public static <E extends Enum<E>> List<E> getEnumList(final Class<E> enumClass) {
-        return new ArrayList<>(Arrays.asList(enumClass.getEnumConstants()));
+        return stream(enumClass).collect(Collectors.toList());
     }
 
     /**

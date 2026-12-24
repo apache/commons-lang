@@ -347,6 +347,7 @@ class EnumUtilsTest extends AbstractLangTest {
         assertEquals(Traffic.RED, test.get(0));
         assertEquals(Traffic.AMBER, test.get(1));
         assertEquals(Traffic.GREEN, test.get(2));
+        assertTrue(EnumUtils.getEnumList(null).isEmpty());
     }
 
     @Test
