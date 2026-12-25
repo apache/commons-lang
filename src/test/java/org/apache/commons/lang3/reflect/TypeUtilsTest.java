@@ -46,6 +46,7 @@ import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Proxy;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
@@ -70,10 +71,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -478,6 +482,19 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Declares array lower bounds with additional constraints on another argument, an owner, or the component type.
+     *
+     * @param <T> The array component in the map and member bounds.
+     * @param <M> A map with the same lower bound on both arguments.
+     * @param <I> A member with the same lower bound on its owner and member arguments.
+     * @param <S> A component type requiring a list of strings.
+     * @param <A> A list whose element type is a supertype of {@code S[]}.
+     */
+    private static class DependentArrayBounds<T extends List, M extends Map<? super T[], ? super T[]>, I extends Outer<? super T[]>.InnerU<? super T[]>,
+            S extends List<String>, A extends List<? super S[]>> {
+    }
+
+    /**
      * Declares lower bounds that depend on a type variable whose declared bound is raw.
      *
      * @param <T> The list type used in both lower bounds.
@@ -689,6 +706,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
     static class LexOrdering<T> extends MyOrdering<Iterable<T>> implements Serializable {
         private static final long serialVersionUID = 1L;
+    }
+
+    /**
+     * Declares independent type variables with raw list bounds for checking simultaneous substitution.
+     *
+     * @param <T> The first type variable.
+     * @param <U> The second type variable.
+     */
+    private static class ListVariableBounds<T extends List, U extends List> {
     }
 
     /**
@@ -1529,6 +1555,58 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return new URLClassLoader(new URL[] { tempDir.toUri().toURL() }, null);
     }
 
+    /**
+     * Creates a type variable whose equality check inspects the other variable's declaration.
+     * This models the access check for a private method's type parameter on older JDKs without installing a security manager.
+     *
+     * @param name The variable name.
+     * @param bound The declared upper bound.
+     * @param restricted Whether access to the declaration is denied.
+     * @return The synthetic variable.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     */
+    private static TypeVariable<?> newTypeVariable(final String name, final Type bound, final boolean restricted) {
+        return newTypeVariable(name, bound, restricted, name::hashCode);
+    }
+
+    /**
+     * Creates a synthetic type variable with a controllable hash code for testing collisions.
+     *
+     * @param name The variable name.
+     * @param bound The declared upper bound.
+     * @param restricted Whether access to the declaration is denied.
+     * @param hash The hash code supplier.
+     * @return The synthetic variable.
+     * @see #newTypeVariable(String, Type, boolean)
+     */
+    private static TypeVariable<?> newTypeVariable(final String name, final Type bound, final boolean restricted, final IntSupplier hash) {
+        return (TypeVariable<?>) Proxy.newProxyInstance(TypeUtilsTest.class.getClassLoader(), new Class<?>[] { TypeVariable.class }, (proxy, method, args) -> {
+            switch (method.getName()) {
+            case "getName":
+            case "toString":
+                return name;
+            case "hashCode":
+                return hash.getAsInt();
+            case "getBounds":
+                return new Type[] { bound };
+            case "getGenericDeclaration":
+                if (restricted) {
+                    throw new SecurityException(name);
+                }
+                return TypeUtilsTest.class;
+            case "equals":
+                if (!(args[0] instanceof TypeVariable<?>)) {
+                    return false;
+                }
+                final TypeVariable<?> other = (TypeVariable<?>) args[0];
+                return other.getGenericDeclaration() == TypeUtilsTest.class && name.equals(other.getName());
+            default:
+                throw new AssertionError(method);
+            }
+        });
+    }
+
     public static <G extends Comparable<G>> G stub() {
         return null;
     }
@@ -1817,6 +1895,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies candidates where one matching array argument cannot satisfy the other constraints.
+     *
+     * @return The component variable, the variable being checked, and its candidate type.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDependentArrayBounds() {
+        final TypeVariable<?>[] variables = DependentArrayBounds.class.getTypeParameters();
+        final Type arrayOfT = TypeUtils.genericArrayType(variables[0]);
+        final Type arrayOfU = TypeUtils.genericArrayType(ListVariableBounds.class.getTypeParameters()[1]);
+        final Type owner = TypeUtils.parameterize(Outer.class, arrayOfT);
+        return Stream.of(
+                Arguments.of(variables[0], variables[1], TypeUtils.parameterize(Map.class, arrayOfU, arrayOfT)),
+                Arguments.of(variables[0], variables[1], TypeUtils.parameterize(Map.class, arrayOfT, arrayOfU)),
+                Arguments.of(variables[0], variables[2], TypeUtils.parameterizeWithOwner(owner, Outer.InnerU.class, arrayOfU)),
+                Arguments.of(variables[3], variables[4], TypeUtils.parameterize(List.class, arrayOfU)));
+    }
+
+    /**
      * Supplies concrete and wildcard candidates for lower bounds involving a variable declared with a raw list bound.
      *
      * @return The variable to check, the assignment for {@code T}, the candidate element type, and the expected result.
@@ -1830,7 +1925,13 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type nestedRaw = listExtending(List.class);
         final Type superArray = TypeUtils.wildcardType().withLowerBounds(array).build();
         final Type superNested = TypeUtils.wildcardType().withLowerBounds(nested).build();
+        final TypeVariable<?> u = ListVariableBounds.class.getTypeParameters()[1];
+        final Type arrayOfU = TypeUtils.genericArrayType(u);
+        final Type superArrayOfU = TypeUtils.wildcardType().withLowerBounds(arrayOfU).build();
+        final TypeVariable<?> other = ListVariableBounds.class.getTypeParameters()[0];
         return Stream.of(
+                Arguments.of(variables[1], other, arrayOfU, false),
+                Arguments.of(variables[1], other, superArrayOfU, false),
                 Arguments.of(variables[1], strings, array, true),
                 Arguments.of(variables[1], strings, superArray, true),
                 Arguments.of(variables[1], integers, array, false),
@@ -4449,6 +4550,30 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that matching {@code U[]} at one position does not satisfy an independent bound (JLS 4.5 and 4.5.1).
+     * After substituting {@code T = U}, the other map argument or the owner's argument still contains the original
+     * {@code T[]}, which need not be a supertype of {@code U[]}. For {@code S = U}, the raw bound on {@code U}
+     * does not establish that {@code U} is a subtype of {@code List<String>} (JLS 4.8 and 5.1.9).
+     *
+     * @param component The component variable assigned to {@code U}.
+     * @param variable The variable whose bound is checked.
+     * @param candidate The proposed assignment.
+     * @see DependentArrayBounds
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesDependentArrayBounds(final TypeVariable<?> component, final TypeVariable<?> variable, final Type candidate) {
+        final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
+        assignments.put(component, ListVariableBounds.class.getTypeParameters()[1]);
+        assignments.put(variable, candidate);
+        assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
      * Tests substitution of {@code T extends List} in a generic array or nested wildcard before checking the lower bound.
      *
      * <p>
@@ -5418,6 +5543,144 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesRawWildcardUpperBound() throws NoSuchFieldException {
         final ParameterizedType type = (ParameterizedType) WildcardUpperBounds.class.getDeclaredField("rawUpper").getGenericType();
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
+     * Tests that an incompatible type argument is rejected before resolving unrelated swapped variables.
+     *
+     * <p>
+     * For example, {@code List<Integer>} fails the bound {@code List<String>}. The swapped variables share the hash code of
+     * the declaration's type parameter. Reordering them ahead of that parameter can make resolution follow {@code T -> D -> T} indefinitely.
+     * </p>
+     *
+     * @see LinkedHashMap
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @Test
+    void testTypesSatisfyVariablesRejectsMismatchBeforeCycle() {
+        // Vary object identities and declarations so an unordered copy can reach the swapped variables first.
+        for (int i = 0; i < 32; i++) {
+            for (final Class<?> raw : Arrays.asList(List.class, Set.class, Collection.class, Iterable.class, Comparable.class)) {
+                final TypeVariable<?> parameter = raw.getTypeParameters()[0];
+                final AtomicInteger calls = new AtomicInteger();
+                final IntSupplier hash = () -> {
+                    // Each turn of the cycle looks up a variable. Fail promptly instead of hanging the test JVM.
+                    assertTrue(calls.incrementAndGet() < 100, "Repeatedly resolving T -> D -> T");
+                    return parameter.hashCode();
+                };
+                final TypeVariable<?> t = newTypeVariable("T", Object.class, false, hash);
+                final TypeVariable<?> d = newTypeVariable("D", Object.class, false, hash);
+                final TypeVariable<?> v = newTypeVariable("V", TypeUtils.parameterize(raw, String.class), false);
+                final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+                assignments.put(parameter, String.class);
+                assignments.put(t, d);
+                assignments.put(d, t);
+                assignments.put(v, TypeUtils.parameterize(raw, Integer.class));
+                assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+            }
+        }
+    }
+
+    /**
+     * Tests that a restricted array component cannot establish a match with a different variable.
+     *
+     * @see DependentListBounds
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @Test
+    void testTypesSatisfyVariablesRestrictedArrayComponent() {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final TypeVariable<?> u = newTypeVariable("U", List.class, true);
+        final TypeVariable<?> mapped = newTypeVariable("V", List.class, false);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], mapped);
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, TypeUtils.genericArrayType(u)));
+        assertThrows(SecurityException.class, () -> mapped.equals(u));
+        assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests substitution in {@code <T, U extends T>} when inspecting the declaration of the lookup key or an earlier key is denied.
+     *
+     * @param unrelated Whether the restricted variable is an unrelated key preceding {@code T}.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesRestrictedAssignment(final boolean unrelated) {
+        final TypeVariable<?> t = newTypeVariable("T", Object.class, !unrelated);
+        final TypeVariable<?> restricted = unrelated ? newTypeVariable("X", Object.class, true) : t;
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        if (unrelated) {
+            assignments.put(restricted, String.class);
+        }
+        assignments.put(t, String.class);
+        assignments.put(newTypeVariable("U", t, false), String.class);
+        assertThrows(SecurityException.class, () -> t.equals(restricted));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that an accessible key precedes a restricted key with the same hash code during substitution and when copying assignments.
+     *
+     * <p>
+     * Substitution must find the equal, independently created variable before inspecting the restricted declaration.
+     * When copying assignments, reversing the keys makes the accessible variable inspect the restricted declaration during insertion.
+     * </p>
+     *
+     * @param parameterized Whether to check a parameterized bound instead of substituting a variable directly.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesRestrictedCollisionOrder(final boolean parameterized) {
+        final TypeVariable<?> bound = newTypeVariable("BB", Object.class, false);
+        final TypeVariable<?> u = newTypeVariable("U", parameterized ? TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL) : bound, false);
+        final Type candidate = parameterized ? TypeUtils.parameterize(List.class, String.class) : Integer.class;
+        // Vary object identities so an unordered identity copy can encounter the restricted key first.
+        for (int i = 0; i < 32; i++) {
+            final TypeVariable<?> accessible = newTypeVariable("BB", Object.class, false);
+            final TypeVariable<?> restricted = newTypeVariable("Aa", Object.class, true);
+            assertEquals(accessible.hashCode(), restricted.hashCode());
+            assertNotSame(bound, accessible);
+            assertEquals(bound, accessible);
+            assertThrows(SecurityException.class, () -> accessible.equals(restricted));
+            final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+            assignments.put(accessible, Number.class);
+            assignments.put(restricted, Object.class);
+            assignments.put(u, candidate);
+            assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+        }
+    }
+
+    /**
+     * Tests that unrelated variables with colliding hash codes do not require declaration access when copying assignments.
+     * The bound on {@code U} refers to an equal but independently created instance of {@code T}.
+     *
+     * @see TypeVariable
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @Test
+    void testTypesSatisfyVariablesRestrictedHashCollision() {
+        final TypeVariable<?> first = newTypeVariable("Aa", Object.class, true);
+        final TypeVariable<?> second = newTypeVariable("BB", Object.class, true);
+        final TypeVariable<?> t = newTypeVariable("T", Object.class, false);
+        final TypeVariable<?> bound = newTypeVariable("T", Object.class, false);
+        assertEquals(first.hashCode(), second.hashCode());
+        assertThrows(SecurityException.class, () -> first.equals(second));
+        assertNotSame(t, bound);
+        assertEquals(t, bound);
+        // Ordering by name permits both restricted keys without comparing their declarations.
+        final Map<TypeVariable<?>, Type> assignments = new TreeMap<>(Comparator.comparing(TypeVariable::getName));
+        assignments.put(first, Integer.class);
+        assignments.put(second, Long.class);
+        assignments.put(t, String.class);
+        assignments.put(newTypeVariable("U", bound, false), String.class);
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
