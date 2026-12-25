@@ -503,6 +503,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @param <N> A list whose element type is a supertype of {@code List<? extends T>}.
      */
     private static class DependentListBounds<T extends List, A extends List<? super T[]>, N extends List<? super List<? extends T>>> {
+
+        /**
+         * Declares a variable whose bound is the original {@code T}.
+         *
+         * @param <U> A subtype of {@code T}.
+         * @see TypeVariable#getBounds()
+         */
+        <U extends T> void subtype() {
+        }
     }
 
     /**
@@ -1981,6 +1990,29 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(variables[2], List.class, TypeUtils.wildcardType().withLowerBounds(nestedRaw).build(), true),
                 Arguments.of(variables[2], List.class, nested, false),
                 Arguments.of(variables[2], List.class, superNested, false));
+    }
+
+    /**
+     * Supplies original-variable arrays and supertype controls for a mapped array lower bound.
+     *
+     * @return The assignment for {@code T}, the candidate array argument, and the expected result.
+     * @throws NoSuchMethodException If the subtype fixture cannot be found.
+     * @see DependentListBounds
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDependentListBoundsCompanionArray() throws NoSuchMethodException {
+        final TypeVariable<?> t = DependentListBounds.class.getTypeParameters()[0];
+        final TypeVariable<?> independent = ListVariableBounds.class.getTypeParameters()[1];
+        final TypeVariable<?> subtype = DependentListBounds.class.getDeclaredMethod("subtype").getTypeParameters()[0];
+        final Type array = TypeUtils.genericArrayType(t);
+        return Stream.of(false, true).flatMap(wildcard -> {
+            final Type original = wildcard ? TypeUtils.wildcardType().withLowerBounds(array).build() : array;
+            final Type supertype = wildcard ? TypeUtils.wildcardType().withLowerBounds(Object[].class).build() : Object[].class;
+            return Stream.of(
+                    Arguments.of(independent, original, false),
+                    Arguments.of(t, original, true),
+                    Arguments.of(subtype, original, true),
+                    Arguments.of(independent, supertype, true));
+        });
     }
 
     /**
@@ -4750,6 +4782,84 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Object[] order = assignments.keySet().toArray();
         assertTrue(TypeUtils.typesSatisfyVariables(assignments));
         assertArrayEquals(order, assignments.keySet().toArray());
+    }
+
+    /**
+     * Tests that an array lower bound substitutes its component without substituting the candidate's original variable.
+     *
+     * <p>
+     * Mapping {@code T} to an independent {@code U} changes {@code List<? super T[]>} to {@code List<? super U[]>} (JLS 4.5).
+     * It does not replace {@code T} in {@code List<T[]>} or {@code List<? super T[]>}. Both candidates require {@code U[]}
+     * to be a subtype of {@code T[]} (JLS 4.5.1 and 4.10.3), which does not follow from their shared {@code List} upper bound (JLS 4.10.2).
+     * Both forms remain valid for self-mapping or a declared {@code U extends T}, and {@code Object[]} remains a supertype of {@code U[]}.
+     * </p>
+     *
+     * @param assignment The type variable assigned to {@code T}.
+     * @param element The fixed array or lower-bounded wildcard argument.
+     * @param expected Whether the candidate satisfies the substituted lower bound.
+     * @see DependentListBounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     */
+    @ParameterizedTest(name = "T = {0}, A = List<{1}>: {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesDependentListBoundsCompanionArray(final Type assignment, final Type element, final boolean expected) {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], assignment);
+        assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that unresolved mapped-variable bounds preserve a later companion's rejection.
+     *
+     * <p>
+     * The candidate array initially passes assignability. An invalid {@code Number} assignment must still reject the map
+     * if the mapped variable's bounds cannot be inspected.
+     * </p>
+     *
+     * @param failure The failure to simulate when reading the mapped variable's bounds.
+     * @throws ReflectiveOperationException If the failure cannot be constructed.
+     * @see TypeVariable#getBounds()
+     * @see InternalError
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { IllegalArgumentException.class, UnsupportedOperationException.class, InternalError.class })
+    void testTypesSatisfyVariablesDependentListBoundsCompanionArrayUnresolved(final Class<? extends Throwable> failure)
+            throws ReflectiveOperationException {
+        final Throwable error = failure.getDeclaredConstructor().newInstance();
+        final TypeVariable<?> mapped = (TypeVariable<?>) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { TypeVariable.class },
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                    case "getBounds":
+                        throw error;
+                    case "getName":
+                    case "toString":
+                        return "U";
+                    case "hashCode":
+                        return "U".hashCode();
+                    case "equals":
+                        return proxy == args[0];
+                    case "getGenericDeclaration":
+                        return TypeUtilsTest.class;
+                    default:
+                        throw new AssertionError(method);
+                    }
+                });
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Type array = TypeUtils.genericArrayType(variables[0]);
+        for (final Type element : Arrays.asList(array, TypeUtils.wildcardType().withLowerBounds(array).build())) {
+            final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+            assignments.put(variables[1], TypeUtils.parameterize(List.class, element));
+            assignments.put(DependentBounds.class.getTypeParameters()[0], String.class);
+            assignments.put(variables[0], mapped);
+            assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+        }
     }
 
     /**

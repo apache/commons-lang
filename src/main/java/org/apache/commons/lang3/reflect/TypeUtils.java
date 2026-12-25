@@ -1395,17 +1395,22 @@ public class TypeUtils {
      * For {@code ? super S} to contain {@code T} or {@code ? super T}, {@code S} must be a subtype of {@code T} (JLS 4.5.1).
      * For a direct {@code ? super S[]} bound, compare the mapped component with the candidate array's component
      * for conflicting fixed arguments or inherited wildcard bounds (JLS 4.10.2 and 4.10.3).
+     * If {@code S} maps to a variable {@code U}, an unchanged candidate {@code S[]} still requires {@code U} to be a subtype of {@code S}.
+     * Check the declared variable bounds without substituting the candidate's component (JLS 4.5 and 4.10.3).
      * For a direct {@code ? super G<? extends S>} bound, compare corresponding wildcard upper bounds (JLS 4.5.1).
      * Checking a raw type against a parameterization of the same declaration does not require resolving that parameterization's arguments.
      *
      * @param argument The fixed argument or a wildcard argument of the candidate.
      * @param bound The corresponding wildcard in the declared bound.
      * @param directAssignments The type variable assignments for a direct argument, or {@code null} otherwise.
-     * @return Whether the comparison requires unchecked conversion or encounters conflicting fixed arguments or inherited wildcard bounds.
+     * @return Whether the checked lower bound conflicts with the candidate argument.
      * @see Class#getTypeParameters()
      * @see GenericArrayType#getGenericComponentType()
      * @see ParameterizedType#getRawType()
      * @see ParameterizedType#getActualTypeArguments()
+     * @see TypeVariable#getBounds()
+     * @see #isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
@@ -1445,6 +1450,15 @@ public class TypeUtils {
             try {
                 final Type variable = getArrayComponentType(lower);
                 final Type source = variable instanceof TypeVariable<?> ? getTypeVariableAssignment((TypeVariable<?>) variable, directAssignments) : null;
+                if (source instanceof TypeVariable<?>) {
+                    try {
+                        // Compare the replacement against the candidate's unchanged variable (JLS 4.5 and 4.10.3).
+                        return Objects.equals(variable, getArrayComponentType(target)) && !isAssignable(source, variable);
+                    } catch (final IllegalArgumentException | UnsupportedOperationException | InternalError ex) {
+                        // Preserve the initial result when the variable-bound metadata cannot be resolved.
+                        return false;
+                    }
+                }
                 if (!(source instanceof Class<?> || source instanceof ParameterizedType)) {
                     return false;
                 }
