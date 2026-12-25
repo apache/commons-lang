@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeSet;
 import java.util.function.BiPredicate;
 
@@ -1049,19 +1050,71 @@ public class TypeUtils {
 
     /**
      * Gets a type variable's assignment without changing the map's iteration order.
+     *
+     * <p>
+     * Sorted maps use their own lookup to preserve the comparator's key equivalence and sorted iteration order.
+     * </p>
+     *
+     * <p>
      * Calling {@link Map#get(Object)} on an access-ordered {@link java.util.LinkedHashMap} can invalidate the iterator
-     * used by {@link #typesSatisfyVariables(Map)}.
+     * used by {@link #typesSatisfyVariables(Map)}. For other maps, search the entries by identity first to avoid inspecting a restricted declaration.
+     * Reflection can return distinct but equal instances of the same variable, so fall back to comparing keys with matching
+     * hash codes in the caller's order.
+     * </p>
+     *
+     * <p>
+     * If entry comparisons are denied and no match is found, try the map's native lookup. This preserves comparator-based lookup
+     * through generic wrappers around sorted maps. If native lookup also throws {@link SecurityException}, rethrow the first denied comparison.
+     * </p>
      *
      * @param variable The type variable to look up.
      * @param assignments The type variable assignments.
      * @return The assigned type, or {@code null} if the variable is unassigned.
+     * @throws SecurityException If access restrictions prevent lookup.
+     * @see Map#get(Object)
      * @see Map#entrySet()
+     * @see Collections#unmodifiableMap(Map)
+     * @see Collections#synchronizedMap(Map)
+     * @see Collections#checkedMap(Map, Class, Class)
+     * @see SortedMap
+     * @see SortedMap#comparator()
      * @see java.util.LinkedHashMap#LinkedHashMap(int, float, boolean)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
      */
     private static Type getTypeVariableAssignment(final TypeVariable<?> variable, final Map<TypeVariable<?>, Type> assignments) {
+        if (assignments instanceof SortedMap<?, ?>) {
+            return assignments.get(variable);
+        }
         for (final Map.Entry<TypeVariable<?>, Type> entry : assignments.entrySet()) {
-            if (variable.equals(entry.getKey())) {
+            if (entry.getKey() == variable) {
                 return entry.getValue();
+            }
+        }
+        final int hash = variable.hashCode();
+        SecurityException denied = null;
+        for (final Map.Entry<TypeVariable<?>, Type> entry : assignments.entrySet()) {
+            final TypeVariable<?> key = entry.getKey();
+            if (hash == Objects.hashCode(key)) {
+                final boolean matches;
+                try {
+                    matches = variable.equals(key);
+                } catch (final SecurityException ex) {
+                    if (denied == null) {
+                        denied = ex;
+                    }
+                    continue;
+                }
+                if (matches) {
+                    return entry.getValue();
+                }
+            }
+        }
+        if (denied != null) {
+            try {
+                return assignments.get(variable);
+            } catch (final SecurityException ex) {
+                throw denied;
             }
         }
         return null;
@@ -1421,6 +1474,7 @@ public class TypeUtils {
      * @param bound The corresponding declared wildcard.
      * @param typeVarAssigns The type variable assignments.
      * @return Whether a raw owner would need unchecked conversion.
+     * @see #getTypeVariableAssignment(TypeVariable, Map)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      */
@@ -1429,13 +1483,15 @@ public class TypeUtils {
             return false;
         }
         for (final Type upper : bound.getUpperBounds()) {
-            if (upper instanceof TypeVariable<?> && hasUncheckedOwnerConversion(argument, typeVarAssigns.get(upper))) {
+            if (upper instanceof TypeVariable<?>
+                    && hasUncheckedOwnerConversion(argument, getTypeVariableAssignment((TypeVariable<?>) upper, typeVarAssigns))) {
                 return true;
             }
         }
         if (argument instanceof ParameterizedType) {
             for (final Type lower : bound.getLowerBounds()) {
-                if (lower instanceof TypeVariable<?> && hasUncheckedOwnerConversion(typeVarAssigns.get(lower), argument)) {
+                if (lower instanceof TypeVariable<?>
+                        && hasUncheckedOwnerConversion(getTypeVariableAssignment((TypeVariable<?>) lower, typeVarAssigns), argument)) {
                     return true;
                 }
             }
@@ -2625,10 +2681,11 @@ public class TypeUtils {
      * @param typeVarAssigns The map with type variables.
      * @return The replaced type.
      * @throws IllegalArgumentException Thrown if the type cannot be substituted.
+     * @see #getTypeVariableAssignment(TypeVariable, Map)
      */
     private static Type substituteTypeVariables(final Type type, final Map<TypeVariable<?>, Type> typeVarAssigns) {
         if (type instanceof TypeVariable<?> && typeVarAssigns != null) {
-            final Type replacementType = typeVarAssigns.get(type);
+            final Type replacementType = getTypeVariableAssignment((TypeVariable<?>) type, typeVarAssigns);
             if (replacementType == null) {
                 throw new IllegalArgumentException("missing assignment type for type variable " + type);
             }
