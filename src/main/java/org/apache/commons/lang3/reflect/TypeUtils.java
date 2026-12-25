@@ -1517,6 +1517,8 @@ public class TypeUtils {
      * Tests whether a mapped upper bound in {@code G<? extends T>} conflicts with the corresponding candidate wildcard.
      * For {@code List<? extends T>} to be a subtype of {@code List<? extends List<String>>}, {@code T} must be a subtype of {@code List<String>}.
      * Both raw {@code List} and {@code List<Integer>} fail this requirement (JLS 4.5.1, 4.10.2 and 5.1.9).
+     * If {@code T} maps to a variable {@code U}, an unchanged candidate {@code List<? extends T>} requires {@code U} to be a subtype of {@code T}.
+     * Reusing the reflected lower-bound object does not substitute the candidate's original variable (JLS 4.5 and 4.5.1).
      *
      * @param lower The declared lower bound.
      * @param target The candidate argument or its lower bound.
@@ -1524,7 +1526,9 @@ public class TypeUtils {
      * @return Whether an unbounded type parameter has incompatible wildcard upper bounds.
      * @see #getTypeVariableAssignment(TypeVariable, Map)
      * @see #hasConflictingTypeArguments(ParameterizedType, ParameterizedType, boolean)
+     * @see SortedMap#get(Object)
      * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
@@ -1532,9 +1536,6 @@ public class TypeUtils {
      */
     private static boolean hasIncompatibleNestedLowerBound(final ParameterizedType lower, final ParameterizedType target,
             final Map<TypeVariable<?>, Type> assignments) {
-        if (lower == target) {
-            return false;
-        }
         try {
             final Type[] bounds = lower.getActualTypeArguments();
             Type[] arguments = null;
@@ -1545,7 +1546,13 @@ public class TypeUtils {
                 }
                 final Type variable = getSingleUpperBound((WildcardType) bounds[i]);
                 final Type source = variable instanceof TypeVariable<?> ? getTypeVariableAssignment((TypeVariable<?>) variable, assignments) : null;
-                if (!(source instanceof Class<?> || source instanceof ParameterizedType)) {
+                if (source instanceof TypeVariable<?>) {
+                    if (hasIncompatibleNestedVariableUpperBound(source, variable, lower, target, i, bounds.length)) {
+                        return true;
+                    }
+                    continue;
+                }
+                if (lower == target || !(source instanceof Class<?> || source instanceof ParameterizedType)) {
                     continue;
                 }
                 if (arguments == null) {
@@ -1564,6 +1571,12 @@ public class TypeUtils {
                     return true;
                 }
             }
+        } catch (final ClassCastException | IllegalArgumentException | UnsupportedOperationException ex) {
+            if (lower != target) {
+                throw ex;
+            }
+            // Preserve the identical-type result if its newly inspected metadata or variable lookup cannot be resolved.
+            return false;
         } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
             // Preserve the initial assignability result if the nested type cannot be resolved.
             return false;
@@ -1607,6 +1620,52 @@ public class TypeUtils {
             return bounds.length == 1 && bounds[0] == Object.class;
         } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
             // An unresolved bound does not prevent checking the remaining arguments.
+            return false;
+        }
+    }
+
+    /**
+     * Tests whether a mapped variable conflicts with the candidate's unchanged variable at a nested wildcard position.
+     *
+     * <p>
+     * Substituting {@code T = U} in {@code G<? extends T>} does not replace {@code T} in the candidate (JLS 4.5).
+     * For an unbounded parameter of {@code G}, the candidate's {@code ? extends T} contains {@code ? extends U}
+     * only if {@code U} is a subtype of {@code T} (JLS 4.5.1 and 4.10.2). Bounded parameters can further constrain capture (JLS 5.1.10).
+     * </p>
+     *
+     * @param source The mapped type variable.
+     * @param variable The original variable in the declared wildcard upper bound.
+     * @param lower The declared nested lower bound.
+     * @param target The candidate's corresponding nested type.
+     * @param position The argument position to check.
+     * @param count The number of arguments in the declared nested type.
+     * @return Whether the corresponding unchanged wildcard has incompatible declared variable bounds.
+     * @see TypeVariable#getBounds()
+     * @see #isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasIncompatibleNestedVariableUpperBound(final Type source, final Type variable, final ParameterizedType lower,
+            final ParameterizedType target, final int position, final int count) {
+        try {
+            final Type declaration = lower.getRawType();
+            if (!(declaration instanceof Class<?>) || declaration != target.getRawType()) {
+                return false;
+            }
+            final Type[] arguments = target.getActualTypeArguments();
+            final TypeVariable<?>[] parameters = ((Class<?>) declaration).getTypeParameters();
+            if (arguments.length != count || parameters.length != count || !(arguments[position] instanceof WildcardType)
+                    || !Objects.equals(variable, getSingleUpperBound((WildcardType) arguments[position]))) {
+                return false;
+            }
+            final Type[] bounds = parameters[position].getBounds();
+            // Compare declared variable bounds without substituting the candidate (JLS 4.5 and 4.10.2).
+            return bounds.length == 1 && bounds[0] == Object.class && !isAssignable(source, variable);
+        } catch (final IllegalArgumentException | UnsupportedOperationException | MalformedParameterizedTypeException | TypeNotPresentException
+                | SecurityException | LinkageError | InternalError ex) {
+            // An unresolved variable comparison must not prevent checking the remaining arguments.
             return false;
         }
     }
@@ -1679,6 +1738,8 @@ public class TypeUtils {
      * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
      * @param typeVarAssigns The type variable assignments.
      * @return Whether an argument conflicts with the bound.
+     * @see WildcardType#getLowerBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
@@ -1706,8 +1767,20 @@ public class TypeUtils {
                 }
             }
             final Type argument = arguments[i];
-            // Identical wildcards need no comparison. Leave their bounds unresolved.
             if (argument == bounds[i]) {
+                // An identical nested lower bound can still contain the candidate's original variable after substitution (JLS 4.5).
+                if (!nested && !outerWildcard && directClass != null) {
+                    try {
+                        final Type[] lower = ((WildcardType) argument).getLowerBounds();
+                        if (lower.length == 1 && lower[0] instanceof ParameterizedType
+                                && hasIncompatibleNestedLowerBound((ParameterizedType) lower[0], (ParameterizedType) lower[0], typeVarAssigns)) {
+                            return true;
+                        }
+                    } catch (final ClassCastException | IllegalArgumentException | UnsupportedOperationException | MalformedParameterizedTypeException
+                            | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
+                        // Preserve the initial result if the newly inspected lower bound cannot be resolved.
+                    }
+                }
                 continue;
             }
             final WildcardType wildcard = (WildcardType) bounds[i];

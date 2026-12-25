@@ -104,6 +104,7 @@ import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -2012,6 +2013,39 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                     Arguments.of(t, original, true),
                     Arguments.of(subtype, original, true),
                     Arguments.of(independent, supertype, true));
+        });
+    }
+
+    /**
+     * Supplies original-variable wildcards and supertype controls for a mapped nested lower bound.
+     *
+     * @return The assignment for {@code T}, the candidate for {@code N}, and the expected result.
+     * @throws NoSuchMethodException If the subtype fixture cannot be found.
+     * @see DependentListBounds
+     * @see WildcardType#getLowerBounds()
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDependentListBoundsCompanionNested() throws NoSuchMethodException {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final TypeVariable<?> independent = ListVariableBounds.class.getTypeParameters()[1];
+        final TypeVariable<?> subtype = DependentListBounds.class.getDeclaredMethod("subtype").getTypeParameters()[0];
+        final ParameterizedType bound = (ParameterizedType) variables[2].getBounds()[0];
+        final WildcardType declared = (WildcardType) bound.getActualTypeArguments()[0];
+        final Type reflected = declared.getLowerBounds()[0];
+        return Stream.of(false, true).flatMap(wildcard -> {
+            final Type original = listExtending(variables[0]);
+            final Type supertype = listExtending(Object.class);
+            final Stream<Type> candidates = wildcard ? Stream.of(
+                    TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(original).build()),
+                    TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(reflected).build()),
+                    bound, TypeUtils.parameterize(List.class, declared))
+                    : Stream.of(TypeUtils.parameterize(List.class, original), TypeUtils.parameterize(List.class, reflected));
+            return Stream.concat(candidates.flatMap(candidate -> {
+                return Stream.of(
+                        Arguments.of(independent, candidate, false),
+                        Arguments.of(variables[0], candidate, true),
+                        Arguments.of(subtype, candidate, true));
+            }), Stream.of(Arguments.of(independent,
+                    TypeUtils.parameterize(List.class, wildcard ? TypeUtils.wildcardType().withLowerBounds(supertype).build() : supertype), true)));
         });
     }
 
@@ -4859,6 +4893,193 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             assignments.put(DependentBounds.class.getTypeParameters()[0], String.class);
             assignments.put(variables[0], mapped);
             assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+        }
+    }
+
+    /**
+     * Tests that a nested lower bound substitutes its upper-bound variable without substituting the candidate's original variable.
+     *
+     * <p>
+     * Mapping {@code T} to an independent {@code U} changes the lower bound {@code List<? extends T>} to {@code List<? extends U>} (JLS 4.5).
+     * A candidate {@code List<List<? extends T>>} or {@code List<? super List<? extends T>>} still contains the original {@code T}.
+     * Both candidates require {@code U} to be a subtype of {@code T} (JLS 4.5.1 and 4.10.2), which does not follow from a shared {@code List} bound.
+     * Self-mapping, a declared {@code U extends T}, and candidates with a nested {@code ? extends Object} remain valid.
+     * The same rules apply when a candidate reuses the reflected lower-bound object, its enclosing wildcard, or the entire bound.
+     * </p>
+     *
+     * @param assignment The type variable assigned to {@code T}.
+     * @param candidate The proposed assignment for {@code N}.
+     * @param expected Whether the candidate satisfies the substituted lower bound.
+     * @see DependentListBounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] T = {0}, N = {1}: {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesDependentListBoundsCompanionNested(final Type assignment, final Type candidate, final boolean expected) {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], assignment);
+        assignments.put(variables[2], candidate);
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests sorted-map lookup of an external variable when checking a nested lower bound.
+     * An identical nested type preserves the initial result, while a separately constructed type retains the native lookup exception.
+     *
+     * @param <T> The method variable absent from the map.
+     * @param wildcard Whether the candidate uses a lower-bounded wildcard.
+     * @param valid Whether the companion satisfies its {@code Number} bound.
+     * @param identical Whether the candidate reuses the reflected nested lower bound.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TreeMap#get(Object)
+     * @see ClassCastException
+     */
+    @ParameterizedTest(name = "[{index}] wildcard = {0}, valid = {1}, identical = {2}")
+    @CsvSource({ "false, false, true", "false, true, true", "true, false, true", "true, true, true",
+            "false, false, false", "false, true, false", "true, false, false", "true, true, false" })
+    <T extends List> void testTypesSatisfyVariablesDependentListBoundsCompanionNestedIdenticalSortedMap(final boolean wildcard, final boolean valid,
+            final boolean identical) {
+        /**
+         * Declares class variables whose nested lower bound refers to the enclosing method's variable.
+         *
+         * @param <N> The list with the nested lower bound.
+         * @param <Z> The companion checked after {@code N}.
+         */
+        class Bounds<N extends List<? super List<? extends T>>, Z extends Number> {
+        }
+        final TypeVariable<?>[] variables = Bounds.class.getTypeParameters();
+        final ParameterizedType bound = (ParameterizedType) variables[0].getBounds()[0];
+        final ParameterizedType lower = (ParameterizedType) ((WildcardType) bound.getActualTypeArguments()[0]).getLowerBounds()[0];
+        final Type original = ((WildcardType) lower.getActualTypeArguments()[0]).getUpperBounds()[0];
+        final Comparator<TypeVariable<?>> comparator = Comparator.comparing((TypeVariable<?> variable) ->
+                ((Class<?>) variable.getGenericDeclaration()).getName()).thenComparing(TypeVariable::getName);
+        final Map<TypeVariable<?>, Type> assignments = new TreeMap<>(comparator);
+        final Type nested = identical ? lower : listExtending(original);
+        final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(nested).build() : nested;
+        assignments.put(variables[0], TypeUtils.parameterize(List.class, element));
+        assignments.put(variables[1], valid ? Integer.class : String.class);
+        assertThrows(ClassCastException.class, () -> assignments.get(original));
+        if (identical) {
+            assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+        } else {
+            assertThrows(ClassCastException.class, () -> TypeUtils.typesSatisfyVariables(assignments));
+        }
+    }
+
+    /**
+     * Tests that unavailable arguments of an identical nested lower bound preserve the initial assignability result.
+     *
+     * @param failure The failure to simulate when inspecting the nested type.
+     * @throws ReflectiveOperationException If the failure cannot be constructed.
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { IllegalArgumentException.class, UnsupportedOperationException.class })
+    void testTypesSatisfyVariablesDependentListBoundsCompanionNestedIdenticalUnresolved(final Class<? extends RuntimeException> failure)
+            throws ReflectiveOperationException {
+        final RuntimeException error = failure.getDeclaredConstructor().newInstance();
+        final ParameterizedType lower = new ParameterizedType() {
+            @Override
+            public Type[] getActualTypeArguments() {
+                throw error;
+            }
+
+            @Override
+            public Type getOwnerType() {
+                return null;
+            }
+
+            @Override
+            public Type getRawType() {
+                return List.class;
+            }
+        };
+        final Type bound = TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(lower).build());
+        final TypeVariable<?> variable = newTypeVariable("N", bound, false);
+        for (final Type element : Arrays.asList(lower, TypeUtils.wildcardType().withLowerBounds(lower).build())) {
+            final Type candidate = TypeUtils.parameterize(List.class, element);
+            assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
+        }
+    }
+
+    /**
+     * Tests that an identical wildcard leaves unavailable lower-bound metadata and unrelated upper bounds unresolved.
+     *
+     * @param failure The failure to simulate when reading the lower bounds.
+     * @throws ReflectiveOperationException If the failure cannot be constructed.
+     * @see WildcardType#getLowerBounds()
+     * @see WildcardType#getUpperBounds()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { IllegalArgumentException.class, UnsupportedOperationException.class })
+    void testTypesSatisfyVariablesDependentListBoundsCompanionNestedIdenticalWildcardUnresolved(final Class<? extends RuntimeException> failure)
+            throws ReflectiveOperationException {
+        final RuntimeException error = failure.getDeclaredConstructor().newInstance();
+        final WildcardType wildcard = new WildcardType() {
+            @Override
+            public Type[] getLowerBounds() {
+                throw error;
+            }
+
+            @Override
+            public Type[] getUpperBounds() {
+                throw new AssertionError("The identical wildcard's upper bounds must remain unresolved");
+            }
+        };
+        final ParameterizedType bound = TypeUtils.parameterize(List.class, wildcard);
+        final TypeVariable<?> variable = newTypeVariable("N", bound, false);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, bound)));
+    }
+
+    /**
+     * Tests that unresolved mapped-variable bounds preserve a later companion's rejection for a nested lower bound.
+     *
+     * @param failure The failure to simulate when reading the mapped variable's bounds.
+     * @throws ReflectiveOperationException If the failure cannot be constructed.
+     * @see TypeVariable#getBounds()
+     * @see InternalError
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { IllegalArgumentException.class, UnsupportedOperationException.class, InternalError.class })
+    void testTypesSatisfyVariablesDependentListBoundsCompanionNestedUnresolved(final Class<? extends Throwable> failure)
+            throws ReflectiveOperationException {
+        final Throwable error = failure.getDeclaredConstructor().newInstance();
+        final TypeVariable<?> mapped = (TypeVariable<?>) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { TypeVariable.class },
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                    case "getBounds":
+                        throw error;
+                    case "getName":
+                    case "toString":
+                        return "U";
+                    case "hashCode":
+                        return "U".hashCode();
+                    case "equals":
+                        return proxy == args[0];
+                    case "getGenericDeclaration":
+                        return TypeUtilsTest.class;
+                    default:
+                        throw new AssertionError(method);
+                    }
+                });
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final ParameterizedType bound = (ParameterizedType) variables[2].getBounds()[0];
+        final Type reflected = ((WildcardType) bound.getActualTypeArguments()[0]).getLowerBounds()[0];
+        for (final Type nested : Arrays.asList(listExtending(variables[0]), reflected)) {
+            for (final Type element : Arrays.asList(nested, TypeUtils.wildcardType().withLowerBounds(nested).build())) {
+                final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+                assignments.put(variables[2], TypeUtils.parameterize(List.class, element));
+                assignments.put(DependentBounds.class.getTypeParameters()[0], String.class);
+                assignments.put(variables[0], mapped);
+                assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+            }
         }
     }
 
