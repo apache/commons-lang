@@ -71,6 +71,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
@@ -1556,6 +1557,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Creates generic wrappers preserving the supplied map's lookup semantics.
+     *
+     * @param assignments The map to wrap.
+     * @return Unmodifiable, synchronized and checked map views.
+     * @see Collections#unmodifiableMap(Map)
+     * @see Collections#synchronizedMap(Map)
+     * @see Collections#checkedMap(Map, Class, Class)
+     */
+    private static List<Map<TypeVariable<?>, Type>> newMapWrappers(final Map<TypeVariable<?>, Type> assignments) {
+        // The unbounded wildcard imposes no additional restriction on the class token.
+        @SuppressWarnings("unchecked")
+        final Class<TypeVariable<?>> keyType = (Class<TypeVariable<?>>) (Class<?>) TypeVariable.class;
+        return Arrays.asList(Collections.unmodifiableMap(assignments), Collections.synchronizedMap(assignments),
+                Collections.checkedMap(assignments, keyType, Type.class));
+    }
+
+    /**
      * Creates a type variable whose equality check inspects the other variable's declaration.
      * This models the access check for a private method's type parameter on older JDKs without installing a security manager.
      *
@@ -1581,6 +1599,22 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see #newTypeVariable(String, Type, boolean)
      */
     private static TypeVariable<?> newTypeVariable(final String name, final Type bound, final boolean restricted, final IntSupplier hash) {
+        return newTypeVariable(name, bound, () -> restricted ? new SecurityException(name) : null, hash);
+    }
+
+    /**
+     * Creates a type variable with controllable declaration-access failures and hash code.
+     *
+     * @param name The variable name.
+     * @param bound The declared upper bound.
+     * @param declarationFailure The supplier of an exception for a declaration read, or of {@code null} to permit access.
+     * @param hash The hash code supplier.
+     * @return The synthetic variable.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     */
+    private static TypeVariable<?> newTypeVariable(final String name, final Type bound, final Supplier<SecurityException> declarationFailure,
+            final IntSupplier hash) {
         return (TypeVariable<?>) Proxy.newProxyInstance(TypeUtilsTest.class.getClassLoader(), new Class<?>[] { TypeVariable.class }, (proxy, method, args) -> {
             switch (method.getName()) {
             case "getName":
@@ -1591,8 +1625,9 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             case "getBounds":
                 return new Type[] { bound };
             case "getGenericDeclaration":
-                if (restricted) {
-                    throw new SecurityException(name);
+                final SecurityException failure = declarationFailure.get();
+                if (failure != null) {
+                    throw failure;
                 }
                 return TypeUtilsTest.class;
             case "equals":
@@ -4696,6 +4731,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that substituting a nested wildcard bound preserves the order of an access-ordered map.
+     * Calling {@link LinkedHashMap#get(Object)} for {@code U} while checking {@code N}
+     * would move {@code U} to the end and invalidate the iterator before it reaches {@code T}.
+     *
+     * @see DependentListBounds
+     * @see LinkedHashMap#LinkedHashMap(int, float, boolean)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @Test
+    void testTypesSatisfyVariablesDependentListBoundsVariableAccessOrder() {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final TypeVariable<?> u = ListVariableBounds.class.getTypeParameters()[1];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>(16, 0.75f, true);
+        assignments.put(u, TypeUtils.parameterize(List.class, String.class));
+        assignments.put(variables[2], TypeUtils.parameterize(List.class, listExtending(u)));
+        assignments.put(variables[0], u);
+        final Object[] order = assignments.keySet().toArray();
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+        assertArrayEquals(order, assignments.keySet().toArray());
+    }
+
+    /**
      * Tests that {@code List<List<String>>} satisfies {@code List<? super List<K>>} when {@code K} is {@code String}.
      */
     @Test
@@ -4857,6 +4914,31 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final ParameterizedType type = TypeUtils.parameterize(declaration, upper ? inherited : Outer.Inner.class, Object.class, list);
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)));
         assertThrowsExactly(LinkageError.class, qualifier == LoaderPlugin.class ? child::getGenericSuperclass : child::getDeclaringClass);
+    }
+
+    /**
+     * Tests that checking owner conversions for {@code ? extends T} and {@code ? super T} preserves an access-ordered map's iteration order.
+     * Calling {@link LinkedHashMap#get(Object)} for {@code T} while checking {@code V}
+     * would move {@code T} to the end and invalidate the iterator before it reaches {@code U}.
+     *
+     * @param declaration The declaration containing the wildcard bound on {@code V}.
+     * @see ChainedUpperBound
+     * @see ChainedLowerBound
+     * @see LinkedHashMap#LinkedHashMap(int, float, boolean)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { ChainedUpperBound.class, ChainedLowerBound.class })
+    void testTypesSatisfyVariablesMappedOwnerAccessOrder(final Class<?> declaration) {
+        final TypeVariable<?>[] variables = declaration.getTypeParameters();
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>(16, 0.75f, true);
+        assignments.put(variables[0], strings);
+        assignments.put(variables[2], TypeUtils.parameterize(List.class, strings));
+        assignments.put(variables[1], Object.class);
+        final Object[] order = assignments.keySet().toArray();
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+        assertArrayEquals(order, assignments.keySet().toArray());
     }
 
     /**
@@ -5582,6 +5664,38 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that accessing a matching key before validation does not make a restricted, colliding key prevent lookup.
+     * The bound uses an equal but independently created variable. After accessing the matching key, the entry scan
+     * encounters the restricted key first, although the hash table still finds the matching key first.
+     *
+     * @param valid Whether the dependent variable's assignment satisfies its substituted bound.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see LinkedHashMap#LinkedHashMap(int, float, boolean)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesRestrictedAccessOrderCollision(final boolean valid) {
+        final TypeVariable<?> accessible = newTypeVariable("BB", Object.class, false);
+        final TypeVariable<?> restricted = newTypeVariable("Aa", Object.class, true);
+        final TypeVariable<?> bound = newTypeVariable("BB", Object.class, false);
+        final TypeVariable<?> variable = newTypeVariable("U", bound, false);
+        assertEquals(accessible.hashCode(), restricted.hashCode());
+        assertNotSame(bound, accessible);
+        assertEquals(bound, accessible);
+        assertThrows(SecurityException.class, () -> bound.equals(restricted));
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>(16, 0.75f, true);
+        assignments.put(accessible, Number.class);
+        assignments.put(restricted, Object.class);
+        assignments.put(variable, valid ? Integer.class : String.class);
+        assertSame(Number.class, assignments.get(accessible));
+        assertSame(restricted, assignments.keySet().iterator().next());
+        final Object[] order = assignments.keySet().toArray();
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+        assertArrayEquals(order, assignments.keySet().toArray());
+    }
+
+    /**
      * Tests that a restricted array component cannot establish a match with a different variable.
      *
      * @see DependentListBounds
@@ -5654,6 +5768,90 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             assignments.put(u, candidate);
             assertTrue(TypeUtils.typesSatisfyVariables(assignments));
         }
+    }
+
+    /**
+     * Tests that a failed comparison is rethrown when the variable has no assignment.
+     * The restricted key has the lookup variable's hash code and a different name.
+     *
+     * @see SecurityException
+     * @see HashMap
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @Test
+    void testTypesSatisfyVariablesRestrictedCollisionUnassigned() {
+        final TypeVariable<?> restricted = newTypeVariable("Aa", Object.class, true);
+        final TypeVariable<?> bound = newTypeVariable("BB", Object.class, false);
+        assertNotEquals(restricted.getName(), bound.getName());
+        assertEquals(restricted.hashCode(), bound.hashCode());
+        final Map<TypeVariable<?>, Type> assignments = new HashMap<>();
+        assignments.put(restricted, Object.class);
+        assignments.put(newTypeVariable("U", bound, false), Integer.class);
+        final SecurityException exception = assertThrows(SecurityException.class, () -> TypeUtils.typesSatisfyVariables(assignments));
+        assertEquals("Aa", exception.getMessage());
+    }
+
+    /**
+     * Tests that the first denied comparison is retained after later comparison or native lookup failures.
+     * Declaration access is denied after map construction. Distinct exception objects identify the first comparison,
+     * an optional later comparison, and the native lookup.
+     *
+     * @param anotherComparison Whether a second colliding key also denies declaration access.
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see Map#get(Object)
+     * @see LinkedHashMap
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesRestrictedFirstDeferredException(final boolean anotherComparison) {
+        final SecurityException first = new SecurityException("first comparison");
+        final SecurityException later = new SecurityException("later comparison");
+        final SecurityException nativeLookup = new SecurityException("native lookup");
+        final AtomicBoolean denied = new AtomicBoolean();
+        final AtomicInteger firstReads = new AtomicInteger();
+        final List<SecurityException> failures = new ArrayList<>();
+        final String firstName = "AaAa";
+        final TypeVariable<?> firstKey = newTypeVariable(firstName, Object.class, () -> {
+            if (!denied.get()) {
+                return null;
+            }
+            final SecurityException failure = firstReads.getAndIncrement() == 0 ? first : nativeLookup;
+            failures.add(failure);
+            return failure;
+        }, firstName::hashCode);
+        final TypeVariable<?> bound = newTypeVariable("AaBB", Object.class, false);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assertNotEquals(firstKey.getName(), bound.getName());
+        assertEquals(firstKey.hashCode(), bound.hashCode());
+        assignments.put(firstKey, Object.class);
+        if (anotherComparison) {
+            final String laterName = "BBBB";
+            final TypeVariable<?> laterKey = newTypeVariable(laterName, Object.class, () -> {
+                if (!denied.get()) {
+                    return null;
+                }
+                failures.add(later);
+                return later;
+            }, laterName::hashCode);
+            assertNotEquals(laterKey.getName(), bound.getName());
+            assertEquals(laterKey.hashCode(), bound.hashCode());
+            assignments.put(laterKey, Object.class);
+        }
+        assignments.put(newTypeVariable("U", bound, false), Integer.class);
+        final Object[] order = assignments.keySet().toArray();
+        denied.set(true);
+        final SecurityException exception = assertThrows(SecurityException.class, () -> TypeUtils.typesSatisfyVariables(assignments));
+        assertSame(first, exception);
+        assertSame(first, failures.get(0));
+        if (anotherComparison) {
+            assertSame(later, failures.get(1));
+        }
+        assertEquals(anotherComparison ? 3 : 2, failures.size());
+        assertNotSame(first, failures.get(failures.size() - 1));
+        assertArrayEquals(order, assignments.keySet().toArray());
     }
 
     /**
@@ -5772,6 +5970,38 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesSelfReferentialUpperBound() throws NoSuchFieldException {
         final ParameterizedType type = (ParameterizedType) UpperBound.class.getDeclaredField("self").getGenericType();
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
+     * Tests comparator lookup for independent instances of a restricted variable in sorted maps and their views.
+     * The comparator resolves the matching variable by name without accessing its declaration.
+     *
+     * @param valid Whether the dependent variable's assignment satisfies its substituted bound.
+     * @see SortedMap#comparator()
+     * @see TreeMap#descendingMap()
+     * @see Collections#unmodifiableSortedMap(SortedMap)
+     * @see Collections#synchronizedSortedMap(SortedMap)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesSortedMapRestrictedAssignment(final boolean valid) {
+        final TypeVariable<?> key = newTypeVariable("BB", Object.class, true);
+        final TypeVariable<?> bound = newTypeVariable("BB", Object.class, false);
+        final TreeMap<TypeVariable<?>, Type> assignments = new TreeMap<>(Comparator.comparing(TypeVariable::getName));
+        assignments.put(key, Number.class);
+        assignments.put(newTypeVariable("U", bound, false), valid ? Integer.class : String.class);
+        assertNotSame(key, bound);
+        assertEquals(0, assignments.comparator().compare(key, bound));
+        assertThrows(SecurityException.class, () -> bound.equals(key));
+        assertSame(Number.class, assignments.get(bound));
+        for (final SortedMap<TypeVariable<?>, Type> map : Arrays.asList(assignments, assignments.descendingMap(),
+                Collections.unmodifiableSortedMap(assignments), Collections.synchronizedSortedMap(assignments))) {
+            final Object[] order = map.keySet().toArray();
+            assertEquals(valid, TypeUtils.typesSatisfyVariables(map), map.getClass().getName());
+            assertArrayEquals(order, map.keySet().toArray());
+        }
     }
 
     /**
@@ -5988,6 +6218,98 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final TypeVariable<?> variable = WildcardUpperBounds.ListBound.class.getTypeParameters()[0];
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, listExtending(member))));
         assertThrows(UnsupportedClassVersionError.class, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests that generic wrappers preserve access order when a denied comparison precedes an accessible match.
+     * The matching key is followed by another entry, so a native lookup would move it and invalidate the iterator.
+     *
+     * @param valid Whether the dependent variable's assignment satisfies its substituted bound.
+     * @see #newMapWrappers(Map)
+     * @see LinkedHashMap#LinkedHashMap(int, float, boolean)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesWrappedAccessOrderCollision(final boolean valid) {
+        final TypeVariable<?> key = newTypeVariable("BB", Object.class, false);
+        final TypeVariable<?> restricted = newTypeVariable("Aa", Object.class, true);
+        final TypeVariable<?> bound = newTypeVariable("BB", Object.class, false);
+        final TypeVariable<?> last = newTypeVariable("X", Object.class, false);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>(16, 0.75f, true);
+        assignments.put(key, Number.class);
+        assignments.put(restricted, Object.class);
+        assignments.put(newTypeVariable("U", bound, false), valid ? Integer.class : String.class);
+        assignments.put(last, Object.class);
+        assignments.get(key);
+        assignments.get(last);
+        assertSame(restricted, assignments.keySet().iterator().next());
+        assertThrows(SecurityException.class, () -> bound.equals(restricted));
+        for (final Map<TypeVariable<?>, Type> map : newMapWrappers(assignments)) {
+            final Object[] order = map.keySet().toArray();
+            assertEquals(valid, TypeUtils.typesSatisfyVariables(map), map.getClass().getName());
+            assertArrayEquals(order, map.keySet().toArray());
+        }
+    }
+
+    /**
+     * Tests comparator lookup through generic wrappers that conceal the sorted-map interface.
+     *
+     * @param valid Whether the dependent variable's assignment satisfies its substituted bound.
+     * @see #newMapWrappers(Map)
+     * @see SortedMap#comparator()
+     * @see TreeMap#descendingMap()
+     * @see TreeMap#subMap(Object, boolean, Object, boolean)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesWrappedSortedMapRestrictedAssignment(final boolean valid) {
+        final TypeVariable<?> key = newTypeVariable("BB", Object.class, true);
+        final TypeVariable<?> bound = newTypeVariable("BB", Object.class, false);
+        final TypeVariable<?> variable = newTypeVariable("U", bound, false);
+        final TreeMap<TypeVariable<?>, Type> assignments = new TreeMap<>(Comparator.comparing(TypeVariable::getName));
+        assignments.put(key, Number.class);
+        assignments.put(variable, valid ? Integer.class : String.class);
+        assertNotSame(key, bound);
+        assertThrows(SecurityException.class, () -> bound.equals(key));
+        for (final Map<TypeVariable<?>, Type> sorted : Arrays.asList(assignments, assignments.descendingMap(),
+                assignments.subMap(key, true, variable, true))) {
+            for (final Map<TypeVariable<?>, Type> map : newMapWrappers(sorted)) {
+                assertFalse(map instanceof SortedMap<?, ?>);
+                assertSame(Number.class, map.get(bound));
+                final Object[] order = map.keySet().toArray();
+                assertEquals(valid, TypeUtils.typesSatisfyVariables(map), map.getClass().getName());
+                assertArrayEquals(order, map.keySet().toArray());
+            }
+        }
+    }
+
+    /**
+     * Tests that a comparator lookup returning no assignment retains the missing-assignment exception through generic wrappers.
+     *
+     * @see #newMapWrappers(Map)
+     * @see SortedMap#comparator()
+     * @see IllegalArgumentException
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @Test
+    void testTypesSatisfyVariablesWrappedSortedMapUnassigned() {
+        final TypeVariable<?> restricted = newTypeVariable("Aa", Object.class, true);
+        final TypeVariable<?> bound = newTypeVariable("BB", Object.class, false);
+        final Map<TypeVariable<?>, Type> assignments = new TreeMap<>(Comparator.comparing(TypeVariable::getName));
+        assignments.put(restricted, Object.class);
+        assignments.put(newTypeVariable("U", bound, false), Integer.class);
+        assertEquals(restricted.hashCode(), bound.hashCode());
+        assertThrows(SecurityException.class, () -> bound.equals(restricted));
+        for (final Map<TypeVariable<?>, Type> map : newMapWrappers(assignments)) {
+            assertNull(map.get(bound));
+            final Object[] order = map.keySet().toArray();
+            assertThrows(IllegalArgumentException.class, () -> TypeUtils.typesSatisfyVariables(map));
+            assertArrayEquals(order, map.keySet().toArray());
+        }
     }
 
     @ParameterizedTest
