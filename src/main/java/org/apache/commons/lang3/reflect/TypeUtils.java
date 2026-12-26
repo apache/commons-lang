@@ -2115,7 +2115,8 @@ public class TypeUtils {
      * <p>
      * For a directly declared bound {@code P extends List<F>}, assigning {@code H} to {@code F} while swapping {@code H} and {@code G}
      * gives {@code P} the bound {@code List<H>} (JLS 4.5). When the same instance of {@code H} recurs after two assignments, compare
-     * the candidate's original argument with {@code H} using type equality.
+     * the candidate's original argument with {@code H} using type equality. A raw {@code ArrayList} leaves the element type
+     * unspecified, so unchecked conversion applies (JLS 4.8 and 5.1.9).
      * </p>
      *
      * <p>
@@ -2132,6 +2133,7 @@ public class TypeUtils {
      * @see ParameterizedType#getOwnerType()
      * @see #getTypeArguments(ParameterizedType, Class, Map)
      * @see #getSourceArgumentForSwap(ParameterizedType, Class, Map, TypeVariable)
+     * @see #isRawSourceArgument(Type, Class, ParameterizedType, Map, TypeVariable)
      * @see #isReciprocalAssignment(TypeVariable, TypeVariable)
      * @see #typesSatisfyVariables(Map)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
@@ -2236,10 +2238,15 @@ public class TypeUtils {
                     current = (TypeVariable<?>) toTypeArg;
                     toTypeArg = toTypeVarAssigns.get(current);
                     // Recognize X -> Y -> X by identity. For X -> Y -> Z -> Y, compare X with Z only after the stored Y recurs.
-                    // Keep the repeated-value check inline at both sites to limit the recursive stack frame size on HotSpot C1.
+                    // Keep the repeated-value check inline to limit the recursive stack frame size on HotSpot C1.
                     // Skip only the source parameter. Its inherited argument is checked separately (JLS 4.5.1 and 4.10.2).
                     if ((current == value && toTypeArg == var || previous == value && toTypeArg == value && isReciprocalAssignment(var, current))
                             && toParameterizedType.getOwnerType() == null && !ArrayUtils.contains(toClass.getTypeParameters(), var)) {
+                        continue typeArguments;
+                    }
+                    if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value
+                            && isRawSourceArgument(type, toClass, toParameterizedType, fromTypeVarAssigns, var)) {
+                        // The raw source leaves this argument unspecified, allowing unchecked conversion (JLS 4.8 and 5.1.9).
                         continue typeArguments;
                     }
                     if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value && type instanceof ParameterizedType
@@ -2666,6 +2673,36 @@ public class TypeUtils {
             }
         }
         return hasRawSupertype(qualifier, cls, true);
+    }
+
+    /**
+     * Tests whether the target parameter maps to an unassigned type parameter of the raw source class.
+     *
+     * <p>
+     * For raw {@code ArrayList} and a bound {@code List<F>}, the source map contains only {@code List.E -> ArrayList.E}.
+     * The raw source leaves its own {@code E} unspecified (JLS 4.8 and 4.10.2). Unchecked conversion therefore permits assignment
+     * to the substituted list type without following the swap again (JLS 5.1.9 and 5.2).
+     * </p>
+     *
+     * @param source The candidate type.
+     * @param target The raw type of the bound.
+     * @param bound The directly declared parameterized bound.
+     * @param assignments The source assignments up to and including the target.
+     * @param parameter The parameter being checked.
+     * @return Whether the bound has no owner and its single variable argument corresponds to an unassigned parameter of the raw source.
+     * @see Class#getTypeParameters()
+     * @see #getTypeArguments(Type, Class)
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
+     */
+    private static boolean isRawSourceArgument(final Type source, final Class<?> target, final ParameterizedType bound,
+            final Map<TypeVariable<?>, Type> assignments, final TypeVariable<?> parameter) {
+        return source instanceof Class<?> && assignments.size() == 1 && bound.getOwnerType() == null
+                && getSingleTypeArgument(bound) instanceof TypeVariable<?> && ArrayUtils.contains(target.getTypeParameters(), parameter)
+                && ArrayUtils.contains(((Class<?>) source).getTypeParameters(), assignments.get(parameter));
     }
 
     /**
