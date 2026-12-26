@@ -2041,6 +2041,9 @@ public class TypeUtils {
      * @param typeVarAssigns      A map with type variables.
      * @param allowUnchecked      Whether unchecked conversions are allowed.
      * @return {@code true} if {@code type} is assignable to {@code toParameterizedType}.
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      */
     private static boolean isAssignable(final Type type, final ParameterizedType toParameterizedType, final Map<TypeVariable<?>, Type> typeVarAssigns,
             final boolean allowUnchecked) {
@@ -2125,6 +2128,11 @@ public class TypeUtils {
         // now to check each type argument
         for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
             final TypeVariable<?> var = assignment.getKey();
+            // The target map can include unrelated assignments from typesSatisfyVariables(). Skip an absent source argument
+            // before following a potentially cyclic chain of variables that cannot affect containment (JLS 4.5.1 and 4.10.2).
+            if (allowUnchecked && typeVarAssigns != null && assignment.getValue() instanceof TypeVariable<?> && !fromTypeVarAssigns.containsKey(var)) {
+                continue;
+            }
             final Type toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), assignment.getValue());
             final Type fromTypeArg = allowUnchecked ? unrollVariableAssignments(var, fromTypeVarAssigns)
