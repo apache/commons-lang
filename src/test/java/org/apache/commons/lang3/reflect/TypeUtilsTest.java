@@ -3746,6 +3746,33 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertTrue(TypeUtils.isAssignable(Integer[].class, Object[].class));
     }
 
+    /**
+     * Tests that assignability through nested wildcard upper bounds depends on the innermost element type.
+     *
+     * <p>
+     * At each level, {@code List<S>} is a subtype of {@code List<? extends T>} if {@code S} is a subtype of {@code T}
+     * (JLS 4.5.1 and 4.10.2). The innermost {@code Integer} satisfies the {@code Number} bound, while {@code String} fails it.
+     * </p>
+     *
+     * @param assignable Whether to use {@code Integer} as the innermost element type.
+     * @see #listExtending(Type)
+     * @see TypeUtils#isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] assignable = {0}")
+    @ValueSource(booleans = { false, true })
+    void testIsAssignableDeeplyNestedWildcardBounds(final boolean assignable) {
+        Type source = assignable ? Integer.class : String.class;
+        Type target = Number.class;
+        // Exercise recursion without assuming a particular JVM stack size.
+        for (int i = 0; i < 64; i++) {
+            source = TypeUtils.parameterize(List.class, source);
+            target = listExtending(target);
+        }
+        assertEquals(assignable, TypeUtils.isAssignable(source, target));
+    }
+
     @Test
     void testIsAssignableDirectClassHierarchy() throws NoSuchFieldException {
         final Type bClassType = AClass.class.getField("bClass").getGenericType(); // B is superclass
@@ -5547,6 +5574,39 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests a bound that depends on a swapped variable after a nested lower bound succeeds.
+     *
+     * <p>
+     * Both forms of the argument for {@code N} satisfy {@code List<? super List<? extends List<String>>>} (JLS 4.5.1 and 4.10.2).
+     * Swapping {@code F} with the synthetic variable {@code G} changes the bound of {@code P} from {@code List<F>} to {@code List<G>} (JLS 4.5).
+     * The candidate supplies exactly that type.
+     * </p>
+     *
+     * @param wildcard Whether the candidate for {@code N} uses a lower-bounded wildcard.
+     * @see ChainedListBound
+     * @see DependentListBounds
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] wildcard = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesDependentListBoundsSwappedArgumentsRequired(final boolean wildcard) {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Type nested = TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL);
+        final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(nested).build() : nested;
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], TypeUtils.parameterize(List.class, String.class));
+        assignments.put(variables[2], TypeUtils.parameterize(List.class, element));
+        final TypeVariable<?>[] bounds = ChainedListBound.class.getTypeParameters();
+        addSwappedVariables(assignments, bounds[0]);
+        assignments.put(bounds[3], TypeUtils.parameterize(List.class, assignments.get(bounds[0])));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
      * Tests that unrelated swapped variables do not affect validation of a nested lower bound.
      *
      * <p>
@@ -6979,6 +7039,35 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests a list bound whose replacement is itself a swapped variable.
+     *
+     * <p>
+     * Assigning {@code H} to {@code F} changes {@code List<F>} to {@code List<H>} (JLS 4.5).
+     * The simultaneous swap of {@code H} with the synthetic variable {@code G} leaves the substituted bound at {@code List<H>}.
+     * The candidate {@code List<G>} fails because the two fixed arguments are distinct (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @param valid Whether the candidate supplies {@code H} instead of {@code G}.
+     * @see ChainedListBound
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesSwappedListBoundChain(final boolean valid) {
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final TypeVariable<?> h = variables[2];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], h);
+        addSwappedVariables(assignments, h);
+        assignments.put(variables[3], TypeUtils.parameterize(List.class, valid ? h : assignments.get(h)));
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
      * Tests that Commons Lang accepts a raw {@code List} after swapping type variables.
      *
      * <p>
@@ -7003,6 +7092,60 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         addSwappedVariables(assignments, variables[0]);
         assignments.put(variables[3], List.class);
         assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests type variable equality when a swap changes the bound of {@code P} from {@code List<F>} to {@code List<G>} (JLS 4.5).
+     *
+     * <p>
+     * A candidate {@code List<G>} satisfies the substituted bound even when its {@code G} is a distinct {@link TypeVariable} instance
+     * representing the same synthetic variable. The {@code G} declared by {@link ChainedListBound} is a different variable with the same name (JLS 4.4).
+     * </p>
+     *
+     * @param sameDeclaration Whether the candidate's {@code G} has the same declaration as the replacement for {@code F}.
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] sameDeclaration = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesSwappedListBoundEquality(final boolean sameDeclaration) {
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        final TypeVariable<?> required = (TypeVariable<?>) assignments.get(variables[0]);
+        final TypeVariable<?> candidate = sameDeclaration ? newTypeVariable(required.getName(), Object.class, false, required::hashCode) : variables[1];
+        assertNotSame(required, candidate);
+        assertEquals(required.getName(), candidate.getName());
+        assertEquals(sameDeclaration, required.equals(candidate));
+        assignments.put(variables[3], TypeUtils.parameterize(List.class, candidate));
+        assertEquals(sameDeclaration, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that a swap in a required list argument does not make the element type optional.
+     *
+     * <p>
+     * Swapping {@code F} with the synthetic variable {@code G} changes {@code List<F>} to {@code List<G>} (JLS 4.5).
+     * The candidate {@code List<String>} fails because {@code String} and {@code G} are distinct fixed arguments (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @see ChainedListBound
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesSwappedListBoundMismatch() {
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        assignments.put(variables[3], TypeUtils.parameterize(List.class, String.class));
+        assertFalse(TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**

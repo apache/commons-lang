@@ -55,6 +55,45 @@ import org.apache.commons.lang3.builder.Builder;
 public class TypeUtils {
 
     /**
+     * Specifies how to compare a type with a parameterized target.
+     *
+     * <p>
+     * Only the initial check of a directly declared bound can compare a swapped argument after one substitution (JLS 4.5).
+     * Recursive comparisons may allow unchecked conversions, but they no longer compare the original argument with its declared bound.
+     * </p>
+     *
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    private enum AssignmentMode {
+
+        /**
+         * Requires subtyping without unchecked conversion.
+         */
+        STRICT,
+
+        /**
+         * Allows unchecked conversion.
+         */
+        UNCHECKED,
+
+        /**
+         * Allows unchecked conversion when checking the original argument against a directly declared parameterized bound.
+         */
+        DIRECT_BOUND;
+
+        /**
+         * Tests whether this comparison allows unchecked conversion.
+         *
+         * @return Whether unchecked conversion is allowed.
+         */
+        boolean allowsUnchecked() {
+            return this != STRICT;
+        }
+    }
+
+    /**
      * GenericArrayType implementation class.
      */
     private static final class GenericArrayTypeImpl implements GenericArrayType {
@@ -2042,19 +2081,33 @@ public class TypeUtils {
      * (JLS 4.5.1). A separate swap involving {@code X} can be skipped because {@code List} does not declare {@code X}.
      * </p>
      *
+     * <p>
+     * For a directly declared bound {@code P extends List<F>}, assigning {@code H} to {@code F} while swapping {@code H} and {@code G}
+     * gives {@code P} the bound {@code List<H>} (JLS 4.5). When the same instance of {@code H} recurs after two assignments, compare
+     * the candidate's original argument with {@code H} using type equality.
+     * </p>
+     *
+     * <p>
+     * Only the initial comparison with a directly declared parameterized bound uses this rule. For {@code P extends T}, substituting
+     * {@code List<F>} for {@code T} already supplies the entire bound (JLS 4.5). A lower-bounded wildcard also reverses the direction
+     * of the comparison, so the target can be the candidate's argument (JLS 4.5.1).
+     * </p>
+     *
      * @param type                The subject type to be assigned to the target type.
      * @param toParameterizedType The target parameterized type.
      * @param typeVarAssigns      A map with type variables.
-     * @param allowUnchecked      Whether unchecked conversions are allowed.
+     * @param mode                The assignment rules for this comparison.
      * @return {@code true} if {@code type} is assignable to {@code toParameterizedType}.
      * @see ParameterizedType#getOwnerType()
+     * @see #getTypeArguments(ParameterizedType, Class, Map)
      * @see #isReciprocalAssignment(TypeVariable, TypeVariable)
      * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      */
     private static boolean isAssignable(final Type type, final ParameterizedType toParameterizedType, final Map<TypeVariable<?>, Type> typeVarAssigns,
-            final boolean allowUnchecked) {
+            final AssignmentMode mode) {
         if (type == null) {
             return true;
         }
@@ -2073,11 +2126,11 @@ public class TypeUtils {
         }
         // get the target type's raw type
         final Class<?> toClass = getRawType(toParameterizedType);
-        if (!allowUnchecked) {
+        if (mode == AssignmentMode.STRICT) {
             // Type argument bounds require subtyping, so a raw supertype cannot supply missing type arguments.
             if (type instanceof TypeVariable<?>) {
                 for (final Type bound : getImplicitBounds((TypeVariable<?>) type)) {
-                    if (isAssignable(bound, toParameterizedType, typeVarAssigns, false)) {
+                    if (isAssignable(bound, toParameterizedType, typeVarAssigns, AssignmentMode.STRICT)) {
                         return true;
                     }
                 }
@@ -2089,7 +2142,7 @@ public class TypeUtils {
                     return false;
                 }
                 return toClass.equals(fromClass)
-                        || isAssignable(getClosestParentType(fromClass, toClass), toParameterizedType, typeVarAssigns, false);
+                        || isAssignable(getClosestParentType(fromClass, toClass), toParameterizedType, typeVarAssigns, AssignmentMode.STRICT);
             }
             if (type instanceof ParameterizedType) {
                 final ParameterizedType fromType = (ParameterizedType) type;
@@ -2101,7 +2154,7 @@ public class TypeUtils {
                     final Map<TypeVariable<?>, Type> fromAssignments = getTypeArguments(fromType);
                     // Preserve unmapped variables, including those nested in wildcard bounds, when substituting the parent type.
                     final Type parent = unrollVariables(fromAssignments, getClosestParentType(fromClass, toClass), new HashSet<>(), newIdentitySet(), true);
-                    return isAssignable(parent, toParameterizedType, typeVarAssigns, false);
+                    return isAssignable(parent, toParameterizedType, typeVarAssigns, AssignmentMode.STRICT);
                 }
             }
         }
@@ -2116,7 +2169,7 @@ public class TypeUtils {
         // to comparing Map< ?, ? > to Map. Raw types are assignable to
         // parameterized types only when unchecked conversion is allowed.
         if (fromTypeVarAssigns.isEmpty()) {
-            return allowUnchecked;
+            return mode.allowsUnchecked();
         }
         // get the target type's type arguments including owner type arguments
         final Map<TypeVariable<?>, Type> toTypeVarAssigns = getTypeArguments(toParameterizedType, toClass, typeVarAssigns);
@@ -2137,35 +2190,47 @@ public class TypeUtils {
         typeArguments: for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
             final TypeVariable<?> var = assignment.getKey();
             final Type value = assignment.getValue();
-            final Type toTypeArg;
-            if (allowUnchecked && typeVarAssigns != null && value instanceof TypeVariable<?>) {
+            Type toTypeArg;
+            if (mode.allowsUnchecked() && typeVarAssigns != null && value instanceof TypeVariable<?>) {
                 // Skip unrelated assignments from typesSatisfyVariables() before following a potentially cyclic chain.
                 if (!fromTypeVarAssigns.containsKey(var)) {
                     continue;
                 }
                 // Resolve the chain once. Repeating an equality check can require a second read of a restricted declaration.
                 TypeVariable<?> current = var;
-                Type resolved = value;
-                while (resolved instanceof TypeVariable<?> && !resolved.equals(current)) {
+                toTypeArg = value;
+                while (toTypeArg instanceof TypeVariable<?> && !toTypeArg.equals(current)) {
                     final TypeVariable<?> previous = current;
-                    current = (TypeVariable<?>) resolved;
-                    resolved = toTypeVarAssigns.get(current);
+                    current = (TypeVariable<?>) toTypeArg;
+                    toTypeArg = toTypeVarAssigns.get(current);
                     // Recognize X -> Y -> X by identity. For X -> Y -> Z -> Y, compare X with Z only after the stored Y recurs.
-                    final boolean swap = current == value && resolved == var
-                            || previous == value && resolved == value && isReciprocalAssignment(var, current);
+                    // Keep the repeated-value check inline at both sites to limit the recursive stack frame size on HotSpot C1.
                     // Skip only the source parameter. Its inherited argument is checked separately (JLS 4.5.1 and 4.10.2).
-                    if (swap && toParameterizedType.getOwnerType() == null && !ArrayUtils.contains(toClass.getTypeParameters(), var)) {
+                    if ((current == value && toTypeArg == var || previous == value && toTypeArg == value && isReciprocalAssignment(var, current))
+                            && toParameterizedType.getOwnerType() == null && !ArrayUtils.contains(toClass.getTypeParameters(), var)) {
                         continue typeArguments;
                     }
+                    if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value
+                            && fromTypeVarAssigns.size() == 1 && type instanceof ParameterizedType
+                            && ((ParameterizedType) type).getRawType() == toClass && ((ParameterizedType) type).getOwnerType() == null
+                            && toParameterizedType.getOwnerType() == null && getSingleTypeArgument(toParameterizedType) instanceof TypeVariable<?>) {
+                        // getTypeArguments() already substituted the bound once (JLS 4.5). Compare the direct arguments without following the swap again.
+                        final Type candidate = fromTypeVarAssigns.get(var);
+                        if (candidate instanceof TypeVariable<?> || candidate instanceof Class<?>) {
+                            if (!Objects.equals(value, candidate)) {
+                                return false;
+                            }
+                            continue typeArguments;
+                        }
+                    }
                 }
-                toTypeArg = resolved;
             } else {
-                toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
+                toTypeArg = mode.allowsUnchecked() ? unrollVariableAssignments(var, toTypeVarAssigns)
                         : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), value);
             }
-            final Type fromTypeArg = allowUnchecked ? unrollVariableAssignments(var, fromTypeVarAssigns)
+            final Type fromTypeArg = mode.allowsUnchecked() ? unrollVariableAssignments(var, fromTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, fromTypeVarAssigns), fromTypeVarAssigns.get(var));
-            if (!allowUnchecked && fromTypeArg == null && toTypeArg != null) {
+            if (mode == AssignmentMode.STRICT && fromTypeArg == null && toTypeArg != null) {
                 return false;
             }
             if (fromTypeArg == null || toTypeArg == null || toTypeArg.equals(fromTypeArg)) {
@@ -2176,7 +2241,7 @@ public class TypeUtils {
             }
             // Wildcard containment uses subtyping (JLS 4.5.1 and 4.10.2). A raw source or supertype can still undergo unchecked conversion
             // as a whole (JLS 4.8 and 5.2). Preserve the existing handling of mapped bounds in typesSatisfyVariables().
-            final boolean allowUncheckedArguments = allowUnchecked && (typeVarAssigns != null || hasRawSupertype(type, toClass));
+            final boolean allowUncheckedArguments = mode.allowsUnchecked() && (typeVarAssigns != null || hasRawSupertype(type, toClass));
             if (!isAssignable(fromTypeArg, (WildcardType) toTypeArg, typeVarAssigns, allowUncheckedArguments)) {
                 return false;
             }
@@ -2241,7 +2306,7 @@ public class TypeUtils {
             return isAssignable(type, (Class<?>) toType);
         }
         if (toType instanceof ParameterizedType) {
-            return isAssignable(type, (ParameterizedType) toType, typeVarAssigns, allowUnchecked);
+            return isAssignable(type, (ParameterizedType) toType, typeVarAssigns, allowUnchecked ? AssignmentMode.UNCHECKED : AssignmentMode.STRICT);
         }
         if (toType instanceof GenericArrayType) {
             return isAssignable(type, (GenericArrayType) toType, typeVarAssigns, allowUnchecked);
@@ -2583,7 +2648,7 @@ public class TypeUtils {
      * @param variable The original variable.
      * @param next The variable that maps to the same replacement as the original variable.
      * @return Whether the reciprocal assignment could be confirmed.
-     * @see #isAssignable(Type, ParameterizedType, Map, boolean)
+     * @see #isAssignable(Type, ParameterizedType, Map, AssignmentMode)
      * @see TypeVariable#getGenericDeclaration()
      * @see SecurityException
      */
@@ -3025,10 +3090,13 @@ public class TypeUtils {
             final TypeVariable<?> typeVar = entry.getKey();
             final Type type = entry.getValue();
             for (final Type bound : getImplicitBounds(typeVar)) {
-                if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
-                    return false;
-                }
-                if (bound instanceof ParameterizedType && hasIncompatibleTypeArgument(type, (ParameterizedType) bound, false, typeVariableMap)) {
+                if (bound instanceof ParameterizedType) {
+                    final ParameterizedType parameterizedBound = (ParameterizedType) bound;
+                    if (!isAssignable(type, parameterizedBound, typeVariableMap, AssignmentMode.DIRECT_BOUND)
+                            || hasIncompatibleTypeArgument(type, parameterizedBound, false, typeVariableMap)) {
+                        return false;
+                    }
+                } else if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
                     return false;
                 }
             }
