@@ -1193,6 +1193,38 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         NestedBound<Swap<Y, X>, List<List<? extends Swap<?, ? extends X>>>> nested;
     }
 
+    /**
+     * Declares map bounds whose value type depends on a swapped variable.
+     *
+     * @param <F> The variable swapped with the key parameter of {@link Map}.
+     * @param <P> A map with string keys.
+     */
+    private static class SwappedMapBounds<F, P extends Map<String, F>> {
+    }
+
+    /**
+     * Declares member classes that inherit the map value type from their enclosing type.
+     *
+     * @param <A> The first owner argument, independent of the map value type.
+     * @param <X> The inherited map value type.
+     */
+    private static class SwappedMapOwner<A, X> {
+
+        /**
+         * Supplies its own key type.
+         *
+         * @param <Y> The map key type.
+         */
+        class Child<Y> extends HashMap<Y, X> {
+            private static final long serialVersionUID = 1L;
+        }
+
+        /** Inherits string keys and declares no type parameters of its own. */
+        class Simple extends HashMap<String, X> {
+            private static final long serialVersionUID = 1L;
+        }
+    }
+
     public class Tester implements This<String, B> {
         // empty
     }
@@ -2533,6 +2565,21 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return Stream.of(TypeNotPresentException.class, MalformedParameterizedTypeException.class).flatMap(failure -> Stream.of(
                 Arguments.of(failure, false),
                 Arguments.of(failure, true)));
+    }
+
+    /**
+     * Supplies member types that inherit their map value type from a parameterized owner.
+     *
+     * @return The key parameter of {@link Map} and the candidate map type.
+     * @see SwappedMapOwner
+     * @see TypeUtils#parameterizeWithOwner(Type, Class, Type...)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedMapBoundOwner() {
+        final TypeVariable<?> k = Map.class.getTypeParameters()[0];
+        final Type owner = TypeUtils.parameterize(SwappedMapOwner.class, Object.class, k);
+        return Stream.of(
+                Arguments.of(k, TypeUtils.parameterizeWithOwner(owner, SwappedMapOwner.Child.class, String.class)),
+                Arguments.of(k, TypeUtils.parameterizeWithOwner(owner, SwappedMapOwner.Simple.class)));
     }
 
     /**
@@ -6751,6 +6798,90 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesSwappedArguments(final String field) throws NoSuchFieldException {
         final ParameterizedType type = (ParameterizedType) Swap.class.getDeclaredField(field).getGenericType();
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
+     * Tests that Commons Lang accepts a raw {@code List} after swapping type variables.
+     *
+     * <p>
+     * Swapping {@code F} with the synthetic variable {@code G} changes the bound of {@code P} to {@code List<G>} (JLS 4.5).
+     * Commons Lang accepts raw {@code List} because it is assignable to {@code List<G>} by unchecked conversion
+     * (JLS 4.8, 5.1.9 and 5.2). In Java source, raw {@code List} is not a valid type argument for {@code P} because
+     * it is not a subtype of {@code List<G>} (JLS 4.5).
+     * </p>
+     *
+     * @see ChainedListBound
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesSwappedListBoundClass() {
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        assignments.put(variables[3], List.class);
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that Commons Lang accepts map implementations that satisfy the substituted bound after swapping type variables.
+     *
+     * <p>
+     * Swapping {@code F} with {@code Map}'s key parameter {@code K} changes the bound of {@code P} to {@code Map<String, K>}
+     * (JLS 4.5). Each candidate implements {@code Map<String, K>} with {@code String} as its key type and {@code K}
+     * as its value type (JLS 4.10.2).
+     * </p>
+     *
+     * @param mapType The map implementation to check.
+     * @see SwappedMapBounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { HashMap.class, LinkedHashMap.class, TreeMap.class })
+    void testTypesSatisfyVariablesSwappedMapBoundInherited(final Class<?> mapType) {
+        final TypeVariable<?>[] variables = SwappedMapBounds.class.getTypeParameters();
+        final TypeVariable<?> k = Map.class.getTypeParameters()[0];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], k);
+        assignments.put(k, variables[0]);
+        assignments.put(variables[1], TypeUtils.parameterize(mapType, String.class, k));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that Commons Lang accepts member types whose enclosing type supplies the required map value type.
+     *
+     * <p>
+     * Swapping {@code F} with {@code Map}'s key parameter {@code K} changes the bound of {@code P} to {@code Map<String, K>} (JLS 4.5).
+     * For {@code SwappedMapOwner<Object, K>}, both {@code Child<String>} and {@code Simple} inherit {@code Map<String, K>}
+     * (JLS 4.5.2 and 4.10.2).
+     * </p>
+     *
+     * @param k The key parameter of {@link Map} swapped with {@code F}.
+     * @param candidate The member type to check.
+     * @see SwappedMapBounds
+     * @see SwappedMapOwner.Child
+     * @see SwappedMapOwner.Simple
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedMapBoundOwner(final TypeVariable<?> k, final Type candidate) {
+        final TypeVariable<?>[] variables = SwappedMapBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], k);
+        assignments.put(k, variables[0]);
+        assignments.put(variables[1], candidate);
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
