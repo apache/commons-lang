@@ -107,6 +107,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Test fixture for https://issues.apache.org/jira/browse/LANG-1524
@@ -509,6 +511,49 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         @Override
         public String toString() {
             return "CyclicParameterizedType<" + rawType.getName() + ">";
+        }
+    }
+
+    /**
+     * Checks cyclic generic superclass signatures in a child JVM so a loop cannot stall the test suite.
+     *
+     * @see #testTypesSatisfyVariablesCyclicSuperclassSignature(String, boolean, Path)
+     */
+    public static final class CyclicSuperclass {
+
+        /**
+         * Verifies the cycle and checks the inherited member without requiring JUnit in the child JVM.
+         *
+         * @param args The generated classes' directory URI, whether the wildcard has an upper bound, and the class names through the first repeated class.
+         * @throws ClassNotFoundException If a generated class cannot be loaded.
+         * @throws IOException If converting the directory URI to a URL or closing the class loader fails.
+         * @see Class#getGenericSuperclass()
+         * @see TypeUtilsTest#satisfiesInheritedOwner(Type, boolean)
+         * @see URLClassLoader#URLClassLoader(URL[], ClassLoader)
+         */
+        public static void main(final String[] args) throws ClassNotFoundException, IOException {
+            final URL directory = URI.create(args[0]).toURL();
+            // Share only LoaderParent with the test class loader so unrelated classes cannot shadow the generated classes.
+            try (URLClassLoader loader = new URLClassLoader(new URL[] { directory }, null) {
+                @Override
+                protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                    return name.equals(LoaderParent.class.getName()) ? LoaderParent.class : super.findClass(name);
+                }
+            }) {
+                final Class<?> first = loader.loadClass(args[2]);
+                Class<?> current = first;
+                for (int i = 3; i < args.length; i++) {
+                    final Class<?> next = loader.loadClass(args[i]);
+                    if (current.getGenericSuperclass() != next) {
+                        throw new AssertionError("Expected " + next + " as the generic superclass of " + current);
+                    }
+                    current = next;
+                }
+                if (!satisfiesInheritedOwner(first, Boolean.parseBoolean(args[1]))) {
+                    throw new AssertionError("Expected the unresolved owner to be treated as raw");
+                }
+            }
+            writeSuccessMarker(args);
         }
     }
 
@@ -1130,10 +1175,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             if (!TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type))) {
                 throw new AssertionError(type);
             }
-            // The parent reads the log as UTF-8 regardless of the child JVM's output encoding.
-            final byte[] marker = ("Checked " + args[0]).getBytes(StandardCharsets.UTF_8);
-            System.out.write(marker, 0, marker.length);
-            System.out.flush();
+            writeSuccessMarker(args);
         }
     }
 
@@ -1468,6 +1510,40 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Runs a potentially nonterminating check in a child JVM and verifies its success marker.
+     *
+     * @param mainClass The class to run.
+     * @param tempDir The directory for generated classes and the child JVM log.
+     * @param args The arguments to pass to the child JVM.
+     * @throws Exception If starting or waiting for the child JVM or reading its log fails.
+     * @see Process#waitFor(long, TimeUnit)
+     * @see #writeSuccessMarker(String[])
+     */
+    private static void assertChildJvm(final Class<?> mainClass, final Path tempDir, final String... args) throws Exception {
+        final Path java = Paths.get(System.getProperty("java.home"), "bin", SystemUtils.IS_OS_WINDOWS ? "java.exe" : "java");
+        // Reflection loads the enclosing test class, whose superclass may be in a separate output directory.
+        final String classPath = Paths.get(mainClass.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
+                + Paths.get(AbstractLangTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
+                + Paths.get(TypeUtils.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        final Path log = tempDir.resolve("child.log");
+        final List<String> command = new ArrayList<>(Arrays.asList(java.toString(), "-cp", classPath, mainClass.getName()));
+        Collections.addAll(command, args);
+        final String check = String.join(" ", args);
+        // Preserve the working directory for relative paths in inherited JVM options.
+        final Process process = new ProcessBuilder(command)
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(15, TimeUnit.SECONDS), "Checking " + check + " timed out");
+            final String output = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
+            assertEquals(0, process.exitValue(), output);
+            assertTrue(output.contains("Checked " + check), output);
+        } finally {
+            process.destroyForcibly();
+            assertTrue(process.waitFor(10, TimeUnit.SECONDS), "The child JVM must terminate even if the test fails");
+        }
+    }
+
+    /**
      * Checks that a raw member and its synthetic representation satisfy a mapped wildcard bound when the owner cannot be resolved.
      *
      * @param declaration The class declaring the upper or lower wildcard bound.
@@ -1773,6 +1849,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         });
     }
 
+    /**
+     * Checks whether raw {@code Outer.Inner} is a subtype of the member inherited through the given qualifier.
+     *
+     * @param qualifier The type qualifying {@code Outer.Child}.
+     * @param upper Whether to check an upper wildcard bound or a lower one.
+     * @return Whether the candidate satisfies the wildcard bound.
+     * @see TypeUtils#parameterizeWithOwner(Type, Class, Type...)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    private static boolean satisfiesInheritedOwner(final Type qualifier, final boolean upper) {
+        final Type child = TypeUtils.parameterizeWithOwner(qualifier, Outer.Child.class);
+        final Type member = TypeUtils.parameterizeWithOwner(child, Outer.Inner.class);
+        final Class<?> declaration = upper ? ChainedUpperBound.class : ChainedLowerBound.class;
+        final Type candidate = TypeUtils.parameterize(List.class, upper ? Outer.Inner.class : member);
+        final ParameterizedType type = TypeUtils.parameterize(declaration, upper ? member : Outer.Inner.class, Object.class, candidate);
+        return TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type));
+    }
+
     public static <G extends Comparable<G>> G stub() {
         return null;
     }
@@ -1783,6 +1877,22 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
     public static <T extends Comparable<? extends T>> T stub3() {
         return null;
+    }
+
+    /**
+     * Generates an empty abstract subclass with an optional generic signature.
+     *
+     * @param name The internal class name.
+     * @param parent The internal superclass name.
+     * @param signature The class signature, or {@code null} to omit the attribute.
+     * @return The class file bytes.
+     * @see ClassWriter#visit(int, int, String, String, String, String[])
+     */
+    private static byte[] subclassBytes(final String name, final String parent, final String signature) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, name, signature, parent, null);
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     static Stream<Arguments> testHashCodeMatchesJdk() {
@@ -2058,6 +2168,41 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return Stream.of(
                 Arguments.of(variables[1], TypeUtils.genericArrayType(strings)),
                 Arguments.of(variables[2], listExtending(strings)));
+    }
+
+    /**
+     * Supplies short and long chains of superclasses and type variable bounds for both wildcard directions.
+     * The first generated class extends either raw {@code LoaderParent} or {@code LoaderParent<String>}.
+     * Define each superclass before its subclass so class loading does not recurse through the chain.
+     *
+     * @return The warm-up qualifier, the deep qualifier, whether the bound is upper, and whether the owner is raw.
+     * @see LoaderParent
+     * @see #newTypeVariable(String, Type, boolean)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDeeplyInheritedOwner() {
+        // This depth exposed the extra stack use on HotSpot 25 and 27 with -Xss256k -Xbatch -XX:TieredStopAtLevel=1.
+        final int depth = 420;
+        return Stream.of(false, true).flatMap(raw -> {
+            final FixtureClassLoader loader = new FixtureClassLoader() {
+                @Override
+                protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                    return name.equals(LoaderParent.class.getName()) ? LoaderParent.class : super.findClass(name);
+                }
+            };
+            final Class<?>[] classes = new Class<?>[depth + 1];
+            final Type[] variables = new Type[depth + 1];
+            classes[0] = LoaderParent.class;
+            variables[0] = raw ? Outer.class : TypeUtils.parameterize(Outer.class, String.class);
+            for (int i = 1; i <= depth; i++) {
+                final String parent = classes[i - 1].getName().replace('.', '/');
+                final String signature = i == 1 && !raw ? "L" + parent + "<Ljava/lang/String;>;" : null;
+                classes[i] = loader.define(subclassBytes("Owner" + i, parent, signature));
+                variables[i] = newTypeVariable("X" + i, variables[i - 1], false);
+            }
+            return Stream.of(classes, variables).flatMap(chain -> Stream.of(
+                    Arguments.of(chain[30], chain[depth], false, raw),
+                    Arguments.of(chain[30], chain[depth], true, raw)));
+        });
     }
 
     /**
@@ -2585,6 +2730,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies each declaring-class failure for a member class and its subclass.
+     *
+     * @return The lookup error and whether the candidate inherits from the member.
+     * @see #testTypesSatisfyVariablesSwappedListBoundClassUnavailableOwner(Class, boolean)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedListBoundClassUnavailableOwner() {
+        return Stream.of(NoClassDefFoundError.class, IncompatibleClassChangeError.class)
+                .flatMap(error -> Stream.of(Arguments.of(error, false), Arguments.of(error, true)));
+    }
+
+    /**
      * Supplies member types that inherit their map value type from a parameterized owner.
      *
      * @return The key parameter of {@link Map} and the candidate map type.
@@ -2841,6 +2997,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                     Stream.concat(Stream.of(m.getGenericParameterTypes()),
                     Stream.concat(Stream.of(m.getGenericReturnType()), Stream.of(m.getTypeParameters())))));
         // @formatter:on
+    }
+
+    /**
+     * Reports a successful check to the parent JVM in UTF-8 regardless of the child JVM's output encoding.
+     *
+     * @param args The arguments passed to the child JVM.
+     * @see #assertChildJvm(Class, Path, String...)
+     */
+    private static void writeSuccessMarker(final String[] args) {
+        final byte[] marker = ("Checked " + String.join(" ", args)).getBytes(StandardCharsets.UTF_8);
+        System.out.write(marker, 0, marker.length);
+        System.out.flush();
     }
 
     public The<String, String> da;
@@ -4856,6 +5024,89 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests both wildcard directions when the generic superclass chain contains a cycle.
+     * The classes extend {@link LoaderParent} in the erased hierarchy. Only their synthetic {@code Signature}
+     * attributes form a cycle. The lookup must terminate and treat the unresolved owner as raw.
+     *
+     * <p>
+     * Starting at {@code A}, the lookup remembers {@code B} through {@code E} in local variables and records {@code F}
+     * in an identity set. The longer chains then revisit either {@code E} or {@code F} to exercise both checks after
+     * the set has been allocated.
+     * </p>
+     *
+     * @param chain The class names in traversal order, ending with the first repeated class.
+     * @param upper Whether to check an upper wildcard bound or a lower one.
+     * @param tempDir The directory for generated classes and the child JVM log.
+     * @throws Exception If generating the classes or running the child JVM fails.
+     * @see Class#getGenericSuperclass()
+     * @see CyclicSuperclass#main(String[])
+     * @see #subclassBytes(String, String, String)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.9">JVMS 4.7.9, The Signature Attribute</a>
+     */
+    @ParameterizedTest(name = "[{index}] {0}, upper = {1}")
+    @CsvSource({ "A -> A, false", "A -> A, true", "A -> B -> A, false", "A -> B -> A, true",
+            "A -> B -> C -> D -> E -> F -> E, false", "A -> B -> C -> D -> E -> F -> E, true",
+            "A -> B -> C -> D -> E -> F -> F, false", "A -> B -> C -> D -> E -> F -> F, true" })
+    void testTypesSatisfyVariablesCyclicSuperclassSignature(final String chain, final boolean upper, @TempDir final Path tempDir) throws Exception {
+        final String parent = LoaderParent.class.getName().replace('.', '/');
+        final String[] names = chain.split(" -> ");
+        for (int i = 0; i < names.length - 1; i++) {
+            Files.write(tempDir.resolve(names[i] + ".class"), subclassBytes(names[i], parent, "L" + names[i + 1] + ";"));
+        }
+        // Pass the directory separately because its path may contain the classpath separator.
+        assertChildJvm(CyclicSuperclass.class, tempDir, ArrayUtils.insert(0, names, tempDir.toUri().toASCIIString(), Boolean.toString(upper)));
+    }
+
+    /**
+     * Tests both wildcard directions when a long chain of type variable bounds qualifies an inherited member.
+     * Each variable has the members of its bound (JLS 4.4). If the chain ends at raw {@code Outer}, the inherited
+     * member denotes raw {@code Outer.Inner}. If it ends at {@code Outer<String>}, raw {@code Outer.Inner} is
+     * not a subtype of the inherited {@code Outer<String>.Inner} (JLS 4.8 and 4.10.2).
+     *
+     * @param upper Whether to check an upper wildcard bound or a lower one.
+     * @param raw Whether the last bound is raw and the candidate satisfies the wildcard.
+     * @see #testTypesSatisfyVariablesSyntheticTypeVariableOwner()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] upper = {0}, raw = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesDeeplyChainedOwnerBounds(final boolean upper, final boolean raw) {
+        Type qualifier = raw ? Outer.class : TypeUtils.parameterize(Outer.class, String.class);
+        // This depth reproduced the stack overflow in the recursive traversal on HotSpot 21, 25 and 27 with -Xss256k -Xbatch -XX:TieredStopAtLevel=1.
+        for (int i = 0; i < 600; i++) {
+            qualifier = newTypeVariable("X" + i, qualifier, false);
+        }
+        assertEquals(raw, satisfiesInheritedOwner(qualifier, upper));
+    }
+
+    /**
+     * Tests inherited members after warming up the superclass and type variable traversal paths.
+     * Both paths preserve the distinction between raw {@code Outer.Inner} and {@code Outer<String>.Inner}
+     * regardless of the length of the chain (JLS 4.4, 4.8 and 8.5).
+     *
+     * @param warmup A shorter chain with the same kind of owner.
+     * @param qualifier The deep qualifier of {@code Outer.Child}.
+     * @param upper Whether to check an upper wildcard bound or a lower one.
+     * @param raw Whether the inherited member is raw.
+     * @see #satisfiesInheritedOwner(Type, boolean)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
+     */
+    @ParameterizedTest(name = "[{index}] qualifier = {1}, upper = {2}, raw = {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesDeeplyInheritedOwner(final Type warmup, final Type qualifier, final boolean upper, final boolean raw) {
+        for (int i = 0; i < 50; i++) {
+            assertEquals(raw, satisfiesInheritedOwner(warmup, upper));
+        }
+        assertEquals(raw, satisfiesInheritedOwner(qualifier, upper));
+    }
+
+    /**
      * Tests both wildcard directions when the declaring class is accessible but a lazy {@link ParameterizedType} denies access to its owner.
      *
      * @param declaration The class declaring the upper or lower wildcard bound.
@@ -6868,23 +7119,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(strings = { "array", "nested", "upper" })
     void testTypesSatisfyVariablesRotatedArguments(final String field, @TempDir final Path tempDir) throws Exception {
-        final Path java = Paths.get(System.getProperty("java.home"), "bin", SystemUtils.IS_OS_WINDOWS ? "java.exe" : "java");
-        // Reflection loads the enclosing test class, whose superclass may be in a separate output directory.
-        final String classPath = Paths.get(Rotate.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
-                + Paths.get(AbstractLangTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
-                + Paths.get(TypeUtils.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        final Path log = tempDir.resolve("rotate.log");
-        final Process process = new ProcessBuilder(java.toString(), "-cp", classPath, Rotate.class.getName(), field)
-                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
-        try {
-            assertTrue(process.waitFor(15, TimeUnit.SECONDS), "Checking the " + field + " bound timed out");
-            final String output = new String(Files.readAllBytes(log), StandardCharsets.UTF_8);
-            assertEquals(0, process.exitValue(), output);
-            assertTrue(output.contains("Checked " + field), output);
-        } finally {
-            process.destroyForcibly();
-            assertTrue(process.waitFor(10, TimeUnit.SECONDS), "The child JVM must terminate even if the test fails");
-        }
+        assertChildJvm(Rotate.class, tempDir, field);
     }
 
     /**
@@ -7068,33 +7303,83 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
-     * Tests that Commons Lang accepts raw {@code List} and {@code ArrayList} after swapping type variables.
+     * Tests a concrete subclass and two raw list types against a list bound after swapping type variables.
      *
      * <p>
      * Swapping {@code F} with the synthetic variable {@code G} changes the bound of {@code P} to {@code List<G>} (JLS 4.5).
+     * {@link ClassWithSuperClassWithGenericType} extends {@code ArrayList<Object>} and inherits {@code List<Object>}.
+     * It fails the substituted bound because {@code Object} and {@code G} are distinct type arguments (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * <p>
      * Raw {@code ArrayList} has raw {@code List} as a direct superinterface (JLS 4.8 and 4.10.2). Commons Lang accepts both raw types
      * because assignment to {@code List<G>} permits unchecked conversion (JLS 5.1.9 and 5.2). In Java source, neither raw type is a valid
      * type argument for {@code P} because neither is a subtype of {@code List<G>} (JLS 4.5).
      * </p>
      *
-     * @param listType The raw list class to check.
+     * @param listType The list class to check.
      * @see ChainedListBound
+     * @see ClassWithSuperClassWithGenericType
      * @see #addSwappedVariables(Map, TypeVariable)
      * @see TypeUtils#typesSatisfyVariables(Map)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
      */
     @ParameterizedTest
-    @ValueSource(classes = { List.class, ArrayList.class })
+    @ValueSource(classes = { ClassWithSuperClassWithGenericType.class, List.class, ArrayList.class })
     void testTypesSatisfyVariablesSwappedListBoundClass(final Class<?> listType) {
         final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
         final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
         addSwappedVariables(assignments, variables[0]);
         assignments.put(variables[3], listType);
-        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+        assertEquals(listType != ClassWithSuperClassWithGenericType.class, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests a swapped list bound when the declaring class of the candidate or its superclass is missing or incompatible.
+     *
+     * <p>
+     * The member inherits {@code List<Integer>}, which fails the substituted bound {@code List<G>} (JLS 4.5 and 4.10.2).
+     * Failure to resolve its declaring class does not establish that the member is raw (JLS 4.8).
+     * </p>
+     *
+     * @param error The expected error when looking up the declaring class.
+     * @param inherited Whether to use a subclass of the member as the candidate.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see Class#getSuperclass()
+     * @see WildcardUpperBounds.ListOwner.IntegerList
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] error = {0}, inherited = {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedListBoundClassUnavailableOwner(final Class<? extends LinkageError> error, final boolean inherited) throws IOException {
+        final FixtureClassLoader loader = new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (error == IncompatibleClassChangeError.class && name.equals(WildcardUpperBounds.ListOwner.class.getName())) {
+                    throw new IncompatibleClassChangeError(name);
+                }
+                return super.findClass(name);
+            }
+        };
+        final Class<?> member = loader.define(classBytes(WildcardUpperBounds.ListOwner.IntegerList.class));
+        final String parent = member.getName().replace('.', '/');
+        final Class<?> candidate = inherited ? loader.define(subclassBytes(parent + "Child", parent, null)) : member;
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        assignments.put(variables[3], candidate);
+        assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+        assertThrowsExactly(error, member::getDeclaringClass);
     }
 
     /**

@@ -214,6 +214,23 @@ public class TypeUtils {
     }
 
     /**
+     * Selects how to follow a supertype path and handle an unresolved owner when checking for raw types.
+     *
+     * @see #hasRawSupertype(Type, Class, RawSupertypeMode)
+     */
+    private enum RawSupertypeMode {
+
+        /** Follow the closest parent type toward the target class or interface. */
+        NORMAL,
+
+        /** Follow superclasses toward the declaring class of an inherited member. */
+        OWNER,
+
+        /** Check an inherited argument after a swap, continuing past a missing or incompatible declaring class. */
+        FIXED_ARGUMENT
+    }
+
+    /**
      * {@link WildcardType} builder.
      *
      * @since 3.2
@@ -1374,6 +1391,49 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether a class inherits a fixed class argument for a directly declared bound after a swap.
+     *
+     * <p>
+     * Consider a non-generic class that directly extends {@code ArrayList<Object>}. When the selected inheritance path reaches
+     * {@code List<Object>} through {@code ArrayList<Object>}, the source map assigns {@code Object} to both {@code ArrayList.E}
+     * and {@code List.E} (JLS 4.10.2). A raw source or intermediate type can yield the same two assignments, so check the inheritance
+     * path before treating the argument as fixed (JLS 4.8 and 5.1.9).
+     * </p>
+     *
+     * <p>
+     * If the class also declares {@code implements List<Object>}, {@link #getClosestParentType(Class, Class)} selects that interface
+     * directly, so the map contains only the assignment for {@code List.E}.
+     * </p>
+     *
+     * <p>
+     * A missing or incompatible declaring class does not establish that a member is raw. If the remaining inheritance path shows no
+     * raw type, use the inherited class argument to reject the mismatch without following the swap again.
+     * </p>
+     *
+     * @param source The candidate type.
+     * @param target The raw type of the bound.
+     * @param bound The directly declared parameterized bound.
+     * @param assignments The source assignments up to and including the target.
+     * @param parameter The parameter being checked.
+     * @return Whether the two-entry map resolves the target parameter to a class and the check finds no raw type on the inheritance path.
+     * @see Class#getDeclaringClass()
+     * @see NoClassDefFoundError
+     * @see IncompatibleClassChangeError
+     * @see #getTypeArguments(Type, Class)
+     * @see #hasRawSupertype(Type, Class, RawSupertypeMode)
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    private static boolean hasFixedSourceArgument(final Type source, final Class<?> target, final ParameterizedType bound,
+            final Map<TypeVariable<?>, Type> assignments, final TypeVariable<?> parameter) {
+        return source instanceof Class<?> && assignments.size() == 2 && bound.getOwnerType() == null
+                && getSingleTypeArgument(bound) instanceof TypeVariable<?> && ArrayUtils.contains(target.getTypeParameters(), parameter)
+                && assignments.get(parameter) instanceof Class<?> && !hasRawSupertype(source, target, RawSupertypeMode.FIXED_ARGUMENT);
+    }
+
+    /**
      * Tests whether the source or a supertype on the path to {@code toClass} is raw.
      *
      * @param type The source type, assignable to {@code toClass}.
@@ -1382,52 +1442,90 @@ public class TypeUtils {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      */
     private static boolean hasRawSupertype(final Type type, final Class<?> toClass) {
-        return hasRawSupertype(type, toClass, false);
+        return hasRawSupertype(type, toClass, RawSupertypeMode.NORMAL);
     }
 
     /**
-     * Tests for a raw type on the path to {@code toClass}. When checking an inherited member's owner,
+     * Tests for a raw type on the path to {@code toClass}. Follows superclasses and bounds iteratively so that
+     * each step does not retain a stack frame. When checking an inherited member's owner,
      * an unresolved superclass also stops the check because it cannot establish an unchecked conversion.
      * Only the first bound of a type variable can lead to the declaring class of a non-static member
      * since any additional bounds are interfaces (JLS 4.4).
      *
      * @param type The source type, assignable to {@code toClass}.
      * @param toClass The target class or interface.
-     * @param owner Whether the target is the declaring class of a non-static member.
+     * @param mode How to select the next supertype and handle an unresolved declaring class.
      * @return Whether the path contains a raw type or an owner superclass could not be resolved.
      * @see #getOwnerSuperclass(Class)
+     * @see #isRawGenericClass(Type, boolean)
      * @see TypeVariable#getBounds()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
      */
-    private static boolean hasRawSupertype(final Type type, final Class<?> toClass, final boolean owner) {
-        if (type instanceof Class<?> || type instanceof ParameterizedType) {
-            if (isRawGenericClass(type)) {
-                return true;
+    private static boolean hasRawSupertype(Type type, final Class<?> toClass, final RawSupertypeMode mode) {
+        final boolean owner = mode == RawSupertypeMode.OWNER;
+        Type firstSupertype = null;
+        Type secondSupertype = null;
+        Type thirdSupertype = null;
+        Type fourthSupertype = null;
+        Set<Type> seen = null;
+        while (true) {
+            if (type instanceof Class<?> || type instanceof ParameterizedType) {
+                if (isRawGenericClass(type, mode == RawSupertypeMode.FIXED_ARGUMENT)) {
+                    return true;
+                }
+                final Class<?> cls = getRawType(type, null);
+                if (cls.isPrimitive() || toClass.equals(cls)) {
+                    return false;
+                }
+                type = owner ? getOwnerSuperclass(cls) : getClosestParentType(cls, toClass);
+                if (type == null) {
+                    return owner;
+                }
+            } else {
+                final Type[] bounds;
+                if (type instanceof TypeVariable<?>) {
+                    final TypeVariable<?> variable = (TypeVariable<?>) type;
+                    // Normalizing an intersection can resolve a local class's superclass before the guarded owner lookup.
+                    bounds = owner ? variable.getBounds() : getImplicitBounds(variable);
+                } else if (type instanceof WildcardType) {
+                    bounds = getImplicitUpperBounds((WildcardType) type);
+                } else {
+                    return false;
+                }
+                // Follow only the first bound assignable to the target.
+                type = null;
+                for (final Type bound : bounds) {
+                    if (isAssignable(bound, toClass)) {
+                        type = bound;
+                        break;
+                    }
+                }
+                if (type == null) {
+                    return false;
+                }
             }
-            final Class<?> cls = getRawType(type, null);
-            if (cls.isPrimitive() || toClass.equals(cls)) {
-                return false;
+            // Avoid allocating a set for short paths. On Java 21+, ArrayList reaches Iterable through List, SequencedCollection and Collection.
+            // Treat a cycle in the generic metadata like an unresolved path.
+            if (type == firstSupertype || type == secondSupertype || type == thirdSupertype || type == fourthSupertype) {
+                return owner;
             }
-            final Type parent = owner ? getOwnerSuperclass(cls) : getClosestParentType(cls, toClass);
-            return parent == null ? owner : hasRawSupertype(parent, toClass, owner);
-        }
-        final Type[] bounds;
-        if (type instanceof TypeVariable<?>) {
-            final TypeVariable<?> variable = (TypeVariable<?>) type;
-            // Normalizing an intersection can resolve a local class's superclass before the guarded owner lookup.
-            bounds = owner ? variable.getBounds() : getImplicitBounds(variable);
-        } else if (type instanceof WildcardType) {
-            bounds = getImplicitUpperBounds((WildcardType) type);
-        } else {
-            return false;
-        }
-        // Follow the first bound assignable to the target.
-        for (final Type bound : bounds) {
-            if (isAssignable(bound, toClass)) {
-                return hasRawSupertype(bound, toClass, owner);
+            if (firstSupertype == null) {
+                firstSupertype = type;
+            } else if (secondSupertype == null) {
+                secondSupertype = type;
+            } else if (thirdSupertype == null) {
+                thirdSupertype = type;
+            } else if (fourthSupertype == null) {
+                fourthSupertype = type;
+            } else {
+                if (seen == null) {
+                    seen = newIdentitySet();
+                }
+                if (!seen.add(type)) {
+                    return owner;
+                }
             }
         }
-        return false;
     }
 
     /**
@@ -2116,7 +2214,9 @@ public class TypeUtils {
      * For a directly declared bound {@code P extends List<F>}, assigning {@code H} to {@code F} while swapping {@code H} and {@code G}
      * gives {@code P} the bound {@code List<H>} (JLS 4.5). When the same instance of {@code H} recurs after two assignments, compare
      * the candidate's original argument with {@code H} using type equality. A raw {@code ArrayList} leaves the element type
-     * unspecified, so unchecked conversion applies (JLS 4.8 and 5.1.9).
+     * unspecified, so unchecked conversion applies (JLS 4.8 and 5.1.9). When the selected inheritance path from a non-generic class
+     * reaches {@code List<Object>} through its direct superclass {@code ArrayList<Object>}, the check rejects the class because
+     * {@code Object} and {@code H} are distinct type arguments (JLS 4.5.1 and 4.10.2).
      * </p>
      *
      * <p>
@@ -2133,6 +2233,7 @@ public class TypeUtils {
      * @see ParameterizedType#getOwnerType()
      * @see #getTypeArguments(ParameterizedType, Class, Map)
      * @see #getSourceArgumentForSwap(ParameterizedType, Class, Map, TypeVariable)
+     * @see #hasFixedSourceArgument(Type, Class, ParameterizedType, Map, TypeVariable)
      * @see #isRawSourceArgument(Type, Class, ParameterizedType, Map, TypeVariable)
      * @see #isReciprocalAssignment(TypeVariable, TypeVariable)
      * @see #typesSatisfyVariables(Map)
@@ -2248,6 +2349,11 @@ public class TypeUtils {
                             && isRawSourceArgument(type, toClass, toParameterizedType, fromTypeVarAssigns, var)) {
                         // The raw source leaves this argument unspecified, allowing unchecked conversion (JLS 4.8 and 5.1.9).
                         continue typeArguments;
+                    }
+                    if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value
+                            && hasFixedSourceArgument(type, toClass, toParameterizedType, fromTypeVarAssigns, var)) {
+                        // The inherited class cannot equal the substituted type variable (JLS 4.5.1 and 4.10.2).
+                        return false;
                     }
                     if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value && type instanceof ParameterizedType
                             && ((ParameterizedType) type).getOwnerType() == null && toParameterizedType.getOwnerType() == null
@@ -2562,7 +2668,7 @@ public class TypeUtils {
 
     /**
      * Tests whether the class or one of its enclosing classes makes the type raw (JLS 4.8).
-     * When checking a wildcard upper bound, an unavailable declaring class gives no evidence that the member is raw.
+     * When checking a wildcard upper bound or a fixed argument after a swap, an unavailable declaring class gives no evidence that the member is raw.
      *
      * @param type The type to test.
      * @param allowUnresolvedOwner Whether to stop at a missing or incompatible declaring class.
@@ -2642,7 +2748,7 @@ public class TypeUtils {
             final ParameterizedType parameterized = (ParameterizedType) qualifier;
             final Class<?> raw = getRawType(parameterized);
             final boolean inherited = raw != cls;
-            if (inherited && hasRawSupertype(qualifier, cls, true)) {
+            if (inherited && hasRawSupertype(qualifier, cls, RawSupertypeMode.OWNER)) {
                 return true;
             }
             if (Modifier.isStatic(raw.getModifiers())) {
@@ -2666,13 +2772,13 @@ public class TypeUtils {
         }
         if (qualifier instanceof TypeVariable<?>) {
             try {
-                return hasRawSupertype(qualifier, cls, true);
+                return hasRawSupertype(qualifier, cls, RawSupertypeMode.OWNER);
             } catch (final InternalError ex) {
                 // Stop the owner check if a direct or chained bound cannot be resolved.
                 return true;
             }
         }
-        return hasRawSupertype(qualifier, cls, true);
+        return hasRawSupertype(qualifier, cls, RawSupertypeMode.OWNER);
     }
 
     /**
