@@ -918,6 +918,37 @@ public class TypeUtils {
     }
 
     /**
+     * Gets the source argument to compare after a swap in a directly declared bound.
+     *
+     * <p>
+     * A direct match such as {@code List<X>} has one assignment. For {@code ArrayList<X>}, the source and {@code List} each contribute
+     * one assignment (JLS 4.10.2). Only the target parameter is relevant, and its resolved argument must equal the source's sole argument.
+     * </p>
+     *
+     * @param source The candidate parameterized type.
+     * @param target The raw type of the bound.
+     * @param assignments The source assignments up to and including the target.
+     * @param parameter The parameter being checked.
+     * @return The class or type variable supplied directly or inherited unchanged, or {@code null} if the comparison does not apply.
+     * @see #getTypeArguments(ParameterizedType, Class, Map)
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    private static Type getSourceArgumentForSwap(final ParameterizedType source, final Class<?> target, final Map<TypeVariable<?>, Type> assignments,
+            final TypeVariable<?> parameter) {
+        final boolean direct = assignments.size() == 1 && source.getRawType() == target;
+        if (!direct && (assignments.size() != 2 || !ArrayUtils.contains(target.getTypeParameters(), parameter))) {
+            return null;
+        }
+        final Type argument = assignments.get(parameter);
+        if (!(argument instanceof Class<?> || argument instanceof TypeVariable<?>)) {
+            return null;
+        }
+        return direct || Objects.equals(argument, getSingleTypeArgument(source)) ? argument : null;
+    }
+
+    /**
      * Gets a map of the type arguments of a class in the context of {@code toClass}.
      *
      * @param cls               The class in question.
@@ -2100,6 +2131,7 @@ public class TypeUtils {
      * @return {@code true} if {@code type} is assignable to {@code toParameterizedType}.
      * @see ParameterizedType#getOwnerType()
      * @see #getTypeArguments(ParameterizedType, Class, Map)
+     * @see #getSourceArgumentForSwap(ParameterizedType, Class, Map, TypeVariable)
      * @see #isReciprocalAssignment(TypeVariable, TypeVariable)
      * @see #typesSatisfyVariables(Map)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
@@ -2210,13 +2242,12 @@ public class TypeUtils {
                             && toParameterizedType.getOwnerType() == null && !ArrayUtils.contains(toClass.getTypeParameters(), var)) {
                         continue typeArguments;
                     }
-                    if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value
-                            && fromTypeVarAssigns.size() == 1 && type instanceof ParameterizedType
-                            && ((ParameterizedType) type).getRawType() == toClass && ((ParameterizedType) type).getOwnerType() == null
-                            && toParameterizedType.getOwnerType() == null && getSingleTypeArgument(toParameterizedType) instanceof TypeVariable<?>) {
-                        // getTypeArguments() already substituted the bound once (JLS 4.5). Compare the direct arguments without following the swap again.
-                        final Type candidate = fromTypeVarAssigns.get(var);
-                        if (candidate instanceof TypeVariable<?> || candidate instanceof Class<?>) {
+                    if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value && type instanceof ParameterizedType
+                            && ((ParameterizedType) type).getOwnerType() == null && toParameterizedType.getOwnerType() == null
+                            && getSingleTypeArgument(toParameterizedType) instanceof TypeVariable<?>) {
+                        // getTypeArguments() already substituted the bound once (JLS 4.5). Compare the source argument without following the swap again.
+                        final Type candidate = getSourceArgumentForSwap((ParameterizedType) type, toClass, fromTypeVarAssigns, var);
+                        if (candidate != null) {
                             if (!Objects.equals(value, candidate)) {
                                 return false;
                             }
