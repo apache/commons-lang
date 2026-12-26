@@ -273,6 +273,22 @@ interface VersionedBox<E extends VersionedList<Integer>> {
      * @param <T> A list of integer lists.
      */
     <T extends List<? extends VersionedList<Integer>>> void checkSelf();
+
+    /**
+     * Declares a lazy lower bound alongside a type variable.
+     *
+     * @param <F> The map value type.
+     * @param <N> The map to check against its own bound.
+     */
+    <F, N extends Map<? super VersionedList<Integer>, F>> void checkSelfLower();
+
+    /**
+     * Declares a lazy upper bound alongside a type variable.
+     *
+     * @param <F> The map key type.
+     * @param <N> The map to check against its own bound.
+     */
+    <F, N extends Map<F, ? extends VersionedList<Integer>>> void checkSelfUpper();
 }
 
 /**
@@ -355,6 +371,19 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      */
     private static class Bridge<T> extends Fixed {
+    }
+
+    /**
+     * Declares valid list arguments for a chain of type variable assignments.
+     *
+     * @param <F> The required element type.
+     * @param <G> The argument for {@code F}.
+     * @param <H> The argument for both {@code G} and {@code H}.
+     * @param <P> The list type to check.
+     */
+    private static class ChainedListBound<F, G, H, P extends List<F>> {
+        ChainedListBound<G, H, H, List<G>> direct;
+        ChainedListBound<G, H, H, ArrayList<G>> inherited;
     }
 
     /**
@@ -1329,6 +1358,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
          */
         static class SecondList<X, Y> extends ArrayList<Y> {
             /**
+             * Declares array and list bounds that depend on the enclosing list's first parameter.
+             *
+             * @param <AL> A list with an array lower bound.
+             * @param <AU> A list with an array upper bound.
+             * @param <LL> A list with a nested list lower bound.
+             * @param <LU> A list with a nested list upper bound.
+             */
+            class ArrayAndListBounds<AL extends List<? super X[]>, AU extends List<? extends X[]>, LL extends List<? super List<X>>,
+                    LU extends List<? extends List<X>>> {
+            }
+
+            /**
              * Declares a bound that depends on the first parameter of the enclosing list.
              *
              * @param <N> The list whose element type must be a supertype of {@code List<? extends X>}.
@@ -2067,6 +2108,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return Stream.of(array, TypeUtils.wildcardType().withLowerBounds(array).build()).flatMap(element -> Stream.of(
                 Arguments.of(element, Object.class, true),
                 Arguments.of(element, String.class, false)));
+    }
+
+    /**
+     * Supplies each declared wildcard and its explicit bound as inherited list elements.
+     *
+     * @return The variable to check, the candidate element type, the assignment for {@code X}, and the expected result.
+     * @see WildcardUpperBounds.SecondList.ArrayAndListBounds
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDependentListBoundsInheritedArrayAndList() {
+        final TypeVariable<?> x = WildcardUpperBounds.SecondList.class.getTypeParameters()[0];
+        return Arrays.stream(WildcardUpperBounds.SecondList.ArrayAndListBounds.class.getTypeParameters()).flatMap(variable -> {
+            final ParameterizedType bound = (ParameterizedType) variable.getBounds()[0];
+            final WildcardType wildcard = (WildcardType) bound.getActualTypeArguments()[0];
+            final Type[] lower = wildcard.getLowerBounds();
+            final Type fixed = lower.length == 0 ? wildcard.getUpperBounds()[0] : lower[0];
+            return Stream.of(fixed, wildcard).flatMap(element -> Stream.of(
+                    Arguments.of(variable, element, x, true),
+                    Arguments.of(variable, element, String.class, false)));
+        });
     }
 
     /**
@@ -4539,6 +4599,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that substituting {@code F} in {@code List<F>} stops at {@code G} even when {@code G} maps to {@code H}.
+     *
+     * <p>
+     * The compiler checks both field declarations against the same substituted bound, {@code List<G>} (JLS 4.5).
+     * The second declaration also relies on {@code ArrayList<G>} implementing {@code List<G>} (JLS 4.10.2).
+     * </p>
+     *
+     * @param field The field declaring the direct or inherited list type.
+     * @throws NoSuchFieldException If the field does not exist.
+     * @see ChainedListBound
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "direct", "inherited" })
+    void testTypesSatisfyVariablesChainedListBound(final String field) throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) ChainedListBound.class.getDeclaredField(field).getGenericType();
+        assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
      * Tests that type variable assignments are substituted simultaneously in a wildcard bound, as specified by JLS Section 4.5.
      *
      * <p>
@@ -4615,6 +4697,22 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assignments.put(DependentListBounds.class.getTypeParameters()[0], cyclic);
         assignments.put(variable, TypeUtils.parameterize(List.class, element));
         assertDoesNotThrow(() -> TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that checking a variable against its own bound terminates even when the bound reports itself as its owner.
+     * This synthetic owner cycle cannot occur in Java source.
+     *
+     * @see ParameterizedType#getOwnerType()
+     * @see TypeVariable#getBounds()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @Test
+    void testTypesSatisfyVariablesCyclicOwnerIdenticalBound() {
+        final CyclicParameterizedType bound = new CyclicParameterizedType(List.class, Map.class.getTypeParameters()[0]);
+        bound.setOwnerType(bound);
+        final TypeVariable<?> variable = newTypeVariable("N", bound, false);
+        assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, bound)));
     }
 
     /**
@@ -5094,17 +5192,25 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     /**
      * Tests that a denied lookup of the candidate's external variable propagates the original exception without retrying.
      *
+     * <p>
+     * For an inherited {@code List<Y>}, the lookup can fail whether the variable in {@code Y} matches the one assigned to {@code X}
+     * or is independent of it. Neither a successful nor a failed comparison may hide the denied lookup.
+     * </p>
+     *
      * @param wildcard Whether the candidate uses a lower-bounded wildcard.
+     * @param inherited Whether to check a {@code SecondList} through its {@code List<Y>} supertype.
+     * @param matching Whether the candidate uses the same external variable as the substituted bound.
      * @see TreeMap#get(Object)
      * @see SecurityException
      * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      */
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void testTypesSatisfyVariablesDependentListBoundsExternalVariableDeniedLookup(final boolean wildcard) {
-        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+    @ParameterizedTest(name = "[{index}] wildcard = {0}, inherited = {1}, matching = {2}")
+    @CsvSource({ "false, false, false", "true, false, false", "false, true, false", "true, true, false", "false, true, true", "true, true, true" })
+    void testTypesSatisfyVariablesDependentListBoundsExternalVariableDeniedLookup(final boolean wildcard, final boolean inherited, final boolean matching) {
         final TypeVariable<?>[] external = ListVariableBounds.class.getTypeParameters();
-        final Type nested = listExtending(external[0]);
+        final TypeVariable<?> upper = external[matching ? 1 : 0];
+        final Type nested = listExtending(upper);
         final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(nested).build() : nested;
         final SecurityException denied = new SecurityException("Candidate lookup denied");
         final AtomicInteger lookups = new AtomicInteger();
@@ -5113,15 +5219,22 @@ class TypeUtilsTest<B> extends AbstractLangTest {
 
             @Override
             public Type get(final Object key) {
-                if (external[0].equals(key)) {
+                if (upper.equals(key)) {
                     lookups.incrementAndGet();
                     throw denied;
                 }
                 return super.get(key);
             }
         };
-        assignments.put(variables[0], external[1]);
-        assignments.put(variables[2], TypeUtils.parameterize(List.class, element));
+        if (inherited) {
+            final Class<?> source = WildcardUpperBounds.SecondList.class;
+            assignments.put(source.getTypeParameters()[0], external[1]);
+            assignments.put(WildcardUpperBounds.SecondList.Bounds.class.getTypeParameters()[0], TypeUtils.parameterize(source, external[1], element));
+        } else {
+            final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+            assignments.put(variables[0], external[1]);
+            assignments.put(variables[2], TypeUtils.parameterize(List.class, element));
+        }
         assertSame(denied, assertThrows(SecurityException.class, () -> TypeUtils.typesSatisfyVariables(assignments)));
         assertEquals(1, lookups.get());
     }
@@ -5215,6 +5328,76 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assignments.put(x, selfAssignment ? x : String.class);
         assignments.put(WildcardUpperBounds.SecondList.Bounds.class.getTypeParameters()[0], TypeUtils.parameterize(source, x, element));
         assertEquals(selfAssignment, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests inherited list elements against upper and lower bounds on {@code X[]} and {@code List<X>}.
+     *
+     * <p>
+     * Mapping {@code X} to itself preserves the declared wildcard, which contains both itself and its explicit bound (JLS 4.5.1).
+     * When the candidate uses a wildcard, its capture retains the corresponding upper or lower bound (JLS 5.1.10).
+     * </p>
+     *
+     * <p>
+     * Mapping {@code X} to {@code String} changes the required bound while the candidate's element still refers to the original
+     * {@code X} (JLS 4.5 and 4.5.2). An unconstrained {@code X} gives no subtype relationship between {@code X[]} and {@code String[]}
+     * in either direction, and {@code List} is invariant in its element type (JLS 4.10.2 and 4.10.3).
+     * </p>
+     *
+     * @param variable The variable declaring the list bound.
+     * @param element The fixed or wildcard element type inherited from {@code SecondList}.
+     * @param assignment The assignment for {@code X}.
+     * @param expected Whether the candidate satisfies the bound.
+     * @see WildcardUpperBounds.SecondList.ArrayAndListBounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @ParameterizedTest(name = "[{index}] X = {2}, {0} = SecondList<X, {1}>: {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesDependentListBoundsInheritedArrayAndList(final TypeVariable<?> variable, final Type element, final Type assignment,
+            final boolean expected) {
+        final Class<?> source = WildcardUpperBounds.SecondList.class;
+        final TypeVariable<?> x = source.getTypeParameters()[0];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(x, assignment);
+        assignments.put(variable, TypeUtils.parameterize(source, x, element));
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that the first argument of {@code SecondList<String, Y>} is not substituted again inside {@code Y}.
+     *
+     * <p>
+     * The required lower bound is {@code List<? extends String>}. The inherited element type comes from {@code Y} alone
+     * (JLS 4.5 and 4.10.2). The lower bound is a subtype of {@code Object}, but need not be a subtype of {@code List<? extends X>}
+     * for a free {@code X}. The same checks apply to a lower-bounded wildcard after capture conversion (JLS 4.5.1 and 5.1.10).
+     * </p>
+     *
+     * @param wildcard Whether the candidate uses a lower-bounded wildcard.
+     * @param useObject Whether to use {@code Object} in place of {@code List<? extends X>}.
+     * @see WildcardUpperBounds.SecondList.Bounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    @ParameterizedTest(name = "[{index}] wildcard = {0}, useObject = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesDependentListBoundsInheritedSubstituteOnce(final boolean wildcard, final boolean useObject) {
+        final Class<?> source = WildcardUpperBounds.SecondList.class;
+        final TypeVariable<?> x = source.getTypeParameters()[0];
+        final Type fixed = useObject ? Object.class : listExtending(x);
+        final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(fixed).build() : fixed;
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(x, String.class);
+        assignments.put(WildcardUpperBounds.SecondList.Bounds.class.getTypeParameters()[0], TypeUtils.parameterize(source, String.class, element));
+        assertEquals(useObject, TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
@@ -6588,6 +6771,42 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, bound)));
         final WildcardType wildcard = (WildcardType) bound.getActualTypeArguments()[0];
         assertEquals(VersionedList.class.getName(), assertThrows(TypeNotPresentException.class, wildcard::getUpperBounds).typeName());
+    }
+
+    /**
+     * Tests that assigning {@code N} its own map bound leaves the wildcard unresolved even when the other argument is a type variable.
+     *
+     * <p>
+     * Leaving {@code F} unassigned or mapping it to itself preserves the map type.
+     * Validation succeeds despite the missing {@code VersionedList}. Explicitly
+     * resolving the wildcard's upper or lower bound throws {@link TypeNotPresentException}.
+     * </p>
+     *
+     * @param upper Whether the wildcard has an explicit upper bound.
+     * @param selfAssignment Whether to map {@code F} to itself.
+     * @throws IOException If reading the box class fails.
+     * @throws NoSuchMethodException If the fixture method cannot be found.
+     * @see WildcardType#getLowerBounds()
+     * @see WildcardType#getUpperBounds()
+     * @see TypeNotPresentException
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] upper = {0}, selfAssignment = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesWildcardIdenticalArgumentWithVariable(final boolean upper, final boolean selfAssignment)
+            throws IOException, NoSuchMethodException {
+        final Class<?> box = new FixtureClassLoader().define(classBytes(VersionedBox.class));
+        final TypeVariable<?>[] variables = box.getDeclaredMethod(upper ? "checkSelfUpper" : "checkSelfLower").getTypeParameters();
+        final ParameterizedType bound = (ParameterizedType) variables[1].getBounds()[0];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        if (selfAssignment) {
+            assignments.put(variables[0], variables[0]);
+        }
+        assignments.put(variables[1], bound);
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+        final WildcardType wildcard = (WildcardType) bound.getActualTypeArguments()[upper ? 1 : 0];
+        final TypeNotPresentException failure = assertThrows(TypeNotPresentException.class, upper ? wildcard::getUpperBounds : wildcard::getLowerBounds);
+        assertEquals(VersionedList.class.getName(), failure.typeName());
     }
 
     /**
