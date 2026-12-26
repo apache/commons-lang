@@ -7068,29 +7068,32 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
-     * Tests that Commons Lang accepts a raw {@code List} after swapping type variables.
+     * Tests that Commons Lang accepts raw {@code List} and {@code ArrayList} after swapping type variables.
      *
      * <p>
      * Swapping {@code F} with the synthetic variable {@code G} changes the bound of {@code P} to {@code List<G>} (JLS 4.5).
-     * Commons Lang accepts raw {@code List} because it is assignable to {@code List<G>} by unchecked conversion
-     * (JLS 4.8, 5.1.9 and 5.2). In Java source, raw {@code List} is not a valid type argument for {@code P} because
-     * it is not a subtype of {@code List<G>} (JLS 4.5).
+     * Raw {@code ArrayList} has raw {@code List} as a direct superinterface (JLS 4.8 and 4.10.2). Commons Lang accepts both raw types
+     * because assignment to {@code List<G>} permits unchecked conversion (JLS 5.1.9 and 5.2). In Java source, neither raw type is a valid
+     * type argument for {@code P} because neither is a subtype of {@code List<G>} (JLS 4.5).
      * </p>
      *
+     * @param listType The raw list class to check.
      * @see ChainedListBound
      * @see #addSwappedVariables(Map, TypeVariable)
      * @see TypeUtils#typesSatisfyVariables(Map)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
      */
-    @Test
-    void testTypesSatisfyVariablesSwappedListBoundClass() {
+    @ParameterizedTest
+    @ValueSource(classes = { List.class, ArrayList.class })
+    void testTypesSatisfyVariablesSwappedListBoundClass(final Class<?> listType) {
         final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
         final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
         addSwappedVariables(assignments, variables[0]);
-        assignments.put(variables[3], List.class);
+        assignments.put(variables[3], listType);
         assertTrue(TypeUtils.typesSatisfyVariables(assignments));
     }
 
