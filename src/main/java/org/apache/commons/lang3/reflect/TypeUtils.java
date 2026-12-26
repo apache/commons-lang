@@ -16,9 +16,11 @@
  */
 package org.apache.commons.lang3.reflect;
 
+import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.GenericDeclaration;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -34,7 +36,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
 
 import org.apache.commons.lang3.AppendableJoiner;
 import org.apache.commons.lang3.ArrayUtils;
@@ -49,6 +53,45 @@ import org.apache.commons.lang3.builder.Builder;
  * @since 3.0
  */
 public class TypeUtils {
+
+    /**
+     * Specifies how to compare a type with a parameterized target.
+     *
+     * <p>
+     * Only the initial check of a directly declared bound can compare a swapped argument after one substitution (JLS 4.5).
+     * Recursive comparisons may allow unchecked conversions, but they no longer compare the original argument with its declared bound.
+     * </p>
+     *
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    private enum AssignmentMode {
+
+        /**
+         * Requires subtyping without unchecked conversion.
+         */
+        STRICT,
+
+        /**
+         * Allows unchecked conversion.
+         */
+        UNCHECKED,
+
+        /**
+         * Allows unchecked conversion when checking the original argument against a directly declared parameterized bound.
+         */
+        DIRECT_BOUND;
+
+        /**
+         * Tests whether this comparison allows unchecked conversion.
+         *
+         * @return Whether unchecked conversion is allowed.
+         */
+        boolean allowsUnchecked() {
+            return this != STRICT;
+        }
+    }
 
     /**
      * GenericArrayType implementation class.
@@ -698,6 +741,69 @@ public class TypeUtils {
     }
 
     /**
+     * Gets the generic superclass while checking an inherited member's owner. Resolving a type variable declared
+     * by an enclosing method or constructor can throw {@link InternalError} if that executable has changed
+     * since the local class was compiled.
+     *
+     * @param cls The class whose superclass is needed.
+     * @return The generic superclass, or {@code null} if absent or unresolved.
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see Class#getGenericSuperclass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    private static Type getOwnerSuperclass(final Class<?> cls) {
+        try {
+            return cls.getGenericSuperclass();
+        } catch (final InternalError ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Gets the parameterized declaration of a non-static member's owner, which may inherit the member (JLS 8.5).
+     * For example, if {@code Child<T> extends Outer<T>}, the superclass signature {@code Outer<T>} suffices for
+     * {@code Child<String>.Inner}. The unchecked conversion check only needs to know whether the owner retains
+     * its type arguments (JLS 4.5.2 and 4.10.2).
+     * Resolving a qualifier's declaring class or generic superclass can violate a loading constraint
+     * if two class loaders disagree on the identity of a class (JVMS 5.3.4).
+     *
+     * @param owner The type qualifying the member.
+     * @param declaring The class declaring the member.
+     * @return The parameterized declaring type, or {@code null} if the declaring type is raw or cannot be determined.
+     * @see Class#getDeclaringClass()
+     * @see Class#getGenericSuperclass()
+     * @see LinkageError
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.3.4">JVMS 5.3.4, Loading Constraints</a>
+     */
+    private static ParameterizedType getParameterizedDeclaringType(Type owner, final Class<?> declaring) {
+        final Type raw = owner instanceof ParameterizedType ? ((ParameterizedType) owner).getRawType() : owner;
+        if (!(raw instanceof Class<?>) || !declaring.isAssignableFrom((Class<?>) raw)) {
+            return null;
+        }
+        try {
+            for (Class<?> cls = (Class<?>) raw; cls != declaring; cls = cls.getSuperclass()) {
+                // A raw subclass erases its superclass even when the declaration supplies type arguments (JLS 4.8).
+                if (isRawQualifier(owner, cls)) {
+                    return null;
+                }
+                owner = getOwnerSuperclass(cls);
+                if (owner == null) {
+                    return null;
+                }
+            }
+        } catch (final LinkageError ex) {
+            // An unresolved owner cannot establish an unchecked conversion.
+            return null;
+        }
+        return owner instanceof ParameterizedType ? (ParameterizedType) owner : null;
+    }
+
+    /**
      * Gets the raw {@link Class} corresponding to the given type.
      *
      * @param parameterizedType The type to be converted.
@@ -773,6 +879,73 @@ public class TypeUtils {
             return null;
         }
         throw new IllegalArgumentException("unknown type: " + type);
+    }
+
+    /**
+     * Gets the sole type argument of a parameterized type.
+     *
+     * @param type The type to inspect.
+     * @return The type argument, or {@code null} if there is not exactly one.
+     * @see ParameterizedType#getActualTypeArguments()
+     */
+    private static Type getSingleTypeArgument(final ParameterizedType type) {
+        final Type[] arguments = type.getActualTypeArguments();
+        return arguments.length == 1 ? arguments[0] : null;
+    }
+
+    /**
+     * Gets the sole implicit or explicit upper bound of a wildcard with no lower bound.
+     *
+     * @param wildcard The wildcard to inspect.
+     * @return The sole normalized upper bound if there is no lower bound, otherwise {@code null}.
+     */
+    private static Type getSingleUpperBound(final WildcardType wildcard) {
+        final Type[] upperBounds = getImplicitUpperBounds(wildcard);
+        final Type[] lowerBounds = getImplicitLowerBounds(wildcard);
+        return upperBounds.length == 1 && lowerBounds.length == 1 && lowerBounds[0] == null ? upperBounds[0] : null;
+    }
+
+    /**
+     * Gets the argument of a parameterized type such as {@code List<? extends E>} if its only argument is a wildcard.
+     *
+     * @param type The type to inspect.
+     * @return The wildcard, or {@code null} for any other argument list.
+     * @see ParameterizedType#getActualTypeArguments()
+     */
+    private static WildcardType getSingleWildcardArgument(final ParameterizedType type) {
+        final Type argument = getSingleTypeArgument(type);
+        return argument instanceof WildcardType ? (WildcardType) argument : null;
+    }
+
+    /**
+     * Gets the source argument to compare after a swap in a directly declared bound.
+     *
+     * <p>
+     * A direct match such as {@code List<X>} has one assignment. For {@code ArrayList<X>}, the source and {@code List} each contribute
+     * one assignment (JLS 4.10.2). Only the target parameter is relevant, and its resolved argument must equal the source's sole argument.
+     * </p>
+     *
+     * @param source The candidate parameterized type.
+     * @param target The raw type of the bound.
+     * @param assignments The source assignments up to and including the target.
+     * @param parameter The parameter being checked.
+     * @return The class or type variable supplied directly or inherited unchanged, or {@code null} if the comparison does not apply.
+     * @see #getTypeArguments(ParameterizedType, Class, Map)
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    private static Type getSourceArgumentForSwap(final ParameterizedType source, final Class<?> target, final Map<TypeVariable<?>, Type> assignments,
+            final TypeVariable<?> parameter) {
+        final boolean direct = assignments.size() == 1 && source.getRawType() == target;
+        if (!direct && (assignments.size() != 2 || !ArrayUtils.contains(target.getTypeParameters(), parameter))) {
+            return null;
+        }
+        final Type argument = assignments.get(parameter);
+        if (!(argument instanceof Class<?> || argument instanceof TypeVariable<?>)) {
+            return null;
+        }
+        return direct || Objects.equals(argument, getSingleTypeArgument(source)) ? argument : null;
     }
 
     /**
@@ -946,6 +1119,244 @@ public class TypeUtils {
     }
 
     /**
+     * Gets a type variable's assignment without changing the map's iteration order.
+     *
+     * <p>
+     * Sorted maps use their own lookup to preserve the comparator's key equivalence and sorted iteration order.
+     * </p>
+     *
+     * <p>
+     * Calling {@link Map#get(Object)} on an access-ordered {@link java.util.LinkedHashMap} can invalidate the iterator
+     * used by {@link #typesSatisfyVariables(Map)}. For other maps, search the entries by identity first to avoid inspecting a restricted declaration.
+     * Reflection can return distinct but equal instances of the same variable, so fall back to comparing keys with matching
+     * hash codes in the caller's order.
+     * </p>
+     *
+     * <p>
+     * If entry comparisons are denied and no match is found, try the map's native lookup. This preserves comparator-based lookup
+     * through generic wrappers around sorted maps. If native lookup also throws {@link SecurityException}, rethrow the first denied comparison.
+     * </p>
+     *
+     * @param variable The type variable to look up.
+     * @param assignments The type variable assignments.
+     * @return The assigned type, or {@code null} if the variable is unassigned.
+     * @throws SecurityException If access restrictions prevent lookup.
+     * @see Map#get(Object)
+     * @see Map#entrySet()
+     * @see Collections#unmodifiableMap(Map)
+     * @see Collections#synchronizedMap(Map)
+     * @see Collections#checkedMap(Map, Class, Class)
+     * @see SortedMap
+     * @see SortedMap#comparator()
+     * @see java.util.LinkedHashMap#LinkedHashMap(int, float, boolean)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     */
+    private static Type getTypeVariableAssignment(final TypeVariable<?> variable, final Map<TypeVariable<?>, Type> assignments) {
+        if (assignments instanceof SortedMap<?, ?>) {
+            return assignments.get(variable);
+        }
+        for (final Map.Entry<TypeVariable<?>, Type> entry : assignments.entrySet()) {
+            if (entry.getKey() == variable) {
+                return entry.getValue();
+            }
+        }
+        final int hash = variable.hashCode();
+        SecurityException denied = null;
+        for (final Map.Entry<TypeVariable<?>, Type> entry : assignments.entrySet()) {
+            final TypeVariable<?> key = entry.getKey();
+            if (hash == Objects.hashCode(key)) {
+                final boolean matches;
+                try {
+                    matches = variable.equals(key);
+                } catch (final SecurityException ex) {
+                    if (denied == null) {
+                        denied = ex;
+                    }
+                    continue;
+                }
+                if (matches) {
+                    return entry.getValue();
+                }
+            }
+        }
+        if (denied != null) {
+            try {
+                return assignments.get(variable);
+            } catch (final SecurityException ex) {
+                throw denied;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Tests whether two parameterizations have conflicting fixed arguments or inherited wildcard bounds.
+     *
+     * <p>
+     * A fixed type argument contains only itself (JLS 4.5.1 and 4.10.2). For example, {@code List<Integer>} is not a subtype
+     * of {@code List<Number>}, even though {@code Integer} is a subtype of {@code Number}.
+     * </p>
+     *
+     * <p>
+     * A {@link ParameterizedType} that resolves its raw type or actual type arguments lazily can encounter an {@link InternalError}
+     * if a type variable was declared by an enclosing method or constructor that has changed since the local class was compiled.
+     * In that case, preserve the initial assignability result.
+     * </p>
+     *
+     * @param source The mapped array component or nested wildcard upper bound.
+     * @param target The corresponding component or upper bound in the candidate.
+     * @param arrayComponent Whether to check for an inherited array argument when comparing array components.
+     * @return Whether the arguments rule out subtyping.
+     * @see #hasConflictingInheritedArgument(ParameterizedType, Class, ParameterizedType, Class, boolean)
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see ParameterizedType#getRawType()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    private static boolean hasConflictingTypeArguments(final ParameterizedType source, final ParameterizedType target, final boolean arrayComponent) {
+        if (source == target) {
+            return false;
+        }
+        final Type[] sourceArguments;
+        final Type[] targetArguments;
+        try {
+            final Type declaration = source.getRawType();
+            if (!(declaration instanceof Class<?>)) {
+                return false;
+            }
+            final Type targetDeclaration = target.getRawType();
+            if (declaration != targetDeclaration) {
+                return targetDeclaration instanceof Class<?>
+                        && hasConflictingInheritedArgument(source, (Class<?>) declaration, target, (Class<?>) targetDeclaration, arrayComponent);
+            }
+            sourceArguments = source.getActualTypeArguments();
+            targetArguments = target.getActualTypeArguments();
+        } catch (final InternalError ex) {
+            return false;
+        }
+        if (sourceArguments.length != targetArguments.length) {
+            return false;
+        }
+        for (int i = 0; i < sourceArguments.length; i++) {
+            if (sourceArguments[i] instanceof Class<?> && targetArguments[i] instanceof Class<?> && sourceArguments[i] != targetArguments[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Tests whether an inherited type argument conflicts with the corresponding argument in the target type.
+     *
+     * <p>
+     * If {@code S<E>} inherits {@code List<E[]>}, then {@code S<E>[]} cannot be a subtype of {@code List<String>[]}
+     * (JLS 4.5.1, 4.10.2 and 4.10.3). A fixed non-array class argument cannot equal {@code E[]}. Inspecting the declaration
+     * avoids constructing an array class when {@code E} already has 255 dimensions (JVMS 4.3.2).
+     * </p>
+     *
+     * <p>
+     * Resolving the target arguments or the source hierarchy can also expose an unrelated array type in a generic signature
+     * (JVMS 4.7.9.1). If reflection cannot create its array class because it exceeds 255 dimensions, preserve the initial
+     * assignability result.
+     * </p>
+     *
+     * <p>
+     * Suppose {@code S<E>} inherits {@code List<List<? extends E>>} and {@code E} is unbounded. For {@code S<? extends Number>},
+     * the capture of {@code ? extends Number} has upper bound {@code Number} (JLS 5.1.10). This does not satisfy the narrower
+     * bound in {@code List<? extends List<? extends Integer>>}.
+     * For {@code ? super E}, containment reverses the comparison of the lower bounds (JLS 4.5.1).
+     * </p>
+     *
+     * @param source The mapped array component or nested wildcard upper bound.
+     * @param sourceClass Its generic declaration.
+     * @param target The corresponding component or upper bound in the candidate.
+     * @param targetClass Its generic declaration.
+     * @param arrayComponent Whether the types being compared are array components.
+     * @return Whether the inherited argument rules out subtyping.
+     * @see #inheritsTypeArgument(Class, Class, boolean, BiPredicate)
+     * @see Array#newInstance(Class, int)
+     * @see Class#getGenericInterfaces()
+     * @see Class#getGenericSuperclass()
+     * @see GenericArrayType#getGenericComponentType()
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.3.2">JVMS 4.3.2, Field Descriptors</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.9.1">JVMS 4.7.9.1, Signatures</a>
+     */
+    private static boolean hasConflictingInheritedArgument(final ParameterizedType source, final Class<?> sourceClass,
+            final ParameterizedType target, final Class<?> targetClass, final boolean arrayComponent) {
+        if (!targetClass.isAssignableFrom(sourceClass)) {
+            return false;
+        }
+        final Type sourceArgument = getSingleTypeArgument(source);
+        if (arrayComponent && sourceArgument instanceof Class<?>) {
+            try {
+                final Type targetArgument = getSingleTypeArgument(target);
+                return targetArgument instanceof Class<?> && !((Class<?>) targetArgument).isArray()
+                        && inheritsTypeArgument(sourceClass, targetClass, false, (parameter, argument) -> argument instanceof GenericArrayType
+                                && parameter.equals(((GenericArrayType) argument).getGenericComponentType()));
+            } catch (final IllegalArgumentException | UnsupportedOperationException ex) {
+                // Some JDKs wrap the array creation failure when resolving a generic signature (JVMS 4.3.2 and 4.7.9.1).
+                return false;
+            }
+        }
+        if (!(sourceArgument instanceof WildcardType)) {
+            return false;
+        }
+        final WildcardType actual = (WildcardType) sourceArgument;
+        final WildcardType outer = getSingleWildcardArgument(target);
+        if (outer == null || outer.getLowerBounds().length != 0) {
+            return false;
+        }
+        final Type[] upperBounds = outer.getUpperBounds();
+        if (upperBounds.length != 1 || !(upperBounds[0] instanceof ParameterizedType)) {
+            return false;
+        }
+        final ParameterizedType upper = (ParameterizedType) upperBounds[0];
+        final WildcardType required = getSingleWildcardArgument(upper);
+        if (required == null) {
+            return false;
+        }
+        final Type[] actualLower = actual.getLowerBounds();
+        final Type[] requiredLower = required.getLowerBounds();
+        if (actualLower.length != requiredLower.length) {
+            return false;
+        }
+        final boolean lower = actualLower.length != 0;
+        final Type[] from = lower ? actualLower : actual.getUpperBounds();
+        final Type[] to = lower ? requiredLower : required.getUpperBounds();
+        if (from.length != 1 || to.length != 1 || !(from[0] instanceof Class<?>) || !(to[0] instanceof Class<?>)) {
+            return false;
+        }
+        final Class<?> fromClass = (Class<?>) from[0];
+        final Class<?> toClass = (Class<?>) to[0];
+        final boolean contained = lower ? fromClass.isAssignableFrom(toClass) : toClass.isAssignableFrom(fromClass);
+        if (contained) {
+            return false;
+        }
+        final Type nested = upper.getRawType();
+        return inheritsTypeArgument(sourceClass, targetClass, true, (parameter, argument) -> {
+            if (!(argument instanceof ParameterizedType) || ((ParameterizedType) argument).getRawType() != nested) {
+                return false;
+            }
+            final WildcardType wildcard = getSingleWildcardArgument((ParameterizedType) argument);
+            if (wildcard == null) {
+                return false;
+            }
+            final Type[] bounds = lower ? wildcard.getLowerBounds() : wildcard.getUpperBounds();
+            return bounds.length == 1 && parameter.equals(bounds[0]);
+        });
+    }
+
+    /**
      * Tests whether following the owner types of the given type leads back to a type that was already seen. Only a custom {@link ParameterizedType} can do that.
      *
      * @param type The type whose owner chain to check.
@@ -960,6 +1371,612 @@ public class TypeUtils {
             }
         }
         return false;
+    }
+
+    /**
+     * Tests whether the source or a supertype on the path to {@code toClass} is raw.
+     *
+     * @param type The source type, assignable to {@code toClass}.
+     * @param toClass The target class or interface.
+     * @return Whether the path to the target includes a raw type.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    private static boolean hasRawSupertype(final Type type, final Class<?> toClass) {
+        return hasRawSupertype(type, toClass, false);
+    }
+
+    /**
+     * Tests for a raw type on the path to {@code toClass}. When checking an inherited member's owner,
+     * an unresolved superclass also stops the check because it cannot establish an unchecked conversion.
+     * Only the first bound of a type variable can lead to the declaring class of a non-static member
+     * since any additional bounds are interfaces (JLS 4.4).
+     *
+     * @param type The source type, assignable to {@code toClass}.
+     * @param toClass The target class or interface.
+     * @param owner Whether the target is the declaring class of a non-static member.
+     * @return Whether the path contains a raw type or an owner superclass could not be resolved.
+     * @see #getOwnerSuperclass(Class)
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     */
+    private static boolean hasRawSupertype(final Type type, final Class<?> toClass, final boolean owner) {
+        if (type instanceof Class<?> || type instanceof ParameterizedType) {
+            if (isRawGenericClass(type)) {
+                return true;
+            }
+            final Class<?> cls = getRawType(type, null);
+            if (cls.isPrimitive() || toClass.equals(cls)) {
+                return false;
+            }
+            final Type parent = owner ? getOwnerSuperclass(cls) : getClosestParentType(cls, toClass);
+            return parent == null ? owner : hasRawSupertype(parent, toClass, owner);
+        }
+        final Type[] bounds;
+        if (type instanceof TypeVariable<?>) {
+            final TypeVariable<?> variable = (TypeVariable<?>) type;
+            // Normalizing an intersection can resolve a local class's superclass before the guarded owner lookup.
+            bounds = owner ? variable.getBounds() : getImplicitBounds(variable);
+        } else if (type instanceof WildcardType) {
+            bounds = getImplicitUpperBounds((WildcardType) type);
+        } else {
+            return false;
+        }
+        // Follow the first bound assignable to the target.
+        for (final Type bound : bounds) {
+            if (isAssignable(bound, toClass)) {
+                return hasRawSupertype(bound, toClass, owner);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Tests whether a wildcard's raw upper bound is the only constraint on its capture.
+     * A declared bound can supply a more specific type, as in {@code E extends List<Integer>} with argument
+     * {@code ? extends List} (JLS 5.1.10).
+     *
+     * @param wildcard The wildcard argument of a concrete parameterized type.
+     * @param parameter The corresponding type parameter.
+     * @return Whether the wildcard has a raw upper bound and the parameter is unbounded.
+     * @see Class#getDeclaringClass()
+     * @see TypeVariable#getBounds()
+     * @see UnsupportedClassVersionError
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasRawWildcardUpperBound(final WildcardType wildcard, final TypeVariable<?> parameter) {
+        final Type upperBound = getSingleUpperBound(wildcard);
+        final Type[] bounds;
+        try {
+            if (!isRawGenericClass(upperBound, true)) {
+                return false;
+            }
+            bounds = parameter.getBounds();
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | NoClassDefFoundError | IncompatibleClassChangeError
+                | UnsupportedClassVersionError ex) {
+            // Preserve the assignability result if the declaring class or a declared bound cannot be resolved.
+            return false;
+        }
+        return bounds.length == 1 && bounds[0] == Object.class;
+    }
+
+    /**
+     * Tests whether a lower bound conflicts with the candidate argument under the wildcard containment rules.
+     * For {@code ? super S} to contain {@code T} or {@code ? super T}, {@code S} must be a subtype of {@code T} (JLS 4.5.1).
+     * For a direct {@code ? super S[]} bound, compare the mapped component with the candidate array's component
+     * for conflicting fixed arguments or inherited wildcard bounds (JLS 4.10.2 and 4.10.3).
+     * If {@code S} maps to a variable {@code U}, an unchanged candidate {@code S[]} still requires {@code U} to be a subtype of {@code S}.
+     * Check the declared variable bounds without substituting the candidate's component (JLS 4.5 and 4.10.3).
+     * For a direct {@code ? super G<? extends S>} bound, compare corresponding wildcard upper bounds (JLS 4.5.1).
+     * Checking a raw type against a parameterization of the same declaration does not require resolving that parameterization's arguments.
+     *
+     * @param argument The fixed argument or a wildcard argument of the candidate.
+     * @param bound The corresponding wildcard in the declared bound.
+     * @param directAssignments The type variable assignments for a direct argument, or {@code null} otherwise.
+     * @return Whether the checked lower bound conflicts with the candidate argument.
+     * @see Class#getTypeParameters()
+     * @see GenericArrayType#getGenericComponentType()
+     * @see ParameterizedType#getRawType()
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see TypeVariable#getBounds()
+     * @see #isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasIncompatibleLowerBound(final Type argument, final WildcardType bound, final Map<TypeVariable<?>, Type> directAssignments) {
+        final Type[] lowerBounds = bound.getLowerBounds();
+        if (lowerBounds.length != 1) {
+            return false;
+        }
+        final Type lower = lowerBounds[0];
+        final boolean array = directAssignments != null && lower instanceof GenericArrayType;
+        final boolean nested = directAssignments != null && lower instanceof ParameterizedType;
+        if (!(lower instanceof Class<?>) && !array && !nested) {
+            return false;
+        }
+        final Type target;
+        if (argument instanceof WildcardType) {
+            final Type[] argumentBounds = ((WildcardType) argument).getLowerBounds();
+            if (argumentBounds.length != 1) {
+                return false;
+            }
+            target = argumentBounds[0];
+        } else {
+            target = argument;
+        }
+        if (nested) {
+            return target instanceof ParameterizedType
+                    && hasIncompatibleNestedLowerBound((ParameterizedType) lower, (ParameterizedType) target, directAssignments);
+        }
+        if (array) {
+            if (!(target instanceof GenericArrayType)) {
+                return false;
+            }
+            try {
+                final Type variable = getArrayComponentType(lower);
+                final Type source = variable instanceof TypeVariable<?> ? getTypeVariableAssignment((TypeVariable<?>) variable, directAssignments) : null;
+                if (source instanceof TypeVariable<?>) {
+                    try {
+                        // Compare the replacement against the candidate's unchanged variable (JLS 4.5 and 4.10.3).
+                        return Objects.equals(variable, getArrayComponentType(target)) && !isAssignable(source, variable);
+                    } catch (final IllegalArgumentException | UnsupportedOperationException | InternalError ex) {
+                        // Preserve the initial result when the variable-bound metadata cannot be resolved.
+                        return false;
+                    }
+                }
+                if (!(source instanceof Class<?> || source instanceof ParameterizedType)) {
+                    return false;
+                }
+                final Type component = getArrayComponentType(target);
+                if (!(component instanceof ParameterizedType)) {
+                    return false;
+                }
+                final ParameterizedType targetComponent = (ParameterizedType) component;
+                if (source instanceof ParameterizedType) {
+                    return hasConflictingTypeArguments((ParameterizedType) source, targetComponent, true);
+                }
+                return targetComponent.getRawType() == source && ((Class<?>) source).getTypeParameters().length > 0;
+            } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError ex) {
+                // Preserve the assignability result if the array component cannot be resolved.
+                return false;
+            }
+        }
+        return target instanceof ParameterizedType && getRawType((ParameterizedType) target).getTypeParameters().length > 0
+                && ((Class<?>) lower).getTypeParameters().length > 0;
+    }
+
+    /**
+     * Tests whether a fixed argument requires unchecked conversion after substituting a wildcard bound.
+     * Substitute the variable once (JLS 4.5). The argument must be a subtype of the upper bound or a supertype of the lower bound (JLS 4.5.1).
+     *
+     * @param argument The candidate type argument.
+     * @param bound The corresponding declared wildcard.
+     * @param typeVarAssigns The type variable assignments.
+     * @return Whether a raw owner would need unchecked conversion.
+     * @see #getTypeVariableAssignment(TypeVariable, Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    private static boolean hasUncheckedMappedOwner(final Type argument, final WildcardType bound, final Map<TypeVariable<?>, Type> typeVarAssigns) {
+        if (!(argument instanceof Class<?> || argument instanceof ParameterizedType)) {
+            return false;
+        }
+        for (final Type upper : bound.getUpperBounds()) {
+            if (upper instanceof TypeVariable<?>
+                    && hasUncheckedOwnerConversion(argument, getTypeVariableAssignment((TypeVariable<?>) upper, typeVarAssigns))) {
+                return true;
+            }
+        }
+        if (argument instanceof ParameterizedType) {
+            for (final Type lower : bound.getLowerBounds()) {
+                if (lower instanceof TypeVariable<?>
+                        && hasUncheckedOwnerConversion(getTypeVariableAssignment((TypeVariable<?>) lower, typeVarAssigns), argument)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Tests whether a mapped upper bound in {@code G<? extends T>} conflicts with the corresponding candidate wildcard.
+     * For {@code List<? extends T>} to be a subtype of {@code List<? extends List<String>>}, {@code T} must be a subtype of {@code List<String>}.
+     * Both raw {@code List} and {@code List<Integer>} fail this requirement (JLS 4.5.1, 4.10.2 and 5.1.9).
+     * If {@code T} maps to a variable {@code U}, an unchanged candidate {@code List<? extends T>} requires {@code U} to be a subtype of {@code T}.
+     * Reusing the reflected lower-bound object does not substitute the candidate's original variable (JLS 4.5 and 4.5.1).
+     *
+     * @param lower The declared lower bound.
+     * @param target The candidate argument or its lower bound.
+     * @param assignments The type variable assignments.
+     * @return Whether an unbounded type parameter has incompatible wildcard upper bounds.
+     * @see #getTypeVariableAssignment(TypeVariable, Map)
+     * @see #hasConflictingTypeArguments(ParameterizedType, ParameterizedType, boolean)
+     * @see SortedMap#get(Object)
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasIncompatibleNestedLowerBound(final ParameterizedType lower, final ParameterizedType target,
+            final Map<TypeVariable<?>, Type> assignments) {
+        try {
+            final Type[] bounds = lower.getActualTypeArguments();
+            Type[] arguments = null;
+            TypeVariable<?>[] parameters = null;
+            for (int i = 0; i < bounds.length; i++) {
+                if (!(bounds[i] instanceof WildcardType)) {
+                    continue;
+                }
+                final Type variable = getSingleUpperBound((WildcardType) bounds[i]);
+                final Type source = variable instanceof TypeVariable<?> ? getTypeVariableAssignment((TypeVariable<?>) variable, assignments) : null;
+                if (source instanceof TypeVariable<?>) {
+                    if (hasIncompatibleNestedVariableUpperBound(source, variable, lower, target, i, bounds.length)) {
+                        return true;
+                    }
+                    continue;
+                }
+                if (lower == target || !(source instanceof Class<?> || source instanceof ParameterizedType)) {
+                    continue;
+                }
+                if (arguments == null) {
+                    // Only the same declaration guarantees that the arguments correspond by position (JLS 4.10.2).
+                    final Type declaration = lower.getRawType();
+                    if (!(declaration instanceof Class<?>) || declaration != target.getRawType()) {
+                        return false;
+                    }
+                    arguments = target.getActualTypeArguments();
+                    parameters = ((Class<?>) declaration).getTypeParameters();
+                    if (arguments.length != bounds.length || parameters.length != bounds.length) {
+                        return false;
+                    }
+                }
+                if (arguments[i] instanceof WildcardType && hasIncompatibleNestedUpperBound(source, (WildcardType) arguments[i], parameters[i])) {
+                    return true;
+                }
+            }
+        } catch (final ClassCastException | IllegalArgumentException | UnsupportedOperationException ex) {
+            if (lower != target) {
+                throw ex;
+            }
+            // Preserve the identical-type result if its newly inspected metadata or variable lookup cannot be resolved.
+            return false;
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
+            // Preserve the initial assignability result if the nested type cannot be resolved.
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * Tests one pair of nested wildcard upper bounds.
+     *
+     * <p>
+     * For {@code List<? extends T>} to be a subtype of {@code List<? extends S>}, the mapped type {@code T} must be a subtype
+     * of {@code S}, including when {@code T} inherits a wildcard argument (JLS 4.5.1 and 4.10.2). A declared bound can further
+     * constrain the capture of the source wildcard (JLS 5.1.10), so only an unbounded parameter lets us decide from the mapped upper bound alone.
+     * </p>
+     *
+     * @param source The class or parameterized type mapped to the source wildcard's upper bound.
+     * @param target The corresponding wildcard in the candidate.
+     * @param parameter The type parameter of the nested declaration.
+     * @return Whether the upper bounds require unchecked conversion or have conflicting class arguments or inherited wildcard bounds.
+     * @see #hasConflictingTypeArguments(ParameterizedType, ParameterizedType, boolean)
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasIncompatibleNestedUpperBound(final Type source, final WildcardType target, final TypeVariable<?> parameter) {
+        try {
+            final Type upper = getSingleUpperBound(target);
+            if (!(upper instanceof ParameterizedType)) {
+                return false;
+            }
+            final ParameterizedType required = (ParameterizedType) upper;
+            final boolean incompatible = source instanceof ParameterizedType
+                    ? hasConflictingTypeArguments((ParameterizedType) source, required, false)
+                    : required.getRawType() == source && ((Class<?>) source).getTypeParameters().length > 0;
+            if (!incompatible) {
+                return false;
+            }
+            final Type[] bounds = parameter.getBounds();
+            return bounds.length == 1 && bounds[0] == Object.class;
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
+            // An unresolved bound does not prevent checking the remaining arguments.
+            return false;
+        }
+    }
+
+    /**
+     * Tests whether a mapped variable conflicts with the candidate's unchanged variable at a nested wildcard position.
+     *
+     * <p>
+     * Substituting {@code T = U} in {@code G<? extends T>} does not replace {@code T} in the candidate (JLS 4.5).
+     * For an unbounded parameter of {@code G}, the candidate's {@code ? extends T} contains {@code ? extends U}
+     * only if {@code U} is a subtype of {@code T} (JLS 4.5.1 and 4.10.2). Bounded parameters can further constrain capture (JLS 5.1.10).
+     * </p>
+     *
+     * @param source The mapped type variable.
+     * @param variable The original variable in the declared wildcard upper bound.
+     * @param lower The declared nested lower bound.
+     * @param target The candidate's corresponding nested type.
+     * @param position The argument position to check.
+     * @param count The number of arguments in the declared nested type.
+     * @return Whether the corresponding unchanged wildcard has incompatible declared variable bounds.
+     * @see TypeVariable#getBounds()
+     * @see #isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasIncompatibleNestedVariableUpperBound(final Type source, final Type variable, final ParameterizedType lower,
+            final ParameterizedType target, final int position, final int count) {
+        try {
+            final Type declaration = lower.getRawType();
+            if (!(declaration instanceof Class<?>) || declaration != target.getRawType()) {
+                return false;
+            }
+            final Type[] arguments = target.getActualTypeArguments();
+            final TypeVariable<?>[] parameters = ((Class<?>) declaration).getTypeParameters();
+            if (arguments.length != count || parameters.length != count || !(arguments[position] instanceof WildcardType)
+                    || !Objects.equals(variable, getSingleUpperBound((WildcardType) arguments[position]))) {
+                return false;
+            }
+            final Type[] bounds = parameters[position].getBounds();
+            // Compare declared variable bounds without substituting the candidate (JLS 4.5 and 4.10.2).
+            return bounds.length == 1 && bounds[0] == Object.class && !isAssignable(source, variable);
+        } catch (final IllegalArgumentException | UnsupportedOperationException | MalformedParameterizedTypeException | TypeNotPresentException
+                | SecurityException | LinkageError | InternalError ex) {
+            // An unresolved variable comparison must not prevent checking the remaining arguments.
+            return false;
+        }
+    }
+
+    /**
+     * Tests whether a raw member would need unchecked conversion to the same member of a parameterized owner.
+     * A member class with no type parameters can still have a parameterized owner, as in {@code Outer<String>.Inner} (JLS 4.5 and 4.8).
+     *
+     * <p>
+     * Preserve the assignability result if access to the declaring class or a lazily resolved owner is denied.
+     * The same applies if incompatible binaries create a circular superclass chain when loading the owner (JLS 13.4.4 and JVMS 5.3.5).
+     * Making the owner's superclass {@code final} can also prevent the owner from loading, with {@link VerifyError} (Java SE 8)
+     * or {@link IncompatibleClassChangeError} (Java SE 21).
+     * </p>
+     *
+     * @param source The proposed subtype in a wildcard containment check.
+     * @param target The required supertype in the same check.
+     * @return Whether a declaring class is raw in the source and parameterized in the target, or {@code false} if the owner cannot be resolved.
+     * @see Class#getDeclaringClass()
+     * @see ParameterizedType#getOwnerType()
+     * @see ClassCircularityError
+     * @see SecurityException
+     * @see VerifyError
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-13.html#jls-13.4.2">JLS 13.4.2, final Classes (Java SE 8)</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-13.html#jls-13.4.2.3">JLS 13.4.2.3, final Classes (Java SE 21)</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-13.html#jls-13.4.4">JLS 13.4.4, Superclasses and Superinterfaces</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-5.html#jvms-5.3.5">JVMS 5.3.5, Deriving a Class from a Class File</a>
+     */
+    private static boolean hasUncheckedOwnerConversion(Type source, Type target) {
+        try {
+            while (target instanceof ParameterizedType && source != target) {
+                final ParameterizedType parameterized = (ParameterizedType) target;
+                final Class<?> member = getRawType(parameterized);
+                final Type sourceClass = source instanceof ParameterizedType ? ((ParameterizedType) source).getRawType() : source;
+                if (sourceClass != member || Modifier.isStatic(member.getModifiers())) {
+                    return false;
+                }
+                final Class<?> declaring = member.getDeclaringClass();
+                if (declaring == null) {
+                    return false;
+                }
+                target = getParameterizedDeclaringType(parameterized.getOwnerType(), declaring);
+                if (target == null) {
+                    return false;
+                }
+                source = source == member ? declaring : ((ParameterizedType) source).getOwnerType();
+                if (source == declaring && declaring.getTypeParameters().length > 0) {
+                    return true;
+                }
+            }
+        } catch (final MalformedParameterizedTypeException | TypeNotPresentException | SecurityException | NoClassDefFoundError
+                | IncompatibleClassChangeError | ClassFormatError | ClassCircularityError | VerifyError ex) {
+            // Preserve the assignability result if the owner cannot be resolved.
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * Tests whether a type argument violates wildcard containment after the initial assignability check.
+     *
+     * @param type The candidate parameterized type already checked for assignability to the bound.
+     * @param bound The declared bound or the corresponding nested upper bound.
+     * @param outerWildcard Whether the candidate is the upper bound of an outer wildcard.
+     * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
+     * @param typeVarAssigns The type variable assignments.
+     * @return Whether an argument conflicts with the bound.
+     * @see WildcardType#getLowerBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasIncompatibleTypeArgument(final ParameterizedType type, final ParameterizedType bound, final boolean outerWildcard,
+            final boolean nested, final Map<TypeVariable<?>, Type> typeVarAssigns) {
+        final Type[] bounds = bound.getActualTypeArguments();
+        Type[] arguments = null;
+        Class<?> directClass = null;
+        TypeVariable<?>[] directParameters = null;
+        for (int i = 0; i < bounds.length; i++) {
+            if (!(bounds[i] instanceof WildcardType)) {
+                continue;
+            }
+            if (arguments == null) {
+                // Resolve the arguments once, in the order of the bound's type parameters (JLS 4.10.2).
+                final Class<?> boundClass = getRawType(bound);
+                if (boundClass.equals(type.getRawType())) {
+                    directClass = boundClass;
+                    arguments = type.getActualTypeArguments();
+                } else {
+                    final Map<TypeVariable<?>, Type> inherited = getTypeArguments(type, boundClass);
+                    arguments = Arrays.stream(boundClass.getTypeParameters()).map(inherited::get).toArray(Type[]::new);
+                }
+            }
+            final Type argument = arguments[i];
+            if (argument == bounds[i]) {
+                // An identical nested lower bound can still contain the candidate's original variable after substitution (JLS 4.5).
+                if (!nested && !outerWildcard && directClass != null) {
+                    try {
+                        final Type[] lower = ((WildcardType) argument).getLowerBounds();
+                        if (lower.length == 1 && lower[0] instanceof ParameterizedType
+                                && hasIncompatibleNestedLowerBound((ParameterizedType) lower[0], (ParameterizedType) lower[0], typeVarAssigns)) {
+                            return true;
+                        }
+                    } catch (final ClassCastException | IllegalArgumentException | UnsupportedOperationException | MalformedParameterizedTypeException
+                            | TypeNotPresentException | SecurityException | LinkageError | InternalError ex) {
+                        // Preserve the initial result if the newly inspected lower bound cannot be resolved.
+                    }
+                }
+                continue;
+            }
+            final WildcardType wildcard = (WildcardType) bounds[i];
+            // Only compare direct arguments here. A raw supertype can erase the inherited element type (JLS 4.8).
+            if (!nested && directClass != null && hasUncheckedMappedOwner(argument, wildcard, typeVarAssigns)) {
+                return true;
+            }
+            // Capture is not recursive. Inherited arguments can have different declared bounds (JLS 4.10.2 and 5.1.10).
+            final boolean innerWildcard = !outerWildcard && directClass != null && argument instanceof WildcardType;
+            final boolean directArgument = !nested && !outerWildcard && directClass != null;
+            if ((argument instanceof ParameterizedType || innerWildcard || directArgument && argument instanceof GenericArrayType)
+                    && hasIncompatibleLowerBound(argument, wildcard, directArgument ? typeVarAssigns : null)) {
+                return true;
+            }
+            // Follow the explicit upper bound only while the enclosing type can still be narrowed (JLS 4.5.1 and 5.1.10).
+            if (outerWildcard && (argument instanceof WildcardType || argument instanceof ParameterizedType)) {
+                final Type upper = getSingleUpperBound(wildcard);
+                if (upper instanceof ParameterizedType && hasIncompatibleTypeArgument(argument, (ParameterizedType) upper, true, typeVarAssigns)) {
+                    return true;
+                }
+                continue;
+            }
+            if (!(argument instanceof Class<?>) && !innerWildcard) {
+                continue;
+            }
+            for (final Type upper : wildcard.getUpperBounds()) {
+                // Inspect the argument only when the upper bound requires type arguments (JLS 5.1.9).
+                if (!(upper instanceof ParameterizedType) || ((ParameterizedType) upper).getActualTypeArguments().length == 0) {
+                    continue;
+                }
+                if (innerWildcard) {
+                    if (directParameters == null) {
+                        directParameters = directClass.getTypeParameters();
+                    }
+                    if (hasRawWildcardUpperBound((WildcardType) argument, directParameters[i])) {
+                        return true;
+                    }
+                } else if (nested ? isRawNestedTypeArgument(argument) : isRawGenericClass(argument, outerWildcard)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Tests for incompatible arguments in a parameterized type or in the upper bound of an outer wildcard.
+     * For a wildcard or a nested argument, checks only arguments of the same generic declaration as the bound.
+     * Capture combines the two bounds without changing fixed type arguments (JLS 5.1.10).
+     *
+     * @param type The candidate type already checked for assignability to the bound.
+     * @param bound The declared bound or the corresponding nested upper bound.
+     * @param nested Whether the candidate is an argument within an enclosing wildcard's upper bound.
+     * @param typeVarAssigns The type variable assignments.
+     * @return Whether a type argument conflicts with the bound.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean hasIncompatibleTypeArgument(final Type type, final ParameterizedType bound, final boolean nested,
+            final Map<TypeVariable<?>, Type> typeVarAssigns) {
+        final boolean outerWildcard = type instanceof WildcardType;
+        final Type upper = outerWildcard ? getSingleUpperBound((WildcardType) type) : type;
+        if (!(upper instanceof ParameterizedType)) {
+            return false;
+        }
+        final ParameterizedType candidate = (ParameterizedType) upper;
+        // Only the same declaration guarantees that the arguments correspond by position (JLS 4.10.2).
+        if ((outerWildcard || nested) && !getRawType(bound).equals(candidate.getRawType())) {
+            return false;
+        }
+        return hasIncompatibleTypeArgument(candidate, bound, outerWildcard, nested, typeVarAssigns);
+    }
+
+    /**
+     * Tests whether the source inherits a single argument such as {@code E[]} or {@code H<? extends E>}.
+     *
+     * <p>
+     * Exactly one supertype must introduce the matching argument. Each other supertype must pass its parameter on unchanged
+     * (JLS 4.10.2). This avoids substituting unrelated arguments, which could require constructing an array class.
+     * </p>
+     *
+     * @param source The source declaration to start from.
+     * @param target The supertype whose argument to check.
+     * @param requireUnbounded Whether the parameter must be unbounded up to the point where the matching argument is introduced.
+     * @param matches Tests the current type parameter and the argument supplied to its immediate supertype.
+     * @return Whether the source inherits the matching argument for the target's type parameter.
+     * @see #getClosestParentType(Class, Class)
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     */
+    private static boolean inheritsTypeArgument(Class<?> source, final Class<?> target, final boolean requireUnbounded,
+            final BiPredicate<TypeVariable<?>, Type> matches) {
+        boolean found = false;
+        while (source != target) {
+            final Type parent = getClosestParentType(source, target);
+            if (!(parent instanceof ParameterizedType)) {
+                return false;
+            }
+            final ParameterizedType parentType = (ParameterizedType) parent;
+            final Class<?> parentClass = getRawType(parentType);
+            if (parentClass == source || !parentClass.isAssignableFrom(source)) {
+                return false;
+            }
+            final TypeVariable<?>[] parameters = source.getTypeParameters();
+            final Type[] arguments = parentType.getActualTypeArguments();
+            if (parameters.length != 1 || arguments.length != 1) {
+                return false;
+            }
+            if (!found && requireUnbounded) {
+                // A declared bound can narrow the capture beyond the wildcard's explicit upper bound (JLS 5.1.10).
+                final Type[] bounds = parameters[0].getBounds();
+                if (bounds.length != 1 || bounds[0] != Object.class) {
+                    return false;
+                }
+            }
+            if (!parameters[0].equals(arguments[0])) {
+                if (found || !matches.test(parameters[0], arguments[0])) {
+                    return false;
+                }
+                found = true;
+            }
+            source = parentClass;
+        }
+        return found;
     }
 
     /**
@@ -1012,11 +2029,12 @@ public class TypeUtils {
             }
             return false;
         }
-        // the only classes to which a generic array type can be assigned
-        // are class Object and array classes
         if (type instanceof GenericArrayType) {
-            return toClass.equals(Object.class)
-                    || toClass.isArray() && isAssignable(((GenericArrayType) type).getGenericComponentType(), toClass.getComponentType());
+            if (toClass.isArray()) {
+                return isAssignableArrayComponent(((GenericArrayType) type).getGenericComponentType(), toClass.getComponentType(), null, true);
+            }
+            // These are the only non-array supertypes of an array (JLS 4.10.3 and 10.8).
+            return toClass.equals(Object.class) || toClass.equals(Cloneable.class) || toClass.equals(Serializable.class);
         }
         // wildcard types are not assignable to a class (though one would think
         // "? super Object" would be assignable to Object)
@@ -1052,12 +2070,10 @@ public class TypeUtils {
         final Type toComponentType = toGenericArrayType.getGenericComponentType();
         if (type instanceof Class<?>) {
             final Class<?> cls = (Class<?>) type;
-            // compare the component types
-            return cls.isArray() && isAssignable(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
+            return cls.isArray() && isAssignableArrayComponent(cls.getComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
         }
         if (type instanceof GenericArrayType) {
-            // compare the component types
-            return isAssignable(((GenericArrayType) type).getGenericComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
+            return isAssignableArrayComponent(((GenericArrayType) type).getGenericComponentType(), toComponentType, typeVarAssigns, allowUnchecked);
         }
         if (type instanceof WildcardType) {
             // so long as one of the upper bounds is assignable, it's good
@@ -1090,14 +2106,42 @@ public class TypeUtils {
     /**
      * Tests if the subject type may be implicitly cast to the target parameterized type following the Java generics rules.
      *
+     * <p>
+     * If {@code FirstList<X, Y>} extends {@code ArrayList<X>}, then {@code FirstList<String, Integer>} inherits
+     * {@code List<String>} (JLS 4.10.2). Checking a {@code List} bound requires comparing the inherited element type
+     * (JLS 4.5.1). A separate swap involving {@code X} can be skipped because {@code List} does not declare {@code X}.
+     * </p>
+     *
+     * <p>
+     * For a directly declared bound {@code P extends List<F>}, assigning {@code H} to {@code F} while swapping {@code H} and {@code G}
+     * gives {@code P} the bound {@code List<H>} (JLS 4.5). When the same instance of {@code H} recurs after two assignments, compare
+     * the candidate's original argument with {@code H} using type equality. A raw {@code ArrayList} leaves the element type
+     * unspecified, so unchecked conversion applies (JLS 4.8 and 5.1.9).
+     * </p>
+     *
+     * <p>
+     * Only the initial comparison with a directly declared parameterized bound uses this rule. For {@code P extends T}, substituting
+     * {@code List<F>} for {@code T} already supplies the entire bound (JLS 4.5). A lower-bounded wildcard also reverses the direction
+     * of the comparison, so the target can be the candidate's argument (JLS 4.5.1).
+     * </p>
+     *
      * @param type                The subject type to be assigned to the target type.
      * @param toParameterizedType The target parameterized type.
      * @param typeVarAssigns      A map with type variables.
-     * @param allowUnchecked      Whether unchecked conversions are allowed.
+     * @param mode                The assignment rules for this comparison.
      * @return {@code true} if {@code type} is assignable to {@code toParameterizedType}.
+     * @see ParameterizedType#getOwnerType()
+     * @see #getTypeArguments(ParameterizedType, Class, Map)
+     * @see #getSourceArgumentForSwap(ParameterizedType, Class, Map, TypeVariable)
+     * @see #isRawSourceArgument(Type, Class, ParameterizedType, Map, TypeVariable)
+     * @see #isReciprocalAssignment(TypeVariable, TypeVariable)
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      */
     private static boolean isAssignable(final Type type, final ParameterizedType toParameterizedType, final Map<TypeVariable<?>, Type> typeVarAssigns,
-            final boolean allowUnchecked) {
+            final AssignmentMode mode) {
         if (type == null) {
             return true;
         }
@@ -1116,11 +2160,11 @@ public class TypeUtils {
         }
         // get the target type's raw type
         final Class<?> toClass = getRawType(toParameterizedType);
-        if (!allowUnchecked) {
+        if (mode == AssignmentMode.STRICT) {
             // Type argument bounds require subtyping, so a raw supertype cannot supply missing type arguments.
             if (type instanceof TypeVariable<?>) {
                 for (final Type bound : getImplicitBounds((TypeVariable<?>) type)) {
-                    if (isAssignable(bound, toParameterizedType, typeVarAssigns, false)) {
+                    if (isAssignable(bound, toParameterizedType, typeVarAssigns, AssignmentMode.STRICT)) {
                         return true;
                     }
                 }
@@ -1132,7 +2176,7 @@ public class TypeUtils {
                     return false;
                 }
                 return toClass.equals(fromClass)
-                        || isAssignable(getClosestParentType(fromClass, toClass), toParameterizedType, typeVarAssigns, false);
+                        || isAssignable(getClosestParentType(fromClass, toClass), toParameterizedType, typeVarAssigns, AssignmentMode.STRICT);
             }
             if (type instanceof ParameterizedType) {
                 final ParameterizedType fromType = (ParameterizedType) type;
@@ -1144,7 +2188,7 @@ public class TypeUtils {
                     final Map<TypeVariable<?>, Type> fromAssignments = getTypeArguments(fromType);
                     // Preserve unmapped variables, including those nested in wildcard bounds, when substituting the parent type.
                     final Type parent = unrollVariables(fromAssignments, getClosestParentType(fromClass, toClass), new HashSet<>(), newIdentitySet(), true);
-                    return isAssignable(parent, toParameterizedType, typeVarAssigns, false);
+                    return isAssignable(parent, toParameterizedType, typeVarAssigns, AssignmentMode.STRICT);
                 }
             }
         }
@@ -1159,7 +2203,7 @@ public class TypeUtils {
         // to comparing Map< ?, ? > to Map. Raw types are assignable to
         // parameterized types only when unchecked conversion is allowed.
         if (fromTypeVarAssigns.isEmpty()) {
-            return allowUnchecked;
+            return mode.allowsUnchecked();
         }
         // get the target type's type arguments including owner type arguments
         final Map<TypeVariable<?>, Type> toTypeVarAssigns = getTypeArguments(toParameterizedType, toClass, typeVarAssigns);
@@ -1176,24 +2220,67 @@ public class TypeUtils {
                 }
             }
         }
-        // now to check each type argument
-        for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
+        // Check each type argument.
+        typeArguments: for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
             final TypeVariable<?> var = assignment.getKey();
-            final Type toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
-                    : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), assignment.getValue());
-            final Type fromTypeArg = allowUnchecked ? unrollVariableAssignments(var, fromTypeVarAssigns)
+            final Type value = assignment.getValue();
+            Type toTypeArg;
+            if (mode.allowsUnchecked() && typeVarAssigns != null && value instanceof TypeVariable<?>) {
+                // Skip unrelated assignments from typesSatisfyVariables() before following a potentially cyclic chain.
+                if (!fromTypeVarAssigns.containsKey(var)) {
+                    continue;
+                }
+                // Resolve the chain once. Repeating an equality check can require a second read of a restricted declaration.
+                TypeVariable<?> current = var;
+                toTypeArg = value;
+                while (toTypeArg instanceof TypeVariable<?> && !toTypeArg.equals(current)) {
+                    final TypeVariable<?> previous = current;
+                    current = (TypeVariable<?>) toTypeArg;
+                    toTypeArg = toTypeVarAssigns.get(current);
+                    // Recognize X -> Y -> X by identity. For X -> Y -> Z -> Y, compare X with Z only after the stored Y recurs.
+                    // Keep the repeated-value check inline to limit the recursive stack frame size on HotSpot C1.
+                    // Skip only the source parameter. Its inherited argument is checked separately (JLS 4.5.1 and 4.10.2).
+                    if ((current == value && toTypeArg == var || previous == value && toTypeArg == value && isReciprocalAssignment(var, current))
+                            && toParameterizedType.getOwnerType() == null && !ArrayUtils.contains(toClass.getTypeParameters(), var)) {
+                        continue typeArguments;
+                    }
+                    if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value
+                            && isRawSourceArgument(type, toClass, toParameterizedType, fromTypeVarAssigns, var)) {
+                        // The raw source leaves this argument unspecified, allowing unchecked conversion (JLS 4.8 and 5.1.9).
+                        continue typeArguments;
+                    }
+                    if (mode == AssignmentMode.DIRECT_BOUND && previous == value && toTypeArg == value && type instanceof ParameterizedType
+                            && ((ParameterizedType) type).getOwnerType() == null && toParameterizedType.getOwnerType() == null
+                            && getSingleTypeArgument(toParameterizedType) instanceof TypeVariable<?>) {
+                        // getTypeArguments() already substituted the bound once (JLS 4.5). Compare the source argument without following the swap again.
+                        final Type candidate = getSourceArgumentForSwap((ParameterizedType) type, toClass, fromTypeVarAssigns, var);
+                        if (candidate != null) {
+                            if (!Objects.equals(value, candidate)) {
+                                return false;
+                            }
+                            continue typeArguments;
+                        }
+                    }
+                }
+            } else {
+                toTypeArg = mode.allowsUnchecked() ? unrollVariableAssignments(var, toTypeVarAssigns)
+                        : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), value);
+            }
+            final Type fromTypeArg = mode.allowsUnchecked() ? unrollVariableAssignments(var, fromTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, fromTypeVarAssigns), fromTypeVarAssigns.get(var));
-            if (!allowUnchecked && fromTypeArg == null && toTypeArg != null) {
+            if (mode == AssignmentMode.STRICT && fromTypeArg == null && toTypeArg != null) {
                 return false;
             }
-            if (toTypeArg == null && fromTypeArg instanceof Class) {
+            if (fromTypeArg == null || toTypeArg == null || toTypeArg.equals(fromTypeArg)) {
                 continue;
             }
-            // parameters must either be absent from the subject type, within
-            // the bounds of the wildcard type, or be an exact match to the
-            // parameters of the target type.
-            if (fromTypeArg != null && toTypeArg != null && !toTypeArg.equals(fromTypeArg)
-                    && !(toTypeArg instanceof WildcardType && isAssignable(fromTypeArg, toTypeArg, typeVarAssigns, allowUnchecked))) {
+            if (!(toTypeArg instanceof WildcardType)) {
+                return false;
+            }
+            // Wildcard containment uses subtyping (JLS 4.5.1 and 4.10.2). A raw source or supertype can still undergo unchecked conversion
+            // as a whole (JLS 4.8 and 5.2). Preserve the existing handling of mapped bounds in typesSatisfyVariables().
+            final boolean allowUncheckedArguments = mode.allowsUnchecked() && (typeVarAssigns != null || hasRawSupertype(type, toClass));
+            if (!isAssignable(fromTypeArg, (WildcardType) toTypeArg, typeVarAssigns, allowUncheckedArguments)) {
                 return false;
             }
         }
@@ -1204,9 +2291,27 @@ public class TypeUtils {
      * Tests if the subject type may be implicitly cast to the target type following the Java generics rules. If both types are {@link Class} objects, the
      * method returns the result of {@link ClassUtils#isAssignable(Class, Class)}.
      *
+     * <p>
+     * Unchecked conversion can apply to a raw type after widening (JLS 5.1.9 and 5.2). For example, a raw {@code ArrayList} is assignable to
+     * {@code List<String>}. Wildcard containment requires subtyping (JLS 4.5.1 and 4.10.2), so {@code List<List>} is not assignable to
+     * {@code List<? extends List<String>>}.
+     * </p>
+     *
+     * <p>
+     * Every array type, including a {@link GenericArrayType}, is assignable to {@link Object}, {@link Cloneable}, and {@link Serializable}.
+     * Assignment conversions apply to the array reference as a whole (JLS 5.2). When comparing two array types, if either component type is
+     * primitive, both must be the same primitive type (JLS 4.10.3). For example, {@code int[]} is not assignable to {@code Integer[]} or {@code long[]}.
+     * </p>
+     *
      * @param type   The subject type to be assigned to the target type.
      * @param toType The target type.
      * @return {@code true} if {@code type} is assignable to {@code toType}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-10.html#jls-10.8">JLS 10.8, Class Objects for Arrays</a>
      */
     public static boolean isAssignable(final Type type, final Type toType) {
         return isAssignable(type, toType, null);
@@ -1239,7 +2344,7 @@ public class TypeUtils {
             return isAssignable(type, (Class<?>) toType);
         }
         if (toType instanceof ParameterizedType) {
-            return isAssignable(type, (ParameterizedType) toType, typeVarAssigns, allowUnchecked);
+            return isAssignable(type, (ParameterizedType) toType, typeVarAssigns, allowUnchecked ? AssignmentMode.UNCHECKED : AssignmentMode.STRICT);
         }
         if (toType instanceof GenericArrayType) {
             return isAssignable(type, (GenericArrayType) toType, typeVarAssigns, allowUnchecked);
@@ -1370,6 +2475,25 @@ public class TypeUtils {
     }
 
     /**
+     * Tests array assignability by comparing component types without boxing, unboxing, or primitive widening.
+     *
+     * @param componentType The source array's component type.
+     * @param toComponentType The target array's component type.
+     * @param typeVarAssigns Optional type variable assignments.
+     * @param allowUnchecked Whether unchecked conversions are allowed.
+     * @return Whether the source array is assignable to the target array.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     */
+    private static boolean isAssignableArrayComponent(final Type componentType, final Type toComponentType, final Map<TypeVariable<?>, Type> typeVarAssigns,
+            final boolean allowUnchecked) {
+        // Array covariance applies only to reference component types (JLS 4.10.3).
+        if (isPrimitive(componentType) || isPrimitive(toComponentType)) {
+            return Objects.equals(componentType, toComponentType);
+        }
+        return isAssignable(componentType, toComponentType, typeVarAssigns, allowUnchecked);
+    }
+
+    /**
      * Tests whether the type argument {@code fromTypeArg} of a {@code Class} parameterized type satisfies the wildcard type
      * argument of a target {@code Class} parameterized type. Unchecked conversion does not apply inside a type argument,
      * including when checking the upper or lower bounds of a wildcard.
@@ -1417,18 +2541,191 @@ public class TypeUtils {
     }
 
     /**
+     * Tests whether the given type represents a primitive type.
+     *
+     * @param type The type to test.
+     * @return Whether the type is a primitive class.
+     */
+    private static boolean isPrimitive(final Type type) {
+        return type instanceof Class<?> && ((Class<?>) type).isPrimitive();
+    }
+
+    /**
      * Tests whether {@code type} is a raw generic class or a non-static member of a raw generic class.
      *
      * @param type the type to test.
      * @return {@code true} if {@code type} is a raw generic class.
      */
     private static boolean isRawGenericClass(final Type type) {
+        return isRawGenericClass(type, false);
+    }
+
+    /**
+     * Tests whether the class or one of its enclosing classes makes the type raw (JLS 4.8).
+     * When checking a wildcard upper bound, an unavailable declaring class gives no evidence that the member is raw.
+     *
+     * @param type The type to test.
+     * @param allowUnresolvedOwner Whether to stop at a missing or incompatible declaring class.
+     * @return Whether the class or a non-static member's declaring class is raw.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    private static boolean isRawGenericClass(final Type type, final boolean allowUnresolvedOwner) {
         if (!(type instanceof Class<?>)) {
             return false;
         }
         final Class<?> cls = (Class<?>) type;
-        return cls.getTypeParameters().length > 0
-                || !Modifier.isStatic(cls.getModifiers()) && isRawGenericClass(cls.getDeclaringClass());
+        if (cls.getTypeParameters().length > 0) {
+            return true;
+        }
+        if (Modifier.isStatic(cls.getModifiers())) {
+            return false;
+        }
+        final Class<?> owner;
+        try {
+            owner = cls.getDeclaringClass();
+        } catch (final NoClassDefFoundError | IncompatibleClassChangeError ex) {
+            if (allowUnresolvedOwner) {
+                return false;
+            }
+            throw ex;
+        }
+        return isRawGenericClass(owner, allowUnresolvedOwner);
+    }
+
+    /**
+     * Tests whether a nested type argument is raw. An unavailable declaring class leaves only this argument
+     * unresolved, so the caller can still check the remaining arguments.
+     *
+     * @param argument The nested class to inspect.
+     * @return Whether the class or one of its enclosing classes makes the argument raw.
+     * @see Class#getDeclaringClass()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    private static boolean isRawNestedTypeArgument(final Type argument) {
+        try {
+            return isRawGenericClass(argument);
+        } catch (final NoClassDefFoundError | IncompatibleClassChangeError | UnsupportedClassVersionError ex) {
+            return false;
+        }
+    }
+
+    /**
+     * Tests whether the qualifier of an inherited member is raw. A synthetic {@link ParameterizedType} can represent
+     * a non-static member of a raw enclosing class. A raw subclass inherits members from the erasure of its
+     * superclass (JLS 4.8 and 8.5). Erasure leaves a non-generic top-level or static declaring class unchanged
+     * (JLS 4.6). A declaring class with no type parameters can still be raw through an enclosing type (JLS 4.8).
+     *
+     * <p>
+     * Resolving a type variable's bound can throw {@link InternalError} if the bound refers to a type parameter
+     * of a missing enclosing method or constructor. For {@code W extends Outer<T>, X extends W}, resolving
+     * either qualifier requires the executable that declared {@code T}.
+     * </p>
+     *
+     * @param qualifier The type qualifying the inherited member.
+     * @param cls The class of the qualifier.
+     * @return Whether the qualifier is raw or its superclass or type variable bound could not be resolved.
+     * @see Class#getDeclaringClass()
+     * @see Class#getEnclosingConstructor()
+     * @see Class#getEnclosingMethod()
+     * @see ParameterizedType#getOwnerType()
+     * @see TypeVariable#getBounds()
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.6">JLS 4.6, Type Erasure</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html#jvms-4.7.7">JVMS 4.7.7, The EnclosingMethod Attribute</a>
+     */
+    private static boolean isRawQualifier(Type qualifier, Class<?> cls) {
+        Set<Type> seen = null;
+        while (qualifier instanceof ParameterizedType) {
+            final ParameterizedType parameterized = (ParameterizedType) qualifier;
+            final Class<?> raw = getRawType(parameterized);
+            final boolean inherited = raw != cls;
+            if (inherited && hasRawSupertype(qualifier, cls, true)) {
+                return true;
+            }
+            if (Modifier.isStatic(raw.getModifiers())) {
+                return false;
+            }
+            if (inherited) {
+                // A class can recur in distinct qualifiers, as in Outer.Child.Child. Guard against cyclic owner objects.
+                if (seen == null) {
+                    seen = newIdentitySet();
+                }
+                if (!seen.add(qualifier)) {
+                    return false;
+                }
+            }
+            cls = raw.getDeclaringClass();
+            // Check the declaring class before following an owner that may name a raw subclass (JLS 4.6 and 4.8).
+            if (cls == null || !isRawGenericClass(cls)) {
+                return false;
+            }
+            qualifier = parameterized.getOwnerType();
+        }
+        if (qualifier instanceof TypeVariable<?>) {
+            try {
+                return hasRawSupertype(qualifier, cls, true);
+            } catch (final InternalError ex) {
+                // Stop the owner check if a direct or chained bound cannot be resolved.
+                return true;
+            }
+        }
+        return hasRawSupertype(qualifier, cls, true);
+    }
+
+    /**
+     * Tests whether the target parameter maps to an unassigned type parameter of the raw source class.
+     *
+     * <p>
+     * For raw {@code ArrayList} and a bound {@code List<F>}, the source map contains only {@code List.E -> ArrayList.E}.
+     * The raw source leaves its own {@code E} unspecified (JLS 4.8 and 4.10.2). Unchecked conversion therefore permits assignment
+     * to the substituted list type without following the swap again (JLS 5.1.9 and 5.2).
+     * </p>
+     *
+     * @param source The candidate type.
+     * @param target The raw type of the bound.
+     * @param bound The directly declared parameterized bound.
+     * @param assignments The source assignments up to and including the target.
+     * @param parameter The parameter being checked.
+     * @return Whether the bound has no owner and its single variable argument corresponds to an unassigned parameter of the raw source.
+     * @see Class#getTypeParameters()
+     * @see #getTypeArguments(Type, Class)
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.2">JLS 5.2, Assignment Contexts</a>
+     */
+    private static boolean isRawSourceArgument(final Type source, final Class<?> target, final ParameterizedType bound,
+            final Map<TypeVariable<?>, Type> assignments, final TypeVariable<?> parameter) {
+        return source instanceof Class<?> && assignments.size() == 1 && bound.getOwnerType() == null
+                && getSingleTypeArgument(bound) instanceof TypeVariable<?> && ArrayUtils.contains(target.getTypeParameters(), parameter)
+                && ArrayUtils.contains(((Class<?>) source).getTypeParameters(), assignments.get(parameter));
+    }
+
+    /**
+     * Tests whether a repeated assignment represents a swap of the original variable.
+     *
+     * <p>
+     * In {@code X -> Y -> Z -> Y}, {@code Z} may be a distinct instance of {@code X}. Comparing them can require
+     * access to the declaration of {@code Z}. If access is denied, the comparison cannot establish a swap involving {@code X}.
+     * </p>
+     *
+     * @param variable The original variable.
+     * @param next The variable that maps to the same replacement as the original variable.
+     * @return Whether the reciprocal assignment could be confirmed.
+     * @see #isAssignable(Type, ParameterizedType, Map, AssignmentMode)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     */
+    private static boolean isReciprocalAssignment(final TypeVariable<?> variable, final TypeVariable<?> next) {
+        try {
+            return variable == next || variable.equals(next);
+        } catch (final SecurityException ex) {
+            return false;
+        }
     }
 
     /**
@@ -1663,10 +2960,11 @@ public class TypeUtils {
      * @param typeVarAssigns The map with type variables.
      * @return The replaced type.
      * @throws IllegalArgumentException Thrown if the type cannot be substituted.
+     * @see #getTypeVariableAssignment(TypeVariable, Map)
      */
     private static Type substituteTypeVariables(final Type type, final Map<TypeVariable<?>, Type> typeVarAssigns) {
         if (type instanceof TypeVariable<?> && typeVarAssigns != null) {
-            final Type replacementType = typeVarAssigns.get(type);
+            final Type replacementType = getTypeVariableAssignment((TypeVariable<?>) type, typeVarAssigns);
             if (replacementType == null) {
                 throw new IllegalArgumentException("missing assignment type for type variable " + type);
             }
@@ -1780,13 +3078,77 @@ public class TypeUtils {
     }
 
     /**
-     * Determines whether or not specified types satisfy the bounds of their mapped type variables. When a type parameter extends another (such as
-     * {@code <T, S extends T>}), uses another as a type parameter (such as {@code <T, S extends Comparable>>}), or otherwise depends on another type variable
-     * to be specified, the dependencies must be included in {@code typeVarAssigns}.
+     * Tests whether the specified types satisfy the bounds of their mapped type variables.
+     *
+     * <p>
+     * If a bound depends on another type variable, as in {@code <T, S extends T>} or {@code <T, S extends Comparable<T>>},
+     * include that variable in {@code typeVariableMap}.
+     * </p>
+     *
+     * <p>
+     * For example, {@code List<List<Integer>>} satisfies {@code List<? extends List<? extends Number>>}.
+     * {@code List<List>} fails because raw {@code List} would require unchecked conversion to {@code List<? extends Number>}.
+     * Wildcard containment requires subtyping (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * <p>
+     * {@code List<? extends ArrayList>} fails the same bound because the captured element type has raw {@code ArrayList}
+     * as its upper bound (JLS 5.1.10). {@code List<? extends ArrayList<Integer>>} satisfies the bound.
+     * </p>
+     *
+     * <p>
+     * For the same bound, {@code ? extends List<List>} also fails because the element type is fixed to raw {@code List}.
+     * In {@code ? extends List<? extends List>}, the inner wildcard permits {@code List<Integer>} as the element type
+     * (JLS 4.5.1 and 5.1.10).
+     * </p>
+     *
+     * <p>
+     * A fixed type argument can also occur deeper in a wildcard's upper bound. For example,
+     * {@code ? extends List<? extends List<List>>} fails the bound {@code List<? extends List<? extends List<? extends Number>>>}
+     * because the innermost raw {@code List} would require unchecked conversion (JLS 4.10.2 and 5.1.9).
+     * </p>
+     *
+     * <p>
+     * For {@code List<? super List>}, the element type must be a supertype of raw {@code List}. Both {@code List<List>} and
+     * {@code List<Collection>} satisfy this bound. {@code List<List<Integer>>} fails because converting raw {@code List} to
+     * {@code List<Integer>} requires unchecked conversion (JLS 4.8 and 5.1.9).
+     * </p>
+     *
+     * <p>
+     * For {@code List<? super T[]>}, mapping {@code T} to raw {@code List} gives the lower bound {@code List[]}.
+     * Neither {@code List<List<String>[]>} nor {@code List<? super List<String>[]>} satisfies this bound because
+     * {@code List[]} is not a subtype of {@code List<String>[]} (JLS 4.5.1, 4.10.3 and 5.1.9).
+     * Both candidates also fail for {@code T = List<Integer>} because {@code List<Integer>} is not a subtype of
+     * {@code List<String>} (JLS 4.10.2).
+     * </p>
+     *
+     * <p>
+     * For {@code List<? super List<? extends T>>}, mapping {@code T} to raw {@code List} gives the lower bound
+     * {@code List<? extends List>}. Neither {@code List<List<? extends List<String>>>} nor {@code List<? super List<? extends List<String>>>}
+     * satisfies this bound because {@code ? extends List<String>} does not contain {@code ? extends List} (JLS 4.5.1 and 4.10.2).
+     * Both candidates also fail for {@code T = List<Integer>} because {@code ? extends List<String>} does not contain
+     * {@code ? extends List<Integer>} (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * <p>
+     * A wildcard bound can also depend on the type arguments of an enclosing class. For example, if {@code T} maps to
+     * {@code Outer<String>.Inner}, then {@code List<Outer.Inner>} fails {@code List<? extends T>} because the raw member
+     * lacks the owner's type argument (JLS 4.5 and 4.8). The same applies to {@code Child.Inner} when
+     * {@code Child extends Outer<String>} inherits {@code Inner} (JLS 4.5.2 and 8.5).
+     * </p>
      *
      * @param typeVariableMap specifies the potential types to be assigned to the type variables, not {@code null}.
      * @return whether or not the types can be assigned to their respective type variables.
      * @throws NullPointerException Thrown if {@code typeVariableMap} is {@code null}.
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.2">JLS 4.5.2, Members and Constructors of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.3">JLS 4.10.3, Subtyping among Array Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.10">JLS 5.1.10, Capture Conversion</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-8.html#jls-8.5">JLS 8.5, Member Type Declarations</a>
      */
     public static boolean typesSatisfyVariables(final Map<TypeVariable<?>, Type> typeVariableMap) {
         Objects.requireNonNull(typeVariableMap, "typeVariableMap");
@@ -1796,7 +3158,13 @@ public class TypeUtils {
             final TypeVariable<?> typeVar = entry.getKey();
             final Type type = entry.getValue();
             for (final Type bound : getImplicitBounds(typeVar)) {
-                if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
+                if (bound instanceof ParameterizedType) {
+                    final ParameterizedType parameterizedBound = (ParameterizedType) bound;
+                    if (!isAssignable(type, parameterizedBound, typeVariableMap, AssignmentMode.DIRECT_BOUND)
+                            || hasIncompatibleTypeArgument(type, parameterizedBound, false, typeVariableMap)) {
+                        return false;
+                    }
+                } else if (!isAssignable(type, substituteTypeVariables(bound, typeVariableMap), typeVariableMap)) {
                     return false;
                 }
             }
