@@ -220,13 +220,13 @@ public class TypeUtils {
      */
     private enum RawSupertypeMode {
 
-        /** Follow the closest parent type toward the target class or interface. */
+        /** Follow the closest parent type for a wildcard check, tolerating an unsupported declaring class version. */
         NORMAL,
 
         /** Follow superclasses toward the declaring class of an inherited member. */
         OWNER,
 
-        /** Check an inherited argument after a swap, continuing past a missing or incompatible declaring class. */
+        /** Check an inherited argument after a swap, propagating an unsupported declaring class version. */
         FIXED_ARGUMENT
     }
 
@@ -1408,6 +1408,7 @@ public class TypeUtils {
      * <p>
      * A missing or incompatible declaring class does not establish that a member is raw. If the remaining inheritance path shows no
      * raw type, use the inherited class argument to reject the mismatch without following the swap again.
+     * Propagate an unsupported declaring class version because continuing to a raw superclass can restart the same swap.
      * </p>
      *
      * @param source The candidate type.
@@ -1416,6 +1417,7 @@ public class TypeUtils {
      * @param assignments The source assignments up to and including the target.
      * @param parameter The parameter being checked.
      * @return Whether the two-entry map resolves the target parameter to a class and the check finds no raw type on the inheritance path.
+     * @throws UnsupportedClassVersionError If the declaring class has an unsupported class file version.
      * @see Class#getDeclaringClass()
      * @see NoClassDefFoundError
      * @see IncompatibleClassChangeError
@@ -1435,10 +1437,15 @@ public class TypeUtils {
 
     /**
      * Tests whether the source or a supertype on the path to {@code toClass} is raw.
+     * A missing or incompatible declaring class does not establish that a member is raw.
+     * Continue along the inheritance path so that wildcard checks can use the inherited type arguments.
      *
      * @param type The source type, assignable to {@code toClass}.
      * @param toClass The target class or interface.
      * @return Whether the path to the target includes a raw type.
+     * @see Class#getDeclaringClass()
+     * @see #isAssignable(Type, Type)
+     * @see #isRawGenericClass(Type, boolean, boolean)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
      */
     private static boolean hasRawSupertype(final Type type, final Class<?> toClass) {
@@ -1457,7 +1464,7 @@ public class TypeUtils {
      * @param mode How to select the next supertype and handle an unresolved declaring class.
      * @return Whether the path contains a raw type or an owner superclass could not be resolved.
      * @see #getOwnerSuperclass(Class)
-     * @see #isRawGenericClass(Type, boolean)
+     * @see #isRawGenericClass(Type, boolean, boolean)
      * @see TypeVariable#getBounds()
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.4">JLS 4.4, Type Variables</a>
      */
@@ -1470,7 +1477,7 @@ public class TypeUtils {
         Set<Type> seen = null;
         while (true) {
             if (type instanceof Class<?> || type instanceof ParameterizedType) {
-                if (isRawGenericClass(type, mode == RawSupertypeMode.FIXED_ARGUMENT)) {
+                if (isRawGenericClass(type, !owner, mode == RawSupertypeMode.NORMAL)) {
                     return true;
                 }
                 final Class<?> cls = getRawType(type, null);
@@ -2225,15 +2232,25 @@ public class TypeUtils {
      * of the comparison, so the target can be the candidate's argument (JLS 4.5.1).
      * </p>
      *
+     * <p>
+     * Strict wildcard comparisons with variable assignments propagate declaring-class lookup failures. Continuing through
+     * the inherited arguments can otherwise repeatedly follow a cyclic assignment unrelated to the wildcard constraint.
+     * A generic parent must erase to a proper supertype of the source class before the comparison can follow it.
+     * </p>
+     *
      * @param type                The subject type to be assigned to the target type.
      * @param toParameterizedType The target parameterized type.
      * @param typeVarAssigns      A map with type variables.
      * @param mode                The assignment rules for this comparison.
      * @return {@code true} if {@code type} is assignable to {@code toParameterizedType}.
+     * @see Class#getDeclaringClass()
+     * @see Class#getGenericSuperclass()
+     * @see Class#getSuperclass()
      * @see ParameterizedType#getOwnerType()
      * @see #getTypeArguments(ParameterizedType, Class, Map)
      * @see #getSourceArgumentForSwap(ParameterizedType, Class, Map, TypeVariable)
      * @see #hasFixedSourceArgument(Type, Class, ParameterizedType, Map, TypeVariable)
+     * @see #isRawGenericClass(Type, boolean, boolean)
      * @see #isRawSourceArgument(Type, Class, ParameterizedType, Map, TypeVariable)
      * @see #isReciprocalAssignment(TypeVariable, TypeVariable)
      * @see #typesSatisfyVariables(Map)
@@ -2273,11 +2290,22 @@ public class TypeUtils {
             }
             if (type instanceof Class<?>) {
                 final Class<?> fromClass = (Class<?>) type;
-                if (isRawGenericClass(fromClass) || !isAssignable(fromClass, toClass)) {
+                final boolean allowUnresolvedOwner = typeVarAssigns == null;
+                if (isRawGenericClass(fromClass, allowUnresolvedOwner, allowUnresolvedOwner) || !isAssignable(fromClass, toClass)) {
                     return false;
                 }
-                return toClass.equals(fromClass)
-                        || isAssignable(getClosestParentType(fromClass, toClass), toParameterizedType, typeVarAssigns, AssignmentMode.STRICT);
+                if (toClass.equals(fromClass)) {
+                    return true;
+                }
+                final Type parent = getClosestParentType(fromClass, toClass);
+                if (parent == null) {
+                    // An interface can widen to Object without having a reflective superclass.
+                    return true;
+                }
+                final Class<?> parentClass = getRawType(parent, null);
+                // A cyclic or inconsistent generic signature cannot establish a proper supertype.
+                return parentClass != fromClass && isAssignable(fromClass, parentClass)
+                        && isAssignable(parent, toParameterizedType, typeVarAssigns, AssignmentMode.STRICT);
             }
             if (type instanceof ParameterizedType) {
                 final ParameterizedType fromType = (ParameterizedType) type;
@@ -2668,15 +2696,32 @@ public class TypeUtils {
 
     /**
      * Tests whether the class or one of its enclosing classes makes the type raw (JLS 4.8).
-     * When checking a wildcard upper bound or a fixed argument after a swap, an unavailable declaring class gives no evidence that the member is raw.
      *
      * @param type The type to test.
      * @param allowUnresolvedOwner Whether to stop at a missing or incompatible declaring class.
      * @return Whether the class or a non-static member's declaring class is raw.
-     * @see Class#getDeclaringClass()
-     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see #isRawGenericClass(Type, boolean, boolean)
      */
     private static boolean isRawGenericClass(final Type type, final boolean allowUnresolvedOwner) {
+        return isRawGenericClass(type, allowUnresolvedOwner, false);
+    }
+
+    /**
+     * Tests whether a class or its enclosing class is raw, subject to the caller's rules for declaring class lookup.
+     * Wildcard assignability can use inherited type arguments even when the declaring class has an unsupported class file version.
+     *
+     * @param type The type to test.
+     * @param allowUnresolvedOwner Whether to stop at a missing or incompatible declaring class.
+     * @param allowUnsupportedVersion Whether to also stop at an unsupported declaring class version.
+     * @return Whether the class or a non-static member's declaring class is raw.
+     * @see Class#getDeclaringClass()
+     * @see NoClassDefFoundError
+     * @see IncompatibleClassChangeError
+     * @see UnsupportedClassVersionError
+     * @see RawSupertypeMode#FIXED_ARGUMENT
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    private static boolean isRawGenericClass(final Type type, final boolean allowUnresolvedOwner, final boolean allowUnsupportedVersion) {
         if (!(type instanceof Class<?>)) {
             return false;
         }
@@ -2690,13 +2735,13 @@ public class TypeUtils {
         final Class<?> owner;
         try {
             owner = cls.getDeclaringClass();
-        } catch (final NoClassDefFoundError | IncompatibleClassChangeError ex) {
-            if (allowUnresolvedOwner) {
+        } catch (final NoClassDefFoundError | IncompatibleClassChangeError | UnsupportedClassVersionError ex) {
+            if (allowUnresolvedOwner && (allowUnsupportedVersion || !(ex instanceof UnsupportedClassVersionError))) {
                 return false;
             }
             throw ex;
         }
-        return isRawGenericClass(owner, allowUnresolvedOwner);
+        return isRawGenericClass(owner, allowUnresolvedOwner, allowUnsupportedVersion);
     }
 
     /**

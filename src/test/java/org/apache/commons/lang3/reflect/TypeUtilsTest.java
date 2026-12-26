@@ -1236,6 +1236,27 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Declares a lower wildcard bound on a class argument alongside swapped variables.
+     *
+     * @param <F> The first variable in the swap.
+     * @param <G> An unused parameter. The test supplies a synthetic variable for the swap.
+     * @param <V> The lower wildcard bound.
+     * @param <W> The class type to check.
+     */
+    private static class SwappedClassLowerBound<F, G, V, W extends Class<? super V>> {
+    }
+
+    /**
+     * Declares an upper wildcard bound on a class argument using a swapped variable.
+     *
+     * @param <F> The required list element type.
+     * @param <G> An unused parameter. The test supplies a synthetic variable for the swap.
+     * @param <V> The class type to check.
+     */
+    private static class SwappedClassUpperBound<F, G, V extends Class<? extends List<F>>> {
+    }
+
+    /**
      * Declares map bounds whose value type depends on a swapped variable.
      *
      * @param <F> The variable swapped with the key parameter of {@link Map}.
@@ -1367,6 +1388,48 @@ class TypeUtilsTest<B> extends AbstractLangTest {
              * Inherits {@code List<Integer>} even when the owner is unavailable at run time.
              */
             class IntegerList extends ArrayList<Integer> {
+                private static final long serialVersionUID = 1L;
+            }
+
+            /**
+             * Adds an intermediate declaring class between a list member and {@code ListOwner}.
+             */
+            class Middle {
+                /**
+                 * Inherits a fixed element type independently of both declaring classes.
+                 */
+                class IntegerList extends ArrayList<Integer> {
+                    private static final long serialVersionUID = 1L;
+                }
+            }
+
+            /**
+             * Uses a raw list as a fixed element type without making the superclass raw.
+             */
+            class RawElementList extends ArrayList<List> {
+                private static final long serialVersionUID = 1L;
+            }
+
+            /**
+             * Inherits a raw list superclass whose element type is unspecified.
+             */
+            class RawList extends ArrayList {
+                private static final long serialVersionUID = 1L;
+            }
+
+            /**
+             * Inherits through raw {@link Owner}, whose generic superclass is {@code ArrayList<Integer>}.
+             *
+             * @see TypeUtilsTest#testTypesSatisfyVariablesSwappedListBoundClassUnsupportedOwnerVersion(boolean)
+             */
+            class RawParentList extends Owner {
+                private static final long serialVersionUID = 1L;
+            }
+
+            /**
+             * Inherits through raw {@link RawElements}, erasing its nested element type.
+             */
+            class RawSuperList extends RawElements {
                 private static final long serialVersionUID = 1L;
             }
         }
@@ -1595,6 +1658,28 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Checks wildcard containment for a member class {@code M} that inherits {@code List<Integer>}.
+     *
+     * <p>
+     * Assigning {@code List<M>} to {@code List<? extends List<E>>} and assigning {@code List<List<E>>} to {@code List<? super M>}
+     * both require {@code M} to be a subtype of {@code List<E>}. Only {@code E = Integer} satisfies that requirement.
+     * </p>
+     *
+     * @param member The member class whose declaring class cannot be resolved.
+     * @param element The element type {@code E} of the nested list.
+     * @param upper Whether to test the upper-bounded wildcard.
+     * @see TypeUtils#isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    private static void assertNestedWildcardAssignment(final Class<?> member, final Class<?> element, final boolean upper) {
+        final Type list = TypeUtils.parameterize(List.class, element);
+        final Type source = TypeUtils.parameterize(List.class, upper ? member : list);
+        final Type target = upper ? listExtending(list) : TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(member).build());
+        assertEquals(element == Integer.class, TypeUtils.isAssignable(source, target));
+    }
+
+    /**
      * Checks that {@code VersionedBox<? extends List>} still satisfies its bound when reflection cannot resolve the declared bound of {@code E}.
      * At compile time, {@code VersionedList<Integer>} makes the capture a subtype of {@code List<? extends Number>}.
      *
@@ -1703,6 +1788,63 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see UnsupportedClassVersionError
      */
     private static Class<?> loadWithUnsupportedDependency(final Class<?> type, final Class<?> dependency) throws IOException {
+        return newUnsupportedDependencyLoader(dependency).define(classBytes(type));
+    }
+
+    /**
+     * Loads a list member and verifies that its intermediate declaring class has an unsupported outer owner.
+     *
+     * @return The member inheriting {@code List<Integer>}.
+     * @throws IOException If reading a fixture class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     * @see #newUnsupportedDependencyLoader(Class)
+     */
+    private static Class<?> memberWithUnsupportedOuterVersion() throws IOException {
+        final FixtureClassLoader loader = newUnsupportedDependencyLoader(WildcardUpperBounds.ListOwner.class);
+        final Class<?> middle = loader.define(classBytes(WildcardUpperBounds.ListOwner.Middle.class));
+        final Class<?> member = loader.define(classBytes(WildcardUpperBounds.ListOwner.Middle.IntegerList.class));
+        assertThrowsExactly(UnsupportedClassVersionError.class, middle::getDeclaringClass);
+        return member;
+    }
+
+    /**
+     * Creates an isolated loader that rejects a dependency during declaring-class lookup.
+     *
+     * @param dependency The declaring class that cannot be resolved.
+     * @param error The expected declaring-class lookup failure.
+     * @return The loader for the test fixtures.
+     * @see Class#getDeclaringClass()
+     * @see NoClassDefFoundError
+     * @see IncompatibleClassChangeError
+     * @see UnsupportedClassVersionError
+     */
+    private static FixtureClassLoader newUnavailableDependencyLoader(final Class<?> dependency, final Class<? extends LinkageError> error) {
+        return new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(dependency.getName())) {
+                    if (error == IncompatibleClassChangeError.class) {
+                        throw new IncompatibleClassChangeError(name);
+                    }
+                    if (error == UnsupportedClassVersionError.class) {
+                        throw new UnsupportedClassVersionError(name);
+                    }
+                }
+                return super.findClass(name);
+            }
+        };
+    }
+
+    /**
+     * Creates an isolated loader that rejects one dependency as compiled for a newer Java version.
+     *
+     * @param dependency The class whose version the loader rejects.
+     * @return The loader for the test fixtures.
+     * @see UnsupportedClassVersionError
+     * @see FixtureClassLoader#define(byte[])
+     */
+    private static FixtureClassLoader newUnsupportedDependencyLoader(final Class<?> dependency) {
         return new FixtureClassLoader() {
             @Override
             protected Class<?> findClass(final String name) throws ClassNotFoundException {
@@ -1711,7 +1853,7 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 }
                 return super.findClass(name);
             }
-        }.define(classBytes(type));
+        };
     }
 
     /**
@@ -1895,6 +2037,24 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return writer.toByteArray();
     }
 
+    /**
+     * Generates a non-static member with a cyclic generic superclass signature and {@code ArrayList} as its actual superclass.
+     *
+     * @param name The internal member class name under {@code CyclicOwner}.
+     * @param genericParent The internal class name used as its generic superclass.
+     * @return The class file bytes.
+     * @see Class#getSuperclass()
+     * @see Class#getGenericSuperclass()
+     * @see ClassWriter#visitInnerClass(String, String, String, int)
+     */
+    private static byte[] cyclicMemberBytes(final String name, final String genericParent) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, name, "L" + genericParent + ";", "java/util/ArrayList", null);
+        writer.visitInnerClass(name, "CyclicOwner", name.substring(name.indexOf('$') + 1), Opcodes.ACC_PUBLIC);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     static Stream<Arguments> testHashCodeMatchesJdk() {
         final Type variable = HashCodeTypes.class.getTypeParameters()[0];
         final Type array = TypeUtils.genericArrayType(variable);
@@ -2013,6 +2173,75 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of("rawList", "strings", true),
                 Arguments.of("rawArrayList", "strings", true),
                 Arguments.of("rawListArray", "stringListArray", true));
+    }
+
+    /**
+     * Supplies both cyclic superclass signatures, both wildcard directions, and all three declaring-class lookup failures.
+     *
+     * @return The lookup failure, whether the signature involves two classes, and whether to test an upper wildcard bound.
+     * @see #testIsAssignableNestedWildcardCyclicSuperclass(Class, boolean, boolean)
+     */
+    static Stream<Arguments> testIsAssignableNestedWildcardCyclicSuperclass() {
+        return Stream.of(NoClassDefFoundError.class, IncompatibleClassChangeError.class, UnsupportedClassVersionError.class)
+                .flatMap(error -> Stream.of(
+                        Arguments.of(error, false, false),
+                        Arguments.of(error, false, true),
+                        Arguments.of(error, true, false),
+                        Arguments.of(error, true, true)));
+    }
+
+    /**
+     * Supplies matching and mismatched list element types for both wildcard directions.
+     *
+     * @return The list element type and whether to test the upper-bounded wildcard.
+     * @see #assertNestedWildcardAssignment(Class, Class, boolean)
+     */
+    static Stream<Arguments> testIsAssignableNestedWildcardBounds() {
+        return Stream.of(
+                Arguments.of(Integer.class, true),
+                Arguments.of(String.class, true),
+                Arguments.of(Integer.class, false),
+                Arguments.of(String.class, false));
+    }
+
+    /**
+     * Supplies declaring-class lookup failures for both wildcard directions with a raw superclass.
+     *
+     * @return The lookup failure and whether to test an upper wildcard bound.
+     * @see #testIsAssignableNestedWildcardRawSuperclassUnavailableOwner(Class, boolean)
+     */
+    static Stream<Arguments> testIsAssignableNestedWildcardRawSuperclassUnavailableOwner() {
+        return Stream.of(NoClassDefFoundError.class, IncompatibleClassChangeError.class, UnsupportedClassVersionError.class)
+                .flatMap(error -> Stream.of(Arguments.of(error, false), Arguments.of(error, true)));
+    }
+
+    /**
+     * Supplies wildcard targets for a member class that inherits {@code List<Integer>}.
+     *
+     * @return The target list type and whether it accepts the inherited element type.
+     * @see #testIsAssignableWildcardHiddenMember(Type, boolean)
+     * @see #testIsAssignableWildcardMissingOwner(Type, boolean)
+     * @see #testIsAssignableWildcardUnsupportedOwnerVersion(Type, boolean)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    static Stream<Arguments> testIsAssignableWildcardListTargets() {
+        return Stream.of(
+                Arguments.of(TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL), true),
+                Arguments.of(listExtending(Number.class), true),
+                Arguments.of(listExtending(String.class), false));
+    }
+
+    /**
+     * Supplies a raw element type and a raw superclass for each declaring-class lookup failure.
+     *
+     * @return The lookup failure, source declaration, and expected assignability.
+     * @see #testIsAssignableWildcardRawSuperclassUnavailableOwner(Class, Class, boolean)
+     */
+    static Stream<Arguments> testIsAssignableWildcardRawSuperclassUnavailableOwner() {
+        return Stream.of(NoClassDefFoundError.class, IncompatibleClassChangeError.class, UnsupportedClassVersionError.class)
+                .flatMap(error -> Stream.of(
+                        Arguments.of(error, WildcardUpperBounds.ListOwner.RawElementList.class, false),
+                        Arguments.of(error, WildcardUpperBounds.ListOwner.RawSuperList.class, true)));
     }
 
     static Stream<Arguments> testNormalizeUpperBoundsEquivalentTypes() throws NoSuchFieldException {
@@ -2727,6 +2956,17 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         return Stream.of(TypeNotPresentException.class, MalformedParameterizedTypeException.class).flatMap(failure -> Stream.of(
                 Arguments.of(failure, false),
                 Arguments.of(failure, true)));
+    }
+
+    /**
+     * Supplies declaring-class lookup failures for both directions of a class wildcard bound.
+     *
+     * @return The declaring-class failure and whether to test the upper wildcard bound.
+     * @see #testTypesSatisfyVariablesSwappedClassWildcardUnavailableOwner(Class, boolean)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedClassWildcardUnavailableOwner() {
+        return Stream.of(NoClassDefFoundError.class, IncompatibleClassChangeError.class, UnsupportedClassVersionError.class)
+                .flatMap(error -> Stream.of(Arguments.of(error, true), Arguments.of(error, false)));
     }
 
     /**
@@ -4201,6 +4441,176 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests wildcard assignability when a member's generic superclass signature refers back to itself or forms a cycle with another class.
+     *
+     * <p>
+     * These signatures cannot be declared in Java source. The generated classes actually extend {@code ArrayList},
+     * and reflection exposes the cyclic signatures independently of that superclass. The signatures do not establish
+     * the subtype relationship required by either wildcard bound.
+     * </p>
+     *
+     * @param error The declaring-class lookup failure.
+     * @param mutual Whether the signatures involve two classes.
+     * @param upper Whether to test the upper wildcard bound.
+     * @throws ClassNotFoundException If the generated member cannot be loaded.
+     * @see Class#getSuperclass()
+     * @see Class#getGenericSuperclass()
+     * @see Class#getDeclaringClass()
+     * @see #cyclicMemberBytes(String, String)
+     * @see TypeUtils#isAssignable(Type, Type)
+     */
+    @ParameterizedTest(name = "[{index}] error = {0}, mutual = {1}, upper = {2}")
+    @MethodSource
+    void testIsAssignableNestedWildcardCyclicSuperclass(final Class<? extends LinkageError> error, final boolean mutual, final boolean upper)
+            throws ClassNotFoundException {
+        final String first = "CyclicOwner$First";
+        final String second = "CyclicOwner$Second";
+        final FixtureClassLoader loader = new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(first) || name.equals(second)) {
+                    final String parent = mutual && name.equals(first) ? second : first;
+                    return define(cyclicMemberBytes(name, parent));
+                }
+                if (name.equals("CyclicOwner")) {
+                    if (error == IncompatibleClassChangeError.class) {
+                        throw new IncompatibleClassChangeError(name);
+                    }
+                    if (error == UnsupportedClassVersionError.class) {
+                        throw new UnsupportedClassVersionError(name);
+                    }
+                }
+                return super.findClass(name);
+            }
+        };
+        final Class<?> member = loader.loadClass(first);
+        final Class<?> parent = mutual ? loader.loadClass(second) : member;
+        assertSame(ArrayList.class, member.getSuperclass());
+        assertSame(parent, member.getGenericSuperclass());
+        assertSame(member, parent.getGenericSuperclass());
+        final Type integers = TypeUtils.parameterize(List.class, Integer.class);
+        final Type source = TypeUtils.parameterize(List.class, upper ? member : integers);
+        final Type target = upper ? listExtending(integers) : TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(member).build());
+        assertFalse(TypeUtils.isAssignable(source, target));
+        assertThrowsExactly(error, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests nested wildcard bounds when looking up a hidden member's declaring class throws {@link IncompatibleClassChangeError}.
+     *
+     * @param element The element type of the nested list.
+     * @param upper Whether to test the upper-bounded wildcard.
+     * @throws IOException If reading the member class fails.
+     * @throws ReflectiveOperationException If defining the hidden class fails.
+     * @see Class#getDeclaringClass()
+     * @see #hiddenIntegerList()
+     * @see #assertNestedWildcardAssignment(Class, Class, boolean)
+     */
+    @EnabledForJreRange(min = JRE.JAVA_15)
+    @ParameterizedTest(name = "[{index}] element = {0}, upper = {1}")
+    @MethodSource("testIsAssignableNestedWildcardBounds")
+    void testIsAssignableNestedWildcardHiddenMember(final Class<?> element, final boolean upper) throws IOException, ReflectiveOperationException {
+        assertNestedWildcardAssignment(hiddenIntegerList(), element, upper);
+    }
+
+    /**
+     * Tests both wildcard directions when comparing a non-generic interface with a synthetic parameterized {@code Object}.
+     * The interface has no reflective superclass and remains a subtype of {@code Object}.
+     *
+     * @param upper Whether to test the upper wildcard bound.
+     * @see Class#getGenericSuperclass()
+     * @see TypeUtils#parameterize(Class, Type...)
+     * @see TypeUtils#isAssignable(Type, Type)
+     */
+    @ParameterizedTest(name = "[{index}] upper = {0}")
+    @ValueSource(booleans = { false, true })
+    void testIsAssignableNestedWildcardInterfaceToParameterizedObject(final boolean upper) {
+        final Type object = TypeUtils.parameterize(Object.class);
+        final Type source = TypeUtils.parameterize(List.class, upper ? Serializable.class : object);
+        final Type target = upper ? listExtending(object)
+                : TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(Serializable.class).build());
+        assertNull(Serializable.class.getGenericSuperclass());
+        assertTrue(TypeUtils.isAssignable(source, target));
+    }
+
+    /**
+     * Tests nested wildcard bounds when looking up a member's missing declaring class throws {@link NoClassDefFoundError}.
+     *
+     * @param element The element type of the nested list.
+     * @param upper Whether to test the upper-bounded wildcard.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see WildcardUpperBounds.ListOwner.IntegerList
+     * @see #assertNestedWildcardAssignment(Class, Class, boolean)
+     */
+    @ParameterizedTest(name = "[{index}] element = {0}, upper = {1}")
+    @MethodSource("testIsAssignableNestedWildcardBounds")
+    void testIsAssignableNestedWildcardMissingOwner(final Class<?> element, final boolean upper) throws IOException {
+        final Class<?> member = new FixtureClassLoader().define(classBytes(WildcardUpperBounds.ListOwner.IntegerList.class));
+        assertNestedWildcardAssignment(member, element, upper);
+    }
+
+    /**
+     * Tests that an unavailable declaring class does not allow unchecked conversion inside a wildcard bound.
+     * The member extends raw {@code ArrayList}, which is not a subtype of {@code List<Integer>}.
+     *
+     * @param error The declaring-class lookup failure.
+     * @param upper Whether to test the upper wildcard bound.
+     * @throws IOException If reading the member fixture fails.
+     * @see Class#getDeclaringClass()
+     * @see TypeUtils#isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @ParameterizedTest(name = "[{index}] error = {0}, upper = {1}")
+    @MethodSource
+    void testIsAssignableNestedWildcardRawSuperclassUnavailableOwner(final Class<? extends LinkageError> error, final boolean upper) throws IOException {
+        final FixtureClassLoader loader = newUnavailableDependencyLoader(WildcardUpperBounds.ListOwner.class, error);
+        final Class<?> member = loader.define(classBytes(WildcardUpperBounds.ListOwner.RawList.class));
+        final Type integers = TypeUtils.parameterize(List.class, Integer.class);
+        final Type source = TypeUtils.parameterize(List.class, upper ? member : integers);
+        final Type target = upper ? listExtending(integers) : TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(member).build());
+        assertFalse(TypeUtils.isAssignable(source, target));
+        assertThrowsExactly(error, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests nested wildcard bounds through an intermediate declaring class whose outer class has an unsupported version.
+     *
+     * @param element The element type of the nested list.
+     * @param upper Whether to test the upper wildcard bound.
+     * @throws IOException If reading a fixture class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     * @see #memberWithUnsupportedOuterVersion()
+     * @see #assertNestedWildcardAssignment(Class, Class, boolean)
+     */
+    @ParameterizedTest(name = "[{index}] element = {0}, upper = {1}")
+    @MethodSource("testIsAssignableNestedWildcardBounds")
+    void testIsAssignableNestedWildcardUnsupportedOutermostOwnerVersion(final Class<?> element, final boolean upper) throws IOException {
+        assertNestedWildcardAssignment(memberWithUnsupportedOuterVersion(), element, upper);
+    }
+
+    /**
+     * Tests nested wildcard bounds when the member's declaring class has an unsupported class file version.
+     *
+     * @param element The element type of the nested list.
+     * @param upper Whether to test the upper-bounded wildcard.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     * @see #loadWithUnsupportedDependency(Class, Class)
+     * @see #assertNestedWildcardAssignment(Class, Class, boolean)
+     */
+    @ParameterizedTest(name = "[{index}] element = {0}, upper = {1}")
+    @MethodSource("testIsAssignableNestedWildcardBounds")
+    void testIsAssignableNestedWildcardUnsupportedOwnerVersion(final Class<?> element, final boolean upper) throws IOException {
+        final Class<?> member = loadWithUnsupportedDependency(WildcardUpperBounds.ListOwner.IntegerList.class, WildcardUpperBounds.ListOwner.class);
+        assertNestedWildcardAssignment(member, element, upper);
+        assertThrows(UnsupportedClassVersionError.class, member::getDeclaringClass);
+    }
+
+    /**
      * Tests that checking an array type against a wildcard upper bound does not box primitive array components.
      *
      * <p>
@@ -4310,6 +4720,107 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         // A parameterized source retains its type arguments (JLS 4.10.2).
         assertFalse(TypeUtils.isAssignable(TypeUtils.parameterize(RawElements.class, Integer.class), extendsStrings));
         assertTrue(TypeUtils.isAssignable(TypeUtils.parameterize(RawElements.class, String.class), extendsStrings));
+    }
+
+    /**
+     * Tests wildcard assignability when looking up a hidden member's declaring class throws {@link IncompatibleClassChangeError}.
+     *
+     * @param target The target list type.
+     * @param expected Whether the target accepts {@code List<Integer>}.
+     * @throws IOException If reading the member class fails.
+     * @throws ReflectiveOperationException If defining the hidden class fails.
+     * @see Class#getDeclaringClass()
+     * @see #hiddenIntegerList()
+     * @see TypeUtils#isAssignable(Type, Type)
+     */
+    @EnabledForJreRange(min = JRE.JAVA_15)
+    @ParameterizedTest
+    @MethodSource("testIsAssignableWildcardListTargets")
+    void testIsAssignableWildcardHiddenMember(final Type target, final boolean expected) throws IOException, ReflectiveOperationException {
+        assertEquals(expected, TypeUtils.isAssignable(hiddenIntegerList(), target));
+    }
+
+    /**
+     * Tests wildcard assignability when looking up a member's missing declaring class throws {@link NoClassDefFoundError}.
+     *
+     * @param target The target list type.
+     * @param expected Whether the target accepts {@code List<Integer>}.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see WildcardUpperBounds.ListOwner.IntegerList
+     * @see TypeUtils#isAssignable(Type, Type)
+     */
+    @ParameterizedTest
+    @MethodSource("testIsAssignableWildcardListTargets")
+    void testIsAssignableWildcardMissingOwner(final Type target, final boolean expected) throws IOException {
+        final Class<?> member = new FixtureClassLoader().define(classBytes(WildcardUpperBounds.ListOwner.IntegerList.class));
+        assertEquals(expected, TypeUtils.isAssignable(member, target));
+    }
+
+    /**
+     * Tests that raw-supertype detection continues after a declaring-class lookup failure.
+     *
+     * <p>
+     * {@code ArrayList<List>} retains a fixed raw element type, which does not satisfy {@code List<? extends List<String>>}.
+     * A raw {@code RawElements} superclass erases its inherited element type, allowing unchecked conversion to the target.
+     * </p>
+     *
+     * @param error The declaring-class lookup failure.
+     * @param declaration The class inheriting a raw element type or a raw superclass.
+     * @param expected Whether the candidate satisfies the wildcard target.
+     * @throws IOException If reading a fixture class fails.
+     * @see Class#getDeclaringClass()
+     * @see RawElements
+     * @see TypeUtils#isAssignable(Type, Type)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @ParameterizedTest(name = "[{index}] error = {0}, declaration = {1}, expected = {2}")
+    @MethodSource
+    void testIsAssignableWildcardRawSuperclassUnavailableOwner(final Class<? extends LinkageError> error, final Class<?> declaration,
+            final boolean expected) throws IOException {
+        final FixtureClassLoader loader = newUnavailableDependencyLoader(WildcardUpperBounds.ListOwner.class, error);
+        loader.define(classBytes(RawElements.class));
+        final Class<?> member = loader.define(classBytes(declaration));
+        final Type strings = TypeUtils.parameterize(List.class, String.class);
+        assertEquals(expected, TypeUtils.isAssignable(member, listExtending(strings)));
+        assertThrowsExactly(error, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests wildcard assignability through an intermediate declaring class whose outer class has an unsupported version.
+     *
+     * @param target The target list type.
+     * @param expected Whether the target accepts {@code List<Integer>}.
+     * @throws IOException If reading a fixture class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     * @see #memberWithUnsupportedOuterVersion()
+     * @see TypeUtils#isAssignable(Type, Type)
+     */
+    @ParameterizedTest
+    @MethodSource("testIsAssignableWildcardListTargets")
+    void testIsAssignableWildcardUnsupportedOutermostOwnerVersion(final Type target, final boolean expected) throws IOException {
+        assertEquals(expected, TypeUtils.isAssignable(memberWithUnsupportedOuterVersion(), target));
+    }
+
+    /**
+     * Tests wildcard assignability when the member's declaring class has an unsupported class file version.
+     *
+     * @param target The target list type.
+     * @param expected Whether the target accepts {@code List<Integer>}.
+     * @throws IOException If reading the member class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     * @see #loadWithUnsupportedDependency(Class, Class)
+     * @see TypeUtils#isAssignable(Type, Type)
+     */
+    @ParameterizedTest
+    @MethodSource("testIsAssignableWildcardListTargets")
+    void testIsAssignableWildcardUnsupportedOwnerVersion(final Type target, final boolean expected) throws IOException {
+        final Class<?> member = loadWithUnsupportedDependency(WildcardUpperBounds.ListOwner.IntegerList.class, WildcardUpperBounds.ListOwner.class);
+        assertEquals(expected, TypeUtils.isAssignable(member, target));
+        assertThrows(UnsupportedClassVersionError.class, member::getDeclaringClass);
     }
 
     @Test
@@ -7379,6 +7890,91 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         addSwappedVariables(assignments, variables[0]);
         assignments.put(variables[3], candidate);
         assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+        assertThrowsExactly(error, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests that a swapped list bound propagates an unsupported declaring class version for a member or its subclass.
+     *
+     * <p>
+     * The member extends raw {@code Owner}. If the declaring class lookup failure is ignored, the raw superclass prevents
+     * the inherited element type from resolving the mismatch, and the lookup repeats the same swap.
+     * </p>
+     *
+     * @param inherited Whether to use a subclass of the member as the candidate.
+     * @throws IOException If reading a fixture class fails.
+     * @see Class#getDeclaringClass()
+     * @see UnsupportedClassVersionError
+     * @see WildcardUpperBounds.ListOwner.RawParentList
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.8">JLS 4.8, Raw Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] inherited = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesSwappedListBoundClassUnsupportedOwnerVersion(final boolean inherited) throws IOException {
+        final FixtureClassLoader loader = newUnsupportedDependencyLoader(WildcardUpperBounds.ListOwner.class);
+        loader.define(classBytes(WildcardUpperBounds.Owner.class));
+        final Class<?> member = loader.define(classBytes(WildcardUpperBounds.ListOwner.RawParentList.class));
+        final String parent = member.getName().replace('.', '/');
+        final Class<?> candidate = inherited ? loader.define(subclassBytes(parent + "Child", parent, null)) : member;
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        assignments.put(variables[3], candidate);
+        assertThrowsExactly(UnsupportedClassVersionError.class, () -> TypeUtils.typesSatisfyVariables(assignments));
+        assertThrowsExactly(UnsupportedClassVersionError.class, member::getDeclaringClass);
+    }
+
+    /**
+     * Tests that mapped class wildcard bounds propagate declaring-class lookup failures before repeatedly following swapped variables.
+     *
+     * <p>
+     * For an upper wildcard bound, {@code F} is swapped and {@code V} maps to {@code Class<M>} in
+     * {@code V extends Class<? extends List<F>>}. For a lower wildcard bound, {@code V} maps to {@code M} and {@code W} maps to
+     * {@code Class<List<F>>} in {@code W extends Class<? super V>}. The member {@code M} inherits {@code List<Integer>}.
+     * The bounded swap fixture makes repeated resolution fail promptly.
+     * </p>
+     *
+     * @param error The expected declaring-class lookup failure.
+     * @param upper Whether to test the upper wildcard bound.
+     * @throws IOException If reading the member fixture fails.
+     * @see Class#getDeclaringClass()
+     * @see NoClassDefFoundError
+     * @see IncompatibleClassChangeError
+     * @see UnsupportedClassVersionError
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] error = {0}, upper = {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedClassWildcardUnavailableOwner(final Class<? extends LinkageError> error, final boolean upper) throws IOException {
+        final FixtureClassLoader loader = new FixtureClassLoader() {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(WildcardUpperBounds.ListOwner.class.getName())) {
+                    if (error == IncompatibleClassChangeError.class) {
+                        throw new IncompatibleClassChangeError(name);
+                    }
+                    if (error == UnsupportedClassVersionError.class) {
+                        throw new UnsupportedClassVersionError(name);
+                    }
+                }
+                return super.findClass(name);
+            }
+        };
+        final Class<?> member = loader.define(classBytes(WildcardUpperBounds.ListOwner.IntegerList.class));
+        final TypeVariable<?>[] variables = (upper ? SwappedClassUpperBound.class : SwappedClassLowerBound.class).getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        if (upper) {
+            assignments.put(variables[2], TypeUtils.parameterize(Class.class, member));
+        } else {
+            assignments.put(variables[2], member);
+            assignments.put(variables[3], TypeUtils.parameterize(Class.class, TypeUtils.parameterize(List.class, variables[0])));
+        }
+        assertThrowsExactly(error, () -> TypeUtils.typesSatisfyVariables(assignments));
         assertThrowsExactly(error, member::getDeclaringClass);
     }
 
