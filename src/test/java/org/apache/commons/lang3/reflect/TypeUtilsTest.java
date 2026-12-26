@@ -1729,6 +1729,23 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      */
     private static TypeVariable<?> newTypeVariable(final String name, final Type bound, final Supplier<SecurityException> declarationFailure,
             final IntSupplier hash) {
+        return newTypeVariable(name, bound, declarationFailure, hash, TypeUtilsTest.class);
+    }
+
+    /**
+     * Creates a synthetic type variable for the given declaring class.
+     *
+     * @param name The variable name.
+     * @param bound The declared upper bound.
+     * @param declarationFailure The supplier of an exception for a declaration read, or of {@code null} to permit access.
+     * @param hash The hash code supplier.
+     * @param declaration The class declaring the variable.
+     * @return The synthetic variable.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     */
+    private static TypeVariable<?> newTypeVariable(final String name, final Type bound, final Supplier<SecurityException> declarationFailure,
+            final IntSupplier hash, final Class<?> declaration) {
         return (TypeVariable<?>) Proxy.newProxyInstance(TypeUtilsTest.class.getClassLoader(), new Class<?>[] { TypeVariable.class }, (proxy, method, args) -> {
             switch (method.getName()) {
             case "getName":
@@ -1743,13 +1760,13 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 if (failure != null) {
                     throw failure;
                 }
-                return TypeUtilsTest.class;
+                return declaration;
             case "equals":
                 if (!(args[0] instanceof TypeVariable<?>)) {
                     return false;
                 }
                 final TypeVariable<?> other = (TypeVariable<?>) args[0];
-                return other.getGenericDeclaration() == TypeUtilsTest.class && name.equals(other.getName());
+                return other.getGenericDeclaration() == declaration && name.equals(other.getName());
             default:
                 throw new AssertionError(method);
             }
@@ -5497,6 +5514,39 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that comparing an inherited list argument does not follow a swap involving the subtype's parameter.
+     *
+     * <p>
+     * {@code FirstList<X, Y>} inherits {@code List<X>} (JLS 4.10.2). Once the inherited element is known, the target
+     * {@code List} has no separate parameter {@code X} to compare. Substituting {@code List<String>} for {@code T} gives the
+     * lower bound {@code List<? extends List<String>>}, which is a subtype of {@code List<?>} but not of
+     * {@code List<? extends String>} (JLS 4.5 and 4.5.1).
+     * </p>
+     *
+     * @param wildcard Whether the candidate uses a lower-bounded wildcard.
+     * @param valid Whether to use {@code List<?>} instead of {@code List<? extends String>} in the inherited argument.
+     * @see WildcardUpperBounds.FirstList
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] wildcard = {0}, valid = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesDependentListBoundsSwappedArgumentsInherited(final boolean wildcard, final boolean valid) {
+        final TypeVariable<?>[] variables = DependentListBounds.class.getTypeParameters();
+        final Type nested = valid ? TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL) : listExtending(String.class);
+        final Type element = wildcard ? TypeUtils.wildcardType().withLowerBounds(nested).build() : nested;
+        final Class<?> source = WildcardUpperBounds.FirstList.class;
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], TypeUtils.parameterize(List.class, String.class));
+        assignments.put(variables[2], TypeUtils.parameterize(source, element, Object.class));
+        addSwappedVariables(assignments, source.getTypeParameters()[0]);
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
      * Tests that unrelated swapped variables do not affect validation of a nested lower bound.
      *
      * <p>
@@ -6658,6 +6708,86 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that resolving a direct or inherited list argument avoids an unnecessary comparison with a restricted variable.
+     *
+     * <p>
+     * Commons Lang resolves the element type through {@code E -> Y -> Z -> String}. Comparing {@code E} with {@code Z}
+     * would require access to the restricted declaration of {@code Z}. Comparing only adjacent variables lets resolution
+     * reach {@code String} and reject an {@code Integer} element.
+     * </p>
+     *
+     * @param inherited Whether to supply the element through {@link ArrayList} instead of {@link List}.
+     * @param valid Whether to supply {@link String} instead of {@link Integer}.
+     * @see ChainedListBound
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier, Class)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see SecurityException
+     */
+    @ParameterizedTest(name = "[{index}] inherited = {0}, valid = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesRestrictedListArgument(final boolean inherited, final boolean valid) {
+        final TypeVariable<?> parameter = List.class.getTypeParameters()[0];
+        final TypeVariable<?> e = newTypeVariable(parameter.getName(), Object.class, () -> null, parameter::hashCode, List.class);
+        final TypeVariable<?> y = newTypeVariable("Y", Object.class, false);
+        final TypeVariable<?> z = newTypeVariable("Z", Object.class, true);
+        assertEquals(e, parameter);
+        assertThrows(SecurityException.class, () -> e.equals(z));
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(e, y);
+        assignments.put(y, z);
+        assignments.put(z, String.class);
+        assignments.put(variables[0], y);
+        assignments.put(variables[3], TypeUtils.parameterize(inherited ? ArrayList.class : List.class, valid ? String.class : Integer.class));
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that checking for a swap does not read a variable's declaration twice when resolving an inherited list argument.
+     *
+     * <p>
+     * For {@code E -> Y -> Z -> String}, comparing {@code Y} with {@code E} reads the declaration of {@code E}.
+     * For {@code E -> Y -> Z -> W -> String}, comparing {@code W} with {@code Z} reads the declaration of {@code Z}.
+     * Comparing {@code E} with {@code Z} in advance would consume the only permitted read of {@code Z}.
+     * In both cases the element parameter of {@code ArrayList} resolves to {@code String}.
+     * </p>
+     *
+     * @param restrictZ Whether to restrict the declaration of {@code Z} in the longer chain or {@code E} in the shorter chain.
+     * @param valid Whether to supply {@link String} instead of {@link Integer}.
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier, Class)
+     * @see #testTypesSatisfyVariablesRestrictedListArgument(boolean, boolean)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see SecurityException
+     */
+    @ParameterizedTest(name = "[{index}] restrictZ = {0}, valid = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesRestrictedListArgumentRepeatedAccess(final boolean restrictZ, final boolean valid) {
+        final AtomicInteger reads = new AtomicInteger();
+        final Supplier<SecurityException> once = () -> reads.incrementAndGet() == 1 ? null : new SecurityException("Repeated declaration access");
+        final Supplier<SecurityException> unrestricted = () -> null;
+        final TypeVariable<?> parameter = ArrayList.class.getTypeParameters()[0];
+        final TypeVariable<?> e = newTypeVariable(parameter.getName(), Object.class, restrictZ ? unrestricted : once, parameter::hashCode, ArrayList.class);
+        final TypeVariable<?> y = newTypeVariable("Y", Object.class, false);
+        final TypeVariable<?> z = newTypeVariable("Z", Object.class, restrictZ ? once : unrestricted, "Z"::hashCode);
+        final TypeVariable<?> p = newTypeVariable("P", TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL), false);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(e, y);
+        assignments.put(y, z);
+        if (restrictZ) {
+            final TypeVariable<?> w = newTypeVariable("W", Object.class, false);
+            assignments.put(z, w);
+            assignments.put(w, String.class);
+        } else {
+            assignments.put(z, String.class);
+        }
+        assignments.put(p, TypeUtils.parameterize(ArrayList.class, valid ? String.class : Integer.class));
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+        assertEquals(1, reads.get());
+    }
+
+    /**
      * Tests that rotating three type arguments preserves dependent lower and upper bounds.
      *
      * <p>
@@ -6798,6 +6928,54 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesSwappedArguments(final String field) throws NoSuchFieldException {
         final ParameterizedType type = (ParameterizedType) Swap.class.getDeclaredField(field).getGenericType();
         assertTrue(TypeUtils.typesSatisfyVariables(TypeUtils.getTypeArguments(type)), type::toString);
+    }
+
+    /**
+     * Tests that a swap involving the element parameter of {@link ArrayList} does not prevent checking the inherited list argument.
+     *
+     * <p>
+     * {@code ArrayList<String>} inherits {@code List<String>}, which satisfies {@code List<?>} (JLS 4.5.1 and 4.10.2).
+     * When {@code E -> Y -> E} returns the same instance of {@code E}, the swap can be recognized without reading the
+     * restricted declaration of {@code Y}. When it returns a distinct but equal instance, resolution must still terminate.
+     * </p>
+     *
+     * @param sameInstance Whether the swap returns the original instance of {@code E} with access to {@code Y}'s declaration denied.
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier, Class)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#getTypeArguments(Type, Class)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see SecurityException
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] sameInstance = {0}")
+    @ValueSource(booleans = { true, false })
+    void testTypesSatisfyVariablesSwappedInheritedListArgument(final boolean sameInstance) {
+        final TypeVariable<?> parameter = ArrayList.class.getTypeParameters()[0];
+        final TypeVariable<?> e = newTypeVariable(parameter.getName(), Object.class, () -> null, parameter::hashCode, ArrayList.class);
+        final AtomicInteger calls = new AtomicInteger();
+        final TypeVariable<?> y = newTypeVariable("Y", Object.class, sameInstance, () -> {
+            // Fail promptly if resolution keeps following the swap.
+            assertTrue(calls.incrementAndGet() < 100, "Repeatedly resolving swapped variables");
+            return "Y".hashCode();
+        });
+        final TypeVariable<?> replacement;
+        if (sameInstance) {
+            replacement = e;
+            assertThrows(SecurityException.class, () -> e.equals(y));
+        } else {
+            replacement = newTypeVariable(parameter.getName(), Object.class, () -> null, parameter::hashCode, ArrayList.class);
+            assertNotSame(e, replacement);
+            assertEquals(e, replacement);
+        }
+        final Type candidate = TypeUtils.parameterize(ArrayList.class, String.class);
+        assertEquals(String.class, TypeUtils.getTypeArguments(candidate, List.class).get(e));
+        final TypeVariable<?> p = newTypeVariable("P", TypeUtils.parameterize(List.class, TypeUtils.WILDCARD_ALL), false);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(e, y);
+        assignments.put(y, replacement);
+        assignments.put(p, candidate);
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
