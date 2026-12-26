@@ -2036,11 +2036,19 @@ public class TypeUtils {
     /**
      * Tests if the subject type may be implicitly cast to the target parameterized type following the Java generics rules.
      *
+     * <p>
+     * If {@code FirstList<X, Y>} extends {@code ArrayList<X>}, then {@code FirstList<String, Integer>} inherits
+     * {@code List<String>} (JLS 4.10.2). Checking a {@code List} bound requires comparing the inherited element type
+     * (JLS 4.5.1). A separate swap involving {@code X} can be skipped because {@code List} does not declare {@code X}.
+     * </p>
+     *
      * @param type                The subject type to be assigned to the target type.
      * @param toParameterizedType The target parameterized type.
      * @param typeVarAssigns      A map with type variables.
      * @param allowUnchecked      Whether unchecked conversions are allowed.
      * @return {@code true} if {@code type} is assignable to {@code toParameterizedType}.
+     * @see ParameterizedType#getOwnerType()
+     * @see #isReciprocalAssignment(TypeVariable, TypeVariable)
      * @see #typesSatisfyVariables(Map)
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
@@ -2125,16 +2133,36 @@ public class TypeUtils {
                 }
             }
         }
-        // now to check each type argument
-        for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
+        // Check each type argument.
+        typeArguments: for (final Map.Entry<TypeVariable<?>, Type> assignment : toTypeVarAssigns.entrySet()) {
             final TypeVariable<?> var = assignment.getKey();
-            // The target map can include unrelated assignments from typesSatisfyVariables(). Skip an absent source argument
-            // before following a potentially cyclic chain of variables that cannot affect containment (JLS 4.5.1 and 4.10.2).
-            if (allowUnchecked && typeVarAssigns != null && assignment.getValue() instanceof TypeVariable<?> && !fromTypeVarAssigns.containsKey(var)) {
-                continue;
+            final Type value = assignment.getValue();
+            final Type toTypeArg;
+            if (allowUnchecked && typeVarAssigns != null && value instanceof TypeVariable<?>) {
+                // Skip unrelated assignments from typesSatisfyVariables() before following a potentially cyclic chain.
+                if (!fromTypeVarAssigns.containsKey(var)) {
+                    continue;
+                }
+                // Resolve the chain once. Repeating an equality check can require a second read of a restricted declaration.
+                TypeVariable<?> current = var;
+                Type resolved = value;
+                while (resolved instanceof TypeVariable<?> && !resolved.equals(current)) {
+                    final TypeVariable<?> previous = current;
+                    current = (TypeVariable<?>) resolved;
+                    resolved = toTypeVarAssigns.get(current);
+                    // Recognize X -> Y -> X by identity. For X -> Y -> Z -> Y, compare X with Z only after the stored Y recurs.
+                    final boolean swap = current == value && resolved == var
+                            || previous == value && resolved == value && isReciprocalAssignment(var, current);
+                    // Skip only the source parameter. Its inherited argument is checked separately (JLS 4.5.1 and 4.10.2).
+                    if (swap && toParameterizedType.getOwnerType() == null && !ArrayUtils.contains(toClass.getTypeParameters(), var)) {
+                        continue typeArguments;
+                    }
+                }
+                toTypeArg = resolved;
+            } else {
+                toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
+                        : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), value);
             }
-            final Type toTypeArg = allowUnchecked ? unrollVariableAssignments(var, toTypeVarAssigns)
-                    : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, toTypeVarAssigns), assignment.getValue());
             final Type fromTypeArg = allowUnchecked ? unrollVariableAssignments(var, fromTypeVarAssigns)
                     : ObjectUtils.defaultIfNull(unrollVariableAssignments(var, fromTypeVarAssigns), fromTypeVarAssigns.get(var));
             if (!allowUnchecked && fromTypeArg == null && toTypeArg != null) {
@@ -2542,6 +2570,29 @@ public class TypeUtils {
             }
         }
         return hasRawSupertype(qualifier, cls, true);
+    }
+
+    /**
+     * Tests whether a repeated assignment represents a swap of the original variable.
+     *
+     * <p>
+     * In {@code X -> Y -> Z -> Y}, {@code Z} may be a distinct instance of {@code X}. Comparing them can require
+     * access to the declaration of {@code Z}. If access is denied, the comparison cannot establish a swap involving {@code X}.
+     * </p>
+     *
+     * @param variable The original variable.
+     * @param next The variable that maps to the same replacement as the original variable.
+     * @return Whether the reciprocal assignment could be confirmed.
+     * @see #isAssignable(Type, ParameterizedType, Map, boolean)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     */
+    private static boolean isReciprocalAssignment(final TypeVariable<?> variable, final TypeVariable<?> next) {
+        try {
+            return variable == next || variable.equals(next);
+        } catch (final SecurityException ex) {
+            return false;
+        }
     }
 
     /**
