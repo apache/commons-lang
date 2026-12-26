@@ -7125,13 +7125,15 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
-     * Tests that a swap in a required list argument does not make the element type optional.
+     * Tests that an inherited list argument retains the variable supplied by the candidate.
      *
      * <p>
-     * Swapping {@code F} with the synthetic variable {@code G} changes {@code List<F>} to {@code List<G>} (JLS 4.5).
-     * The candidate {@code List<String>} fails because {@code String} and {@code G} are distinct fixed arguments (JLS 4.5.1 and 4.10.2).
+     * Swapping {@code F} with the synthetic variable {@code G} changes the bound of {@code P} from {@code List<F>} to {@code List<G>} (JLS 4.5).
+     * Since {@code ArrayList<E>} implements {@code List<E>}, {@code ArrayList<G>} satisfies the substituted bound and {@code ArrayList<F>} does not
+     * (JLS 4.5.1 and 4.10.2).
      * </p>
      *
+     * @param valid Whether the candidate supplies the replacement variable {@code G} instead of the original variable {@code F}.
      * @see ChainedListBound
      * @see #addSwappedVariables(Map, TypeVariable)
      * @see TypeUtils#typesSatisfyVariables(Map)
@@ -7139,12 +7141,80 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
      * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
      */
-    @Test
-    void testTypesSatisfyVariablesSwappedListBoundMismatch() {
+    @ParameterizedTest(name = "[{index}] valid = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesSwappedListBoundInherited(final boolean valid) {
         final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
         final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
         addSwappedVariables(assignments, variables[0]);
-        assignments.put(variables[3], TypeUtils.parameterize(List.class, String.class));
+        assignments.put(variables[3], TypeUtils.parameterize(ArrayList.class, valid ? assignments.get(variables[0]) : variables[0]));
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests inherited list arguments when each read returns a distinct but equal {@link TypeVariable} instance.
+     *
+     * <p>
+     * Swapping {@code F} with the synthetic variable {@code G} changes the bound of {@code P} to {@code List<G>} (JLS 4.5).
+     * Since {@code ArrayList<X>} implements {@code List<X>} (JLS 4.10.2), the inherited argument equals the supplied argument for both
+     * {@code ArrayList<G>} and {@code ArrayList<H>}. Only {@code G} matches the substituted bound's argument.
+     * </p>
+     *
+     * @param name The name of the synthetic element type variable.
+     * @param expected Whether the candidate satisfies the substituted bound.
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see #newTypeVariable(String, Type, boolean, IntSupplier)
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see TypeVariable
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] ArrayList<{0}>")
+    @CsvSource({ "G, true", "H, false" })
+    void testTypesSatisfyVariablesSwappedListBoundInheritedEquality(final String name, final boolean expected) {
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        final Type required = assignments.get(variables[0]);
+        // Delegate each call to a fresh parameterization so successive reads cannot share the same variable instance.
+        final ParameterizedType candidate = (ParameterizedType) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] { ParameterizedType.class },
+                (proxy, method, args) -> {
+                    final TypeVariable<?> argument = newTypeVariable(name, Object.class, false, required::hashCode);
+                    return method.invoke(TypeUtils.parameterize(ArrayList.class, argument), args);
+                });
+        final Type first = candidate.getActualTypeArguments()[0];
+        final Type second = candidate.getActualTypeArguments()[0];
+        assertNotSame(first, second);
+        assertEquals(first, second);
+        assertEquals(expected, required.equals(first));
+        assignments.put(variables[3], candidate);
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that a swap in a required list argument does not make the element type optional.
+     *
+     * <p>
+     * Swapping {@code F} with the synthetic variable {@code G} changes {@code List<F>} to {@code List<G>} (JLS 4.5).
+     * Neither {@code List<String>} nor {@code ArrayList<String>} supplies the required {@code G} (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @param listType The raw type of the candidate list.
+     * @see ChainedListBound
+     * @see #addSwappedVariables(Map, TypeVariable)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(classes = { List.class, ArrayList.class })
+    void testTypesSatisfyVariablesSwappedListBoundMismatch(final Class<?> listType) {
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        addSwappedVariables(assignments, variables[0]);
+        assignments.put(variables[3], TypeUtils.parameterize(listType, String.class));
         assertFalse(TypeUtils.typesSatisfyVariables(assignments));
     }
 
