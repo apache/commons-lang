@@ -57,6 +57,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.Permission;
+import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -77,6 +79,7 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
@@ -212,6 +215,17 @@ class DependentBounds<T extends Number, S extends T> {
  * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
  */
 class DirectPair<A, B> {
+
+    /**
+     * Declares bounds that accept {@code DirectPair<B, A>} after substituting {@code B} for {@code F}.
+     *
+     * @param <F> The variable exchanged with the enclosing declaration's {@code B}.
+     * @param <P> A pair whose second argument is the enclosing declaration's {@code A}.
+     * @param <Q> A pair with an unrestricted second argument.
+     * @see TypeUtilsTest#testTypesSatisfyVariablesDirectPairReversedArguments(boolean)
+     */
+    class ReversedBounds<F, P extends DirectPair<F, A>, Q extends DirectPair<F, ?>> {
+    }
 }
 
 /**
@@ -1320,6 +1334,188 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Checks direct pair arguments when access to a type variable's declaring method or package is restricted.
+     *
+     * @param <F> The variable between {@code B} and the restricted variable in an assignment chain.
+     * @param <P> A pair with a fixed second argument.
+     * @param <Q> A pair with unrestricted arguments.
+     * @param <R> A pair with a repeated variable bound.
+     * @see TypeUtilsTest#testTypesSatisfyVariablesDirectPairPackageAccess(String, int, boolean, Path)
+     * @see TypeUtilsTest#testTypesSatisfyVariablesDirectPairRestrictedMethod(String, boolean, Path)
+     * @see TypeUtilsTest#testTypesSatisfyVariablesDirectPairSingleDeclarationRead(String, boolean, Path)
+     * @see TypeVariable#getGenericDeclaration()
+     */
+    public static final class RestrictedPairBounds<F, P extends DirectPair<?, String>, Q extends DirectPair<?, ?>, R extends DirectPair<F, F>> {
+
+        /**
+         * Limits access to the pair's package, a private method's declaration, or both during validation.
+         *
+         * @see TypeUtilsTest#testTypesSatisfyVariablesDirectPairPackageAccess(String, int, boolean, Path)
+         * @see TypeUtilsTest#testTypesSatisfyVariablesDirectPairSingleDeclarationRead(String, boolean, Path)
+         */
+        public static final class LimitedAccess {
+
+            /**
+             * Validates the pair with restricted access to its package or the private method.
+             *
+             * <p>
+             * When the child JVM permits only one read of the method declaration, a subsequent list bound needs that read.
+             * </p>
+             *
+             * @param args The pair scenario, permission name, number of permitted checks and expected result.
+             * @throws ReflectiveOperationException If the method lookup or validation fails.
+             * @throws IOException If reading the class file fails.
+             * @see RestrictedPairBounds#restricted()
+             * @see TypeVariable#getGenericDeclaration()
+             * @see ProtectionDomain#implies(Permission)
+             * @see ClassLoader#defineClass(String, byte[], int, int, ProtectionDomain)
+             * @see #validate(Map)
+             */
+            public static void main(final String[] args) throws ReflectiveOperationException, IOException {
+                final TypeVariable<?>[] method = RestrictedPairBounds.class.getDeclaredMethod("restricted").getTypeParameters();
+                final Map<TypeVariable<?>, Type> assignments = assignments(args[0], method);
+                final RuntimePermission access = new RuntimePermission(args[1]);
+                final int limit = Integer.parseInt(args[2]);
+                final boolean expected = Boolean.parseBoolean(args[3]);
+                final boolean restrictMethod = "accessDeclaredMembers".equals(args[1]);
+                if (restrictMethod) {
+                    // Separate method lookups give the map key and the list bound distinct, equal representations of T.
+                    final TypeVariable<?> list = RestrictedPairBounds.class.getDeclaredMethod("restricted").getTypeParameters()[3];
+                    assignments.put(method[2], String.class);
+                    assignments.put(list, TypeUtils.parameterize(List.class, expected ? String.class : Integer.class));
+                }
+                final AtomicInteger reads = new AtomicInteger(-1);
+                final ProtectionDomain domain = new ProtectionDomain(null, null) {
+                    @Override
+                    public boolean implies(final Permission permission) {
+                        return !access.equals(permission) || reads.get() < 0 || reads.incrementAndGet() <= limit;
+                    }
+                };
+                // Only the call to validate() runs with the additional restriction, leaving fixture setup outside the count.
+                final byte[] bytes = classBytes(LimitedAccess.class);
+                final Class<?> validator = new ClassLoader() {
+                    Class<?> define() {
+                        return defineClass(null, bytes, 0, bytes.length, domain);
+                    }
+                }.define();
+                final Method validate = validator.getMethod("validate", Map.class);
+                if (!restrictMethod) {
+                    // Load classes through the isolated validator before counting package checks made by type variable comparisons.
+                    validate.invoke(null, assignments);
+                }
+                reads.set(0);
+                final boolean actual = (boolean) validate.invoke(null, assignments);
+                // Successful swap cases tolerate one additional denied request. The number of permitted checks stays the same.
+                final int maxAttempts = expected && args[0].startsWith("swap") ? limit + 1 : limit;
+                if (actual != expected || reads.get() == 0 || reads.get() > maxAttempts) {
+                    throw new AssertionError("Result = " + actual + ", " + access.getName() + " checks = " + reads.get());
+                }
+                writeSuccessMarker(args);
+            }
+
+            /**
+             * Validates assignments in the protection domain of the isolated copy of this class.
+             *
+             * @param assignments The pair and any subsequent assignments in validation order.
+             * @return Whether the assignments satisfy the declared bounds.
+             * @see TypeUtils#typesSatisfyVariables(Map)
+             */
+            public static boolean validate(final Map<TypeVariable<?>, Type> assignments) {
+                return TypeUtils.typesSatisfyVariables(assignments);
+            }
+        }
+
+        /**
+         * Builds the pair assignments for a restricted declaration check.
+         *
+         * @param scenario The position or assignment involving the restricted variable.
+         * @param method The type parameters of the private method.
+         * @return The assignments in validation order.
+         * @see #restricted()
+         * @see BiConsumer
+         */
+        private static Map<TypeVariable<?>, Type> assignments(final String scenario, final TypeVariable<?>[] method) {
+            final TypeVariable<?> x = method[0];
+            final TypeVariable<?>[] bounds = RestrictedPairBounds.class.getTypeParameters();
+            final TypeVariable<?>[] parameters = DirectPair.class.getTypeParameters();
+            final TypeVariable<?> b = parameters[1];
+            final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+            switch (scenario) {
+            case "firstString":
+            case "firstInteger":
+                assignments.put(bounds[1], TypeUtils.parameterize(DirectPair.class, x, "firstString".equals(scenario) ? String.class : Integer.class));
+                break;
+            case "second":
+                assignments.put(bounds[2], TypeUtils.parameterize(DirectPair.class, b, x));
+                break;
+            case "chain":
+                assignments.put(bounds[0], x);
+                assignments.put(b, bounds[0]);
+                assignments.put(bounds[3], TypeUtils.parameterize(DirectPair.class, b, parameters[0]));
+                break;
+            case "swap":
+                assignments.put(x, b);
+                assignments.put(b, x);
+                assignments.put(method[1], TypeUtils.parameterize(DirectPair.class, b, parameters[0]));
+                break;
+            case "swapInteger":
+            case "swapString":
+                // BiConsumer is in another package. The later DirectPair needs the only permitted check for this package.
+                final TypeVariable<?>[] consumer = BiConsumer.class.getTypeParameters();
+                assignments.put(x, consumer[1]);
+                assignments.put(consumer[1], x);
+                assignments.put(method[4], TypeUtils.parameterize(BiConsumer.class, consumer[1], consumer[0]));
+                assignments.put(bounds[1], TypeUtils.parameterize(DirectPair.class, x, String.class));
+                assignments.put(method[5], "swapInteger".equals(scenario) ? Integer.class : String.class);
+                break;
+            default:
+                throw new AssertionError(scenario);
+            }
+            return assignments;
+        }
+
+        /**
+         * Checks one assignment in a child JVM that denies the {@code accessDeclaredMembers} permission.
+         *
+         * @param args The case name and the expected result with access to the private method denied.
+         * @throws NoSuchMethodException If the private method is missing.
+         * @see #restricted()
+         * @see TypeUtils#typesSatisfyVariables(Map)
+         * @see TypeUtilsTest#writeSuccessMarker(String[])
+         * @see SecurityException
+         */
+        public static void main(final String[] args) throws NoSuchMethodException {
+            final TypeVariable<?>[] method = RestrictedPairBounds.class.getDeclaredMethod("restricted").getTypeParameters();
+            try {
+                method[0].getGenericDeclaration();
+                throw new AssertionError("Expected access to the private method's declaration to be denied");
+            } catch (final SecurityException expected) {
+                // Verify the child JVM enforces the restriction before exercising TypeUtils.
+            }
+            if (TypeUtils.typesSatisfyVariables(assignments(args[0], method)) != Boolean.parseBoolean(args[1])) {
+                throw new AssertionError("Unexpected result for " + args[0]);
+            }
+            writeSuccessMarker(args);
+        }
+
+        /**
+         * Declares the variables for the restricted pair and subsequent bounds.
+         *
+         * @param <X> The restricted variable used in the pair check.
+         * @param <S> The pair checked after exchanging {@code X} with {@code DirectPair.B}.
+         * @param <T> The variable whose lookup requires the permitted declaration read.
+         * @param <L> The list checked after the pair.
+         * @param <C> The reversed pair from a different package.
+         * @param <N> The final bound that determines the result after the package check.
+         * @see #assignments(String, TypeVariable[])
+         * @see TypeUtilsTest#testTypesSatisfyVariablesDirectPairPackageAccess(String, int, boolean, Path)
+         */
+        private static <X, S extends DirectPair<X, X>, T, L extends List<T>, C extends BiConsumer<X, X>, N extends Number> void restricted() {
+            // Only the generic signature is used.
+        }
+    }
+
+    /**
      * Checks rotated type arguments in a separate JVM so a nonterminating lookup cannot hang the test suite.
      *
      * @param <X> The first type parameter.
@@ -2012,13 +2208,30 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      * @see #writeSuccessMarker(String[])
      */
     private static void assertChildJvm(final Class<?> mainClass, final Path tempDir, final String... args) throws Exception {
+        assertChildJvm(mainClass, tempDir, Collections.emptyList(), args);
+    }
+
+    /**
+     * Runs a check with JVM options that apply only to the child process.
+     *
+     * @param mainClass The class to run.
+     * @param tempDir The directory for the child JVM log.
+     * @param options The JVM options to place before the class path.
+     * @param args The arguments to pass to the main method.
+     * @throws Exception If starting or waiting for the child JVM or reading its log fails.
+     * @see #assertChildJvm(Class, Path, String...)
+     */
+    private static void assertChildJvm(final Class<?> mainClass, final Path tempDir, final List<String> options, final String... args) throws Exception {
         final Path java = Paths.get(System.getProperty("java.home"), "bin", SystemUtils.IS_OS_WINDOWS ? "java.exe" : "java");
         // Reflection loads the enclosing test class, whose superclass may be in a separate output directory.
         final String classPath = Paths.get(mainClass.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
                 + Paths.get(AbstractLangTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
                 + Paths.get(TypeUtils.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         final Path log = tempDir.resolve("child.log");
-        final List<String> command = new ArrayList<>(Arrays.asList(java.toString(), "-cp", classPath, mainClass.getName()));
+        final List<String> command = new ArrayList<>();
+        command.add(java.toString());
+        command.addAll(options);
+        Collections.addAll(command, "-cp", classPath, mainClass.getName());
         Collections.addAll(command, args);
         final String check = String.join(" ", args);
         // Preserve the working directory for relative paths in inherited JVM options.
@@ -2263,7 +2476,10 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     private static byte[] classBytes(final Class<?> type) throws IOException {
         final String resource = "/" + type.getName().replace('.', '/') + ".class";
         try (InputStream input = TypeUtilsTest.class.getResourceAsStream(resource)) {
-            assertNotNull(input, resource);
+            // This helper also runs in a child JVM without JUnit on its class path.
+            if (input == null) {
+                throw new AssertionError(resource);
+            }
             final ByteArrayOutputStream output = new ByteArrayOutputStream();
             final byte[] buffer = new byte[8192];
             int count;
@@ -8830,6 +9046,59 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that pair validation preserves its result when package access is limited.
+     *
+     * <p>
+     * Comparing a method variable {@code X} with a class parameter by equality can check access to the parameter's package.
+     * The child JVM permits one such check for {@code DirectPair<X, String>}, three for {@code DirectPair<B, X>} and
+     * six for {@code DirectPair<B, A>} with {@code B -> F -> X}.
+     * </p>
+     *
+     * <p>
+     * The swap cases also deny access to the private method declaring {@code X}. Comparing a class parameter with {@code X}
+     * can consume a package check before method access is denied. The child JVM permits nine checks for the direct swap.
+     * For a reversed {@link BiConsumer}, validation of a later {@code DirectPair<X, String>} needs the only permitted check.
+     * The final {@code N extends Number} bound must then accept {@code Integer} and reject {@code String}.
+     * </p>
+     *
+     * @param scenario The position or assignment involving {@code X}.
+     * @param limit The number of package checks the child JVM permits during validation.
+     * @param expected Whether validation accepts the assignments under these restrictions.
+     * @param tempDir The directory for the child JVM security properties, policy and log.
+     * @throws Exception If writing the files or running the child JVM fails.
+     * @see RestrictedPairBounds.LimitedAccess
+     * @see TypeVariable#getGenericDeclaration()
+     * @see ProtectionDomain#implies(Permission)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see #testTypesSatisfyVariablesDirectPairRestrictedMethod(String, boolean, Path)
+     * @see #testTypesSatisfyVariablesDirectPairSingleDeclarationRead(String, boolean, Path)
+     * @see #assertChildJvm(Class, Path, List, String...)
+     */
+    @ParameterizedTest(name = "[{index}] {0}, permitted checks = {1}, expected = {2}")
+    @CsvSource({ "firstString, 1, true", "second, 3, true", "chain, 6, true", "swap, 9, true", "swapInteger, 1, true", "swapString, 1, false" })
+    @EnabledForJreRange(max = JRE.JAVA_23)
+    void testTypesSatisfyVariablesDirectPairPackageAccess(final String scenario, final int limit, final boolean expected, @TempDir final Path tempDir)
+            throws Exception {
+        final String packageName = DirectPair.class.getPackage().getName();
+        final String permission = "accessClassInPackage." + packageName;
+        final Path properties = tempDir.resolve("package.properties");
+        Files.write(properties, Collections.singletonList("package.access=" + packageName), StandardCharsets.UTF_8);
+        final Path policy = tempDir.resolve("package.policy");
+        final List<String> grants = new ArrayList<>();
+        grants.add("grant {");
+        grants.add("  permission java.lang.RuntimePermission \"createClassLoader\";");
+        if (!scenario.startsWith("swap")) {
+            grants.add("  permission java.lang.RuntimePermission \"accessDeclaredMembers\";");
+        }
+        grants.add("  permission java.lang.RuntimePermission \"" + permission + "\";");
+        grants.add("};");
+        Files.write(policy, grants, StandardCharsets.UTF_8);
+        final List<String> options = Arrays.asList("-Djava.security.manager=default", "-Djava.security.policy==" + policy.toUri().toASCIIString(),
+                "-Djava.security.properties=" + properties.toUri().toASCIIString());
+        assertChildJvm(RestrictedPairBounds.LimitedAccess.class, tempDir, options, scenario, permission, Integer.toString(limit), Boolean.toString(expected));
+    }
+
+    /**
      * Tests pair arguments against a repeated bound after swapping either parameter.
      *
      * <p>
@@ -8970,6 +9239,106 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(DirectPair.class, TypeAccess.RAW_TYPE, repeated, valid),
                 Arguments.of(InheritedPair.class, TypeAccess.RAW_TYPE, repeated, valid),
                 Arguments.of(DirectPair.class, TypeAccess.OWNER, repeated, valid))));
+    }
+
+    /**
+     * Tests direct pair validation when access to a type variable's declaring method is denied.
+     *
+     * <p>
+     * The private method's {@code X} occurs in either candidate position or in the assignments {@code B -> F -> X} and {@code B -> X -> B}.
+     * Comparing variables can require access to the private method and throw {@link SecurityException}. These cases preserve the existing
+     * validation results under that restriction. In particular, Commons Lang accepts the swap and still rejects {@code DirectPair<X, Integer>}
+     * for the bound {@code DirectPair<?, String>}.
+     * </p>
+     *
+     * <p>
+     * A JDK type variable can skip equality checks against a proxy. Use real variables in a child JVM with an empty policy
+     * so the restriction cannot affect other tests. JDK 24 permanently disabled the Security Manager.
+     * </p>
+     *
+     * @param scenario The position or assignment involving the restricted variable.
+     * @param expected Whether validation accepts the assignments when access to the private method is denied.
+     * @param tempDir The directory for the empty policy and child JVM log.
+     * @throws Exception If creating the policy or running the child JVM fails.
+     * @see RestrictedPairBounds
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see #assertChildJvm(Class, Path, List, String...)
+     * @see <a href="https://openjdk.org/jeps/486">JEP 486, Permanently Disable the Security Manager</a>
+     */
+    @ParameterizedTest(name = "[{index}] {0}, expected = {1}")
+    @CsvSource({ "firstString, true", "firstInteger, false", "second, true", "chain, true", "swap, true" })
+    @EnabledForJreRange(max = JRE.JAVA_23)
+    void testTypesSatisfyVariablesDirectPairRestrictedMethod(final String scenario, final boolean expected, @TempDir final Path tempDir) throws Exception {
+        final Path policy = Files.createFile(tempDir.resolve("empty.policy"));
+        final List<String> options = Arrays.asList("-Djava.security.manager=default", "-Djava.security.policy==" + policy.toUri().toASCIIString());
+        assertChildJvm(RestrictedPairBounds.class, tempDir, options, scenario, Boolean.toString(expected));
+    }
+
+    /**
+     * Tests that reversing the pair's parameters satisfies bounds that allow the original second argument.
+     *
+     * <p>
+     * Substituting {@code B} for {@code F} gives {@code DirectPair<B, A>} or {@code DirectPair<B, ?>} (JLS 4.5).
+     * The candidate {@code DirectPair<B, A>} matches the first exactly. The second accepts {@code A} through its
+     * unbounded wildcard (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @param wildcard Whether the second bound argument is {@code ?} instead of {@code A}.
+     * @see DirectPair.ReversedBounds
+     * @see #testTypesSatisfyVariablesDirectPairRepeatedArguments(TypeVariable, Type, Type, boolean)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] wildcard = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesDirectPairReversedArguments(final boolean wildcard) {
+        final TypeVariable<?>[] parameters = DirectPair.class.getTypeParameters();
+        final TypeVariable<?>[] variables = DirectPair.ReversedBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], parameters[1]);
+        assignments.put(parameters[1], variables[0]);
+        assignments.put(variables[wildcard ? 2 : 1], TypeUtils.parameterize(DirectPair.class, parameters[1], parameters[0]));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that checking a direct pair preserves the one declaration read needed to validate a later list bound.
+     *
+     * <p>
+     * The private method's {@code X} appears in {@code DirectPair<X, String>}, {@code DirectPair<B, X>} or the chain
+     * {@code B -> F -> X} for {@code DirectPair<B, A>}. Commons Lang accepts all three pairs with these assignments.
+     * With {@code T = String}, the subsequent bound {@code L extends List<T>} must accept {@code List<String>} and reject {@code List<Integer>}.
+     * </p>
+     *
+     * <p>
+     * This test assumes that separate method lookups yield distinct but equal {@link TypeVariable} instances for {@code T}.
+     * Comparing them when resolving the list bound requires one read of the method declaration. The reflection API permits the JVM to reuse
+     * the same instance, in which case the lookup can skip that read and the test fails even if validation returns the expected result.
+     * </p>
+     *
+     * @param scenario The position or assignment involving {@code X}.
+     * @param matching Whether to supply {@code List<String>} instead of {@code List<Integer>}.
+     * @param tempDir The directory for the child JVM policy and log.
+     * @throws Exception If writing the policy or running the child JVM fails.
+     * @see RestrictedPairBounds.LimitedAccess
+     * @see TypeVariable#getGenericDeclaration()
+     * @see ProtectionDomain#implies(Permission)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see #testTypesSatisfyVariablesDirectPairRestrictedMethod(String, boolean, Path)
+     * @see #assertChildJvm(Class, Path, List, String...)
+     */
+    @ParameterizedTest(name = "[{index}] {0}, matching = {1}")
+    @CsvSource({ "firstString, true", "firstString, false", "second, true", "second, false", "chain, true", "chain, false" })
+    @EnabledForJreRange(max = JRE.JAVA_23)
+    void testTypesSatisfyVariablesDirectPairSingleDeclarationRead(final String scenario, final boolean matching, @TempDir final Path tempDir) throws Exception {
+        final Path policy = tempDir.resolve("single-read.policy");
+        Files.write(policy, Arrays.asList("grant {", "  permission java.lang.RuntimePermission \"createClassLoader\";",
+                "  permission java.lang.RuntimePermission \"accessDeclaredMembers\";", "};"), StandardCharsets.UTF_8);
+        final List<String> options = Arrays.asList("-Djava.security.manager=default", "-Djava.security.policy==" + policy.toUri().toASCIIString());
+        assertChildJvm(RestrictedPairBounds.LimitedAccess.class, tempDir, options, scenario, "accessDeclaredMembers", "1", Boolean.toString(matching));
     }
 
     /**
