@@ -3741,6 +3741,19 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Supplies direct, inherited and raw candidates for the repeated pair bound in both assignment orders.
+     *
+     * @return The candidate for {@code R} and whether to assign {@code Q} first.
+     * @see RestrictedPairBounds
+     * @see #testTypesSatisfyVariablesDirectPairIndependentBounds(Type, boolean)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDirectPairIndependentBounds() {
+        final TypeVariable<?> b = DirectPair.class.getTypeParameters()[1];
+        return Stream.of(TypeUtils.parameterize(DirectPair.class, b, b), TypeUtils.parameterize(InheritedPair.class, b, b), DirectPair.class)
+                .flatMap(candidate -> Stream.of(Arguments.of(candidate, true), Arguments.of(candidate, false)));
+    }
+
+    /**
      * Supplies matching and mismatching arguments for a repeated pair bound after swapping either pair parameter.
      *
      * @return The parameter swapped with {@code F}, both candidate arguments, and the expected result.
@@ -9027,6 +9040,47 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assignments.put(variables[1], String.class);
         assignments.put(variables[2], TypeUtils.parameterize(DirectPair.class, matching ? String.class : Integer.class, String.class));
         assertEquals(matching, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that a reversed pair assigned to a wildcard bound does not affect a repeated pair bound in either assignment order.
+     *
+     * <p>
+     * The unbounded wildcards in {@code Q extends DirectPair<?, ?>} accept {@code DirectPair<B, A>} (JLS 4.5.1 and 4.10.2).
+     * Swapping {@code F} with {@code B} changes the bound of {@code R} from {@code DirectPair<F, F>} to {@code DirectPair<B, B>} (JLS 4.5).
+     * {@code InheritedPair<B, B>} has that direct superclass (JLS 4.10.2). The raw {@code DirectPair} case preserves Commons Lang's acceptance of
+     * unchecked conversion (JLS 5.1.9).
+     * </p>
+     *
+     * @param candidate The type assigned to {@code R}.
+     * @param wildcardFirst Whether to assign {@code Q} before {@code R}.
+     * @see RestrictedPairBounds
+     * @see InheritedPair
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-5.html#jls-5.1.9">JLS 5.1.9, Unchecked Conversion</a>
+     */
+    @ParameterizedTest(name = "[{index}] R = {0}, Q first = {1}")
+    @MethodSource
+    void testTypesSatisfyVariablesDirectPairIndependentBounds(final Type candidate, final boolean wildcardFirst) {
+        final TypeVariable<?>[] variables = RestrictedPairBounds.class.getTypeParameters();
+        final TypeVariable<?>[] parameters = DirectPair.class.getTypeParameters();
+        final TypeVariable<?> q = variables[2];
+        final TypeVariable<?> r = variables[3];
+        final ParameterizedType reversed = TypeUtils.parameterize(DirectPair.class, parameters[1], parameters[0]);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], parameters[1]);
+        assignments.put(parameters[1], variables[0]);
+        if (wildcardFirst) {
+            assignments.put(q, reversed);
+            assignments.put(r, candidate);
+        } else {
+            assignments.put(r, candidate);
+            assignments.put(q, reversed);
+        }
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
