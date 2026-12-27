@@ -226,6 +226,16 @@ class DuplicatedMapArguments<A, B> extends HashMap<B, B> implements Map<B, B> {
     private static final long serialVersionUID = 1L;
 }
 
+/**
+ * Passes both arguments unchanged to its pair superclass.
+ *
+ * @param <A> The first argument.
+ * @param <B> The second argument.
+ * @see DirectPair
+ */
+class InheritedPair<A, B> extends DirectPair<A, B> {
+}
+
 class InterfaceBound<T extends List<String>> {
     // empty
 }
@@ -1706,6 +1716,18 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Selects the candidate metadata whose reads are limited during validation.
+     */
+    private enum TypeAccess {
+        /** Limits {@link ParameterizedType#getActualTypeArguments()}. */
+        ARGUMENTS,
+        /** Limits {@link ParameterizedType#getOwnerType()}. */
+        OWNER,
+        /** Limits {@link ParameterizedType#getRawType()}. */
+        RAW_TYPE
+    }
+
+    /**
      * Declares a dependent wildcard upper bound and a self-referential use of it.
      *
      * @param <K> The upper bound of the list element type.
@@ -2084,6 +2106,69 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type source = TypeUtils.parameterize(List.class, upper ? member : list);
         final Type target = upper ? listExtending(list) : TypeUtils.parameterize(List.class, TypeUtils.wildcardType().withLowerBounds(member).build());
         assertEquals(element == Integer.class, TypeUtils.isAssignable(source, target));
+    }
+
+    /**
+     * Assigns a candidate that permits at most two reads of one property for equality and argument collection.
+     *
+     * <p>
+     * Count attempted reads so that catching the exception from a third read cannot hide redundant access.
+     * </p>
+     *
+     * @param assignments The assignments to complete and validate.
+     * @param variable The bounded variable to assign.
+     * @param candidate The parameterized type to wrap.
+     * @param restricted The property with limited access.
+     * @param expected Whether the candidate satisfies the bound.
+     * @see ParameterizedType
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see SecurityException
+     */
+    private static void assertRestrictedCandidate(final Map<TypeVariable<?>, Type> assignments, final TypeVariable<?> variable,
+            final ParameterizedType candidate, final TypeAccess restricted, final boolean expected) {
+        final AtomicInteger reads = new AtomicInteger();
+        assignments.put(variable, new ParameterizedType() {
+            /**
+             * Counts reads of the restricted property.
+             *
+             * @param property The property being read.
+             */
+            private void checkAccess(final TypeAccess property) {
+                if (property == restricted && reads.incrementAndGet() > 2) {
+                    throw new SecurityException("Unexpected access to " + property);
+                }
+            }
+
+            @Override
+            public boolean equals(final Object other) {
+                return other == this || candidate.equals(other);
+            }
+
+            @Override
+            public Type[] getActualTypeArguments() {
+                checkAccess(TypeAccess.ARGUMENTS);
+                return candidate.getActualTypeArguments();
+            }
+
+            @Override
+            public Type getOwnerType() {
+                checkAccess(TypeAccess.OWNER);
+                return candidate.getOwnerType();
+            }
+
+            @Override
+            public Type getRawType() {
+                checkAccess(TypeAccess.RAW_TYPE);
+                return candidate.getRawType();
+            }
+
+            @Override
+            public int hashCode() {
+                return candidate.hashCode();
+            }
+        });
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+        assertTrue(reads.get() <= 2, () -> restricted + " reads = " + reads.get());
     }
 
     /**
@@ -8132,41 +8217,9 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     void testTypesSatisfyVariablesRestrictedListRawType(final boolean inherited, final boolean valid) {
         final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
         final ParameterizedType list = TypeUtils.parameterize(inherited ? ArrayList.class : List.class, valid ? String.class : Integer.class);
-        final AtomicInteger reads = new AtomicInteger();
-        final ParameterizedType candidate = new ParameterizedType() {
-            @Override
-            public boolean equals(final Object other) {
-                return list.equals(other);
-            }
-
-            @Override
-            public Type[] getActualTypeArguments() {
-                return list.getActualTypeArguments();
-            }
-
-            @Override
-            public Type getOwnerType() {
-                return list.getOwnerType();
-            }
-
-            @Override
-            public Type getRawType() {
-                if (reads.incrementAndGet() > 2) {
-                    throw new SecurityException("Unexpected raw type access");
-                }
-                return list.getRawType();
-            }
-
-            @Override
-            public int hashCode() {
-                return list.hashCode();
-            }
-        };
         final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
         assignments.put(variables[0], String.class);
-        assignments.put(variables[3], candidate);
-        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
-        assertTrue(reads.get() <= 2, () -> "Raw type reads = " + reads.get());
+        assertRestrictedCandidate(assignments, variables[3], list, TypeAccess.RAW_TYPE, valid);
     }
 
     /**
@@ -8848,6 +8901,78 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests a repeated pair bound when the second pair parameter maps to a variable but no assignment maps back to it.
+     *
+     * <p>
+     * The first occurrence of {@code F} is the map key. The second is a distinct, equal copy whose lookup reads the
+     * key's declaration. Comparing the assignment for {@code B} with the first occurrence would consume that read.
+     * </p>
+     *
+     * @param unrelated Whether {@code B} maps to an unrelated variable instead of the copy of {@code F}.
+     * @param valid Whether both arguments match the assignment for {@code F}.
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] unrelated = {0}, valid = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesDirectPairRestrictedDeclarationWithoutSwap(final boolean unrelated, final boolean valid) {
+        final AtomicInteger reads = new AtomicInteger();
+        final TypeVariable<?> f = newTypeVariable("F", Object.class,
+                () -> reads.incrementAndGet() == 1 ? null : new SecurityException("Repeated declaration access"), "F"::hashCode);
+        final TypeVariable<?> copy = newTypeVariable("F", Object.class, false);
+        final TypeVariable<?> q = newTypeVariable("Q", TypeUtils.parameterize(DirectPair.class, f, copy), false);
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(f, String.class);
+        assignments.put(DirectPair.class.getTypeParameters()[1], unrelated ? newTypeVariable("G", Object.class, false) : copy);
+        assignments.put(q, TypeUtils.parameterize(DirectPair.class, String.class, valid ? String.class : Integer.class));
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+        assertTrue(reads.get() <= 1, () -> "Declaration reads = " + reads.get());
+    }
+
+    /**
+     * Tests direct and inherited pairs with limited access to the candidate's raw type or owner.
+     *
+     * <p>
+     * With {@code F = String}, the repeated bound requires {@code DirectPair<String, String>}. Assigning {@code G = Number}
+     * for the independent bound requires {@code DirectPair<String, Number>}. {@link InheritedPair} passes both arguments unchanged to {@link DirectPair}.
+     * </p>
+     *
+     * @param raw The candidate declaration.
+     * @param restricted The property with limited access.
+     * @param repeated Whether the bound repeats {@code F} in the second position.
+     * @param valid Whether the second argument matches its bound.
+     * @see DirectPairBounds
+     * @see #assertRestrictedCandidate(Map, TypeVariable, ParameterizedType, TypeAccess, boolean)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] {0}, {1}, repeated = {2}, valid = {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesDirectPairRestrictedMetadata(final Class<?> raw, final TypeAccess restricted, final boolean repeated, final boolean valid) {
+        final TypeVariable<?>[] variables = DirectPairBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], String.class);
+        if (!repeated) {
+            assignments.put(variables[1], Number.class);
+        }
+        final Class<?> second = repeated ? String.class : Number.class;
+        final ParameterizedType candidate = TypeUtils.parameterize(raw, String.class, valid ? second : Integer.class);
+        assertRestrictedCandidate(assignments, variables[repeated ? 3 : 2], candidate, restricted, valid);
+    }
+
+    /**
+     * Supplies both pair bounds and both outcomes for each restricted candidate lookup.
+     *
+     * @return The candidate declaration, restricted property, bound choice, and expected result.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDirectPairRestrictedMetadata() {
+        return Stream.of(false, true).flatMap(repeated -> Stream.of(false, true).flatMap(valid -> Stream.of(
+                Arguments.of(DirectPair.class, TypeAccess.RAW_TYPE, repeated, valid),
+                Arguments.of(InheritedPair.class, TypeAccess.RAW_TYPE, repeated, valid),
+                Arguments.of(DirectPair.class, TypeAccess.OWNER, repeated, valid))));
+    }
+
+    /**
      * Tests pair validation when the sorted assignment map cannot look up a type parameter used only as a value.
      *
      * <p>
@@ -8885,6 +9010,75 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Class<? extends RuntimeException> failure = ranked ? NullPointerException.class : ClassCastException.class;
         assertThrowsExactly(failure, () -> assignments.get(b));
         assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that a candidate with an incompatible raw type is rejected without resolving the bound's arguments.
+     *
+     * <p>
+     * {@code Set<String>} cannot satisfy a list or pair bound regardless of its type arguments. Swapping {@code F} from
+     * {@link DirectPairBounds} with {@code B} from {@link DirectPair} does not change that result. Record the attempted
+     * access separately so that catching a resolution failure cannot hide an unnecessary lookup.
+     * </p>
+     *
+     * @param raw The declaration of the lazy bound.
+     * @param failure The exception thrown on access to the bound's arguments.
+     * @param swapped Whether to include the reciprocal assignments for {@code F} and {@code B}.
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see Class#getTypeParameters()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see TypeNotPresentException
+     * @see MalformedParameterizedTypeException
+     * @see SecurityException
+     */
+    @ParameterizedTest(name = "[{index}] {0}, {1}, swapped = {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesIncompatibleRawTypeUnresolvedBound(final Class<?> raw, final RuntimeException failure, final boolean swapped) {
+        final AtomicBoolean requested = new AtomicBoolean();
+        final ParameterizedType bound = new ParameterizedType() {
+            @Override
+            public Type[] getActualTypeArguments() {
+                requested.set(true);
+                throw failure;
+            }
+
+            @Override
+            public Type getOwnerType() {
+                return null;
+            }
+
+            @Override
+            public Type getRawType() {
+                return raw;
+            }
+        };
+        final TypeVariable<?> variable = newTypeVariable("P", bound, false);
+        final Type candidate = TypeUtils.parameterize(Set.class, String.class);
+        final Map<TypeVariable<?>, Type> assignments;
+        if (swapped) {
+            final TypeVariable<?> f = DirectPairBounds.class.getTypeParameters()[0];
+            final TypeVariable<?> b = DirectPair.class.getTypeParameters()[1];
+            assignments = new LinkedHashMap<>();
+            assignments.put(f, b);
+            assignments.put(b, f);
+            assignments.put(variable, candidate);
+        } else {
+            assignments = Collections.singletonMap(variable, candidate);
+        }
+        assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+        assertFalse(requested.get(), "Incompatible raw types should rule out the candidate");
+    }
+
+    /**
+     * Supplies argument resolution failures for one- and two-parameter declarations with and without a swap.
+     *
+     * @return The bound declaration, the failure on argument access, and whether to include the swap.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesIncompatibleRawTypeUnresolvedBound() {
+        return Stream.of(false, true).flatMap(swapped -> Stream.of(List.class, DirectPair.class).flatMap(raw -> Stream.of(
+                Arguments.of(raw, new TypeNotPresentException("missing.Type", null), swapped),
+                Arguments.of(raw, new MalformedParameterizedTypeException(), swapped),
+                Arguments.of(raw, new SecurityException("Argument access denied"), swapped))));
     }
 
     /**
@@ -9087,6 +9281,52 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests a swap when the caller's sorted map compares type variables by name alone.
+     *
+     * <p>
+     * The map can store {@code F} or {@code V} from another declaration. Its comparator treats those keys as
+     * equivalent to the variables used in the swap even though the variables are unequal according to {@code equals}.
+     * The assignments still require {@code Map<V, V>} for {@code Q extends Map<F, F>}.
+     * </p>
+     *
+     * @param otherF Whether to store {@code F} from {@link DirectPairBounds}.
+     * @param otherV Whether to store {@code V} from {@link HashMap}.
+     * @param value The candidate map's value argument.
+     * @see SwappedMapBounds
+     * @see SortedMap#comparator()
+     * @see TreeMap#get(Object)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] other F = {0}, other V = {1}, Map<V, {2}>")
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedMapBoundDirectComparator(final boolean otherF, final boolean otherV, final Type value) {
+        final TypeVariable<?>[] variables = SwappedMapBounds.class.getTypeParameters();
+        final TypeVariable<?> f = variables[0];
+        final TypeVariable<?> v = Map.class.getTypeParameters()[1];
+        final Map<TypeVariable<?>, Type> assignments = new TreeMap<>(Comparator.comparing(TypeVariable::getName));
+        assignments.put(otherF ? DirectPairBounds.class.getTypeParameters()[0] : f, v);
+        assignments.put(otherV ? HashMap.class.getTypeParameters()[1] : v, f);
+        assignments.put(variables[2], TypeUtils.parameterize(Map.class, v, value));
+        assertSame(v, assignments.get(f));
+        assertSame(f, assignments.get(v));
+        assertEquals(v.equals(value), TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Supplies matching and mismatching value arguments with a comparator-equivalent key on either side of the swap or both.
+     *
+     * @return The two key choices and the candidate value argument.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedMapBoundDirectComparator() {
+        final TypeVariable<?>[] parameters = Map.class.getTypeParameters();
+        return Stream.of(parameters[1], parameters[0], String.class).flatMap(value -> Stream.of(
+                Arguments.of(true, false, value),
+                Arguments.of(false, true, value),
+                Arguments.of(true, true, value)));
+    }
+
+    /**
      * Tests mapped bounds when a sorted map permits entry iteration but denies lookup of a bound variable.
      *
      * @param reciprocal Whether the denied lookup is for {@code Map.V}.
@@ -9169,6 +9409,90 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             assertEquals(f, copy);
         }
         assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests repeated bounds with a restricted declaration when {@code F} and the second type parameter exchange places.
+     *
+     * <p>
+     * The first occurrence of {@code F} is a distinct, equal copy of the key used in the second position.
+     * Comparing the copy with the key reads the key's declaration. The candidate must supply the second parameter
+     * of the declaration in both positions after substitution (JLS 4.5).
+     * </p>
+     *
+     * @param raw The declaration of the candidate and the bound.
+     * @param sorted Whether the assignments are ordered by variable name.
+     * @param valid Whether the second argument matches the substituted variable.
+     * @param limit The maximum permitted reads of the key's declaration.
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] {0}, sorted = {1}, valid = {2}, limit = {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedPairRestrictedDeclaration(final Class<?> raw, final boolean sorted, final boolean valid, final int limit) {
+        final AtomicInteger reads = new AtomicInteger();
+        final TypeVariable<?> f = newTypeVariable("F", Object.class,
+                () -> reads.incrementAndGet() <= limit ? null : new SecurityException("Repeated declaration access"), "F"::hashCode);
+        final TypeVariable<?> copy = newTypeVariable("F", Object.class, false);
+        final TypeVariable<?> q = newTypeVariable("Q", TypeUtils.parameterize(raw, copy, f), false);
+        final TypeVariable<?>[] parameters = raw.getTypeParameters();
+        final TypeVariable<?> second = parameters[1];
+        final Type mismatch = raw == Map.class ? parameters[0] : String.class;
+        final Map<TypeVariable<?>, Type> assignments = sorted ? new TreeMap<>(Comparator.comparing(TypeVariable::getName)) : new LinkedHashMap<>();
+        assignments.put(f, second);
+        assignments.put(second, f);
+        assignments.put(q, TypeUtils.parameterize(raw, second, valid ? second : mismatch));
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+        assertTrue(reads.get() <= limit, () -> "Declaration reads = " + reads.get());
+    }
+
+    /**
+     * Supplies the declaration read limits for swapped pairs and maps.
+     *
+     * <p>
+     * Pair validation resolves the copy once. The direct map check compares the repeated arguments and, for an
+     * insertion-ordered map, looks up the copy by equality. Only matching maps continue to argument collection.
+     * </p>
+     *
+     * @return The declaration, assignment order, expected result, and maximum declaration reads.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedPairRestrictedDeclaration() {
+        return Stream.of(
+                Arguments.of(DirectPair.class, false, false, 1),
+                Arguments.of(DirectPair.class, false, true, 1),
+                Arguments.of(DirectPair.class, true, false, 1),
+                Arguments.of(DirectPair.class, true, true, 1),
+                Arguments.of(Map.class, false, false, 2),
+                Arguments.of(Map.class, false, true, 3),
+                Arguments.of(Map.class, true, false, 1),
+                Arguments.of(Map.class, true, true, 2));
+    }
+
+    /**
+     * Tests candidate metadata access when swapping {@code F} with {@code B} in {@code Q extends DirectPair<F, F>}.
+     *
+     * <p>
+     * The matching {@code DirectPair<B, B>} and mismatching {@code DirectPair<B, Integer>} must be checked without
+     * an extra read of the raw type, owner, or actual arguments.
+     * </p>
+     *
+     * @param restricted The property with limited access.
+     * @param valid Whether to supply {@code B} as the second argument.
+     * @see DirectPairBounds
+     * @see #assertRestrictedCandidate(Map, TypeVariable, ParameterizedType, TypeAccess, boolean)
+     */
+    @ParameterizedTest(name = "[{index}] {0}, valid = {1}")
+    @CsvSource({ "RAW_TYPE, false", "RAW_TYPE, true", "OWNER, false", "OWNER, true", "ARGUMENTS, false", "ARGUMENTS, true" })
+    void testTypesSatisfyVariablesSwappedPairRestrictedMetadata(final TypeAccess restricted, final boolean valid) {
+        final TypeVariable<?>[] variables = DirectPairBounds.class.getTypeParameters();
+        final TypeVariable<?> b = DirectPair.class.getTypeParameters()[1];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], b);
+        assignments.put(b, variables[0]);
+        final ParameterizedType candidate = TypeUtils.parameterize(DirectPair.class, b, valid ? b : Integer.class);
+        assertRestrictedCandidate(assignments, variables[3], candidate, restricted, valid);
     }
 
     /**
