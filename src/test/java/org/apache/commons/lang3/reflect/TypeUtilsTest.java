@@ -99,6 +99,7 @@ import org.apache.commons.lang3.reflect.testbed.GenericTypeHolder;
 import org.apache.commons.lang3.reflect.testbed.StringParameterizedChild;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.io.TempDir;
@@ -8112,6 +8113,63 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that checking for repeated arguments does not read a list candidate's raw type again.
+     *
+     * <p>
+     * The bound {@code P extends List<F>} has only one argument. The candidate allows the two raw type reads used by
+     * equality and argument collection, then denies further access.
+     * </p>
+     *
+     * @param inherited Whether to supply an {@link ArrayList} instead of a {@link List}.
+     * @param valid Whether the element type matches the assignment for {@code F}.
+     * @see ChainedListBound
+     * @see ParameterizedType#getRawType()
+     * @see SecurityException
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] inherited = {0}, valid = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesRestrictedListRawType(final boolean inherited, final boolean valid) {
+        final TypeVariable<?>[] variables = ChainedListBound.class.getTypeParameters();
+        final ParameterizedType list = TypeUtils.parameterize(inherited ? ArrayList.class : List.class, valid ? String.class : Integer.class);
+        final AtomicInteger reads = new AtomicInteger();
+        final ParameterizedType candidate = new ParameterizedType() {
+            @Override
+            public boolean equals(final Object other) {
+                return list.equals(other);
+            }
+
+            @Override
+            public Type[] getActualTypeArguments() {
+                return list.getActualTypeArguments();
+            }
+
+            @Override
+            public Type getOwnerType() {
+                return list.getOwnerType();
+            }
+
+            @Override
+            public Type getRawType() {
+                if (reads.incrementAndGet() > 2) {
+                    throw new SecurityException("Unexpected raw type access");
+                }
+                return list.getRawType();
+            }
+
+            @Override
+            public int hashCode() {
+                return list.hashCode();
+            }
+        };
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], String.class);
+        assignments.put(variables[3], candidate);
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+        assertTrue(reads.get() <= 2, () -> "Raw type reads = " + reads.get());
+    }
+
+    /**
      * Tests that rotating three type arguments preserves dependent lower and upper bounds.
      *
      * <p>
@@ -8747,6 +8805,86 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         assignments.put(swapped, variables[0]);
         assignments.put(variables[3], TypeUtils.parameterize(DirectPair.class, first, second));
         assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that checking for a swap preserves the one permitted read of a variable's declaration.
+     *
+     * <p>
+     * Resolving a distinct but equal copy of {@code G} requires access to the declaration of the map key {@code G}.
+     * For {@code DirectPair<G, G>}, the first argument uses the copy. For {@code DirectPair<F, G>}, a subsequent
+     * {@code List<G>} bound uses the copy. Neither pair involves a swap.
+     * </p>
+     *
+     * @param repeated Whether the pair repeats {@code G} instead of using independent variables.
+     * @param valid Whether the argument supplied for the copy of {@code G} matches {@link Integer}.
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] repeated = {0}, valid = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesDirectPairRestrictedDeclaration(final boolean repeated, final boolean valid) {
+        final AtomicInteger reads = new AtomicInteger();
+        final TypeVariable<?> g = newTypeVariable("G", Object.class,
+                () -> reads.incrementAndGet() == 1 ? null : new SecurityException("Repeated declaration access"), "G"::hashCode);
+        final TypeVariable<?> copy = newTypeVariable("G", Object.class, false);
+        final TypeVariable<?> f = newTypeVariable("F", Object.class, false);
+        final TypeVariable<?> p = newTypeVariable("P", TypeUtils.parameterize(DirectPair.class, repeated ? copy : f, g), false);
+        final Class<?> argument = valid ? Integer.class : String.class;
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        if (!repeated) {
+            assignments.put(f, String.class);
+        }
+        assignments.put(g, Integer.class);
+        assignments.put(p, TypeUtils.parameterize(DirectPair.class, repeated ? argument : String.class, Integer.class));
+        if (!repeated) {
+            final TypeVariable<?> list = newTypeVariable("L", TypeUtils.parameterize(List.class, copy), false);
+            assignments.put(list, TypeUtils.parameterize(List.class, argument));
+        }
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
+        assertEquals(1, reads.get());
+    }
+
+    /**
+     * Tests pair validation when the sorted assignment map cannot look up a type parameter used only as a value.
+     *
+     * <p>
+     * Only the method variables {@code F} and {@code Q} have entries. The comparator either casts each declaration to
+     * {@link Method} or unboxes the variable's rank. Looking up the class variable {@code DirectPair.B} fails in both cases.
+     * </p>
+     *
+     * @param <F> The variable assigned the second parameter of {@link DirectPair}.
+     * @param <Q> The candidate subject to the repeated bound.
+     * @param ranked Whether to order keys by rank instead of by declaring method and variable name.
+     * @param valid Whether the candidate supplies {@code B} in both positions.
+     * @param testInfo Supplies the method declaring the variables.
+     * @see TreeMap#get(Object)
+     * @see TypeVariable#getGenericDeclaration()
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] ranked = {0}, valid = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    <F, Q extends DirectPair<F, F>> void testTypesSatisfyVariablesDirectPairSortedMap(final boolean ranked, final boolean valid, final TestInfo testInfo) {
+        final TypeVariable<?>[] variables = testInfo.getTestMethod().get().getTypeParameters();
+        final TypeVariable<?> b = DirectPair.class.getTypeParameters()[1];
+        final Comparator<TypeVariable<?>> comparator;
+        if (ranked) {
+            final Map<TypeVariable<?>, Integer> ranks = new HashMap<>();
+            ranks.put(variables[0], 0);
+            ranks.put(variables[1], 1);
+            comparator = Comparator.comparingInt(ranks::get);
+        } else {
+            comparator = Comparator.comparing((TypeVariable<?> variable) -> ((Method) variable.getGenericDeclaration()).getName())
+                    .thenComparing(TypeVariable::getName);
+        }
+        final Map<TypeVariable<?>, Type> assignments = new TreeMap<>(comparator);
+        assignments.put(variables[0], b);
+        assignments.put(variables[1], TypeUtils.parameterize(DirectPair.class, b, valid ? b : String.class));
+        final Class<? extends RuntimeException> failure = ranked ? NullPointerException.class : ClassCastException.class;
+        assertThrowsExactly(failure, () -> assignments.get(b));
+        assertEquals(valid, TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
