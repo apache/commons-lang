@@ -203,6 +203,28 @@ class DependentBounds<T extends Number, S extends T> {
     // empty
 }
 
+/**
+ * Declares two independent argument positions for testing simultaneous substitution.
+ *
+ * @param <A> The first argument.
+ * @param <B> The second argument.
+ * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+ */
+class DirectPair<A, B> {
+}
+
+/**
+ * Supplies both map arguments from its second type parameter.
+ *
+ * @param <A> An independent parameter that does not occur in the map supertype.
+ * @param <B> The map key and value type.
+ * @see Map
+ * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+ */
+class DuplicatedMapArguments<A, B> extends HashMap<B, B> implements Map<B, B> {
+    private static final long serialVersionUID = 1L;
+}
+
 class InterfaceBound<T extends List<String>> {
     // empty
 }
@@ -601,6 +623,101 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Declares pair bounds with independent and repeated arguments.
+     *
+     * @param <F> The first substitution variable.
+     * @param <G> The second substitution variable.
+     * @param <P> A pair with independent arguments.
+     * @param <Q> A pair with repeated arguments.
+     * @see DirectPair
+     */
+    private static class DirectPairBounds<F, G, P extends DirectPair<F, G>, Q extends DirectPair<F, F>> {
+    }
+
+    /**
+     * Checks nested lower bounds by collecting a field's type arguments and validating the resulting assignments in a child JVM.
+     *
+     * <p>
+     * The fields exchange {@code A} and {@code B}. Collection can resolve the second argument through the first, leaving
+     * {@code A = B} and {@code B = B}. The tests check the combined result without requiring a cycle in the collected map.
+     * </p>
+     *
+     * @param <A> The variable replaced by {@code B} in the declared bound.
+     * @param <B> The variable exchanged with {@code A}.
+     * @param <C> An independent variable used in the mismatched arguments.
+     * @param <P> The list subject to both lower bounds.
+     * @see TypeUtilsTest#testTypesSatisfyVariablesDoubleLowerBound(String, Path)
+     * @see TypeUtilsTest#testTypesSatisfyVariablesMixedLowerBound(String, Path)
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     */
+    public static final class DoubleLowerBound<A, B, C, P extends List<? super List<? super Class<A>>>> {
+
+        /**
+         * Supplies the required element directly.
+         */
+        DoubleLowerBound<B, A, A, List<List<? super Class<B>>>> direct;
+
+        /**
+         * Replaces the inner class argument in {@link #direct}.
+         */
+        List<List<? super Class<C>>> directMismatch;
+
+        /**
+         * Supplies the required element through a lower-bounded wildcard.
+         */
+        DoubleLowerBound<B, A, A, List<? super List<? super Class<B>>>> directWildcard;
+
+        /**
+         * Replaces the inner class argument in {@link #directWildcard}.
+         */
+        List<? super List<? super Class<C>>> directWildcardMismatch;
+
+        /**
+         * Inherits the required element through {@link ArrayList}.
+         */
+        DoubleLowerBound<B, A, A, ArrayList<List<? super Class<B>>>> inherited;
+
+        /**
+         * Replaces the inner class argument in {@link #inherited}.
+         */
+        ArrayList<List<? super Class<C>>> inheritedMismatch;
+
+        /**
+         * Inherits the lower-bounded wildcard through {@link ArrayList}.
+         */
+        DoubleLowerBound<B, A, A, ArrayList<? super List<? super Class<B>>>> inheritedWildcard;
+
+        /**
+         * Replaces the inner class argument in {@link #inheritedWildcard}.
+         */
+        ArrayList<? super List<? super Class<C>>> inheritedWildcardMismatch;
+
+        /**
+         * Validates the assignments collected from a compiler-accepted field, then replaces only the assignment for {@code P}.
+         *
+         * @param args The declaration and field names for the valid parameterization.
+         * @throws ReflectiveOperationException If the declaration or either field is missing.
+         * @see MixedLowerBound
+         * @see TypeUtilsTest#assertValidFieldArguments(Class, String)
+         * @see TypeUtils#getTypeArguments(ParameterizedType)
+         * @see TypeUtils#typesSatisfyVariables(Map)
+         * @see TypeUtilsTest#writeSuccessMarker(String[])
+         */
+        public static void main(final String[] args) throws ReflectiveOperationException {
+            final Class<?> declaration = Class.forName(args[0]);
+            final Map<TypeVariable<?>, Type> assignments = assertValidFieldArguments(declaration, args[1]);
+            final Type mismatch = declaration.getDeclaredField(args[1] + "Mismatch").getGenericType();
+            assignments.put(declaration.getTypeParameters()[3], mismatch);
+            if (TypeUtils.typesSatisfyVariables(assignments)) {
+                throw new AssertionError("Accepted " + mismatch);
+            }
+            writeSuccessMarker(args);
+        }
+    }
+
+    /**
      * Inherits a list whose elements contain an upper wildcard bound.
      *
      * @param <E> The upper bound.
@@ -860,6 +977,58 @@ class TypeUtilsTest<B> extends AbstractLangTest {
      */
     private static class MappedRawLowerBounds<T extends List, M extends List<? super Map<? extends T, ? extends T>>,
             F extends List<? super FixedLists<? extends T>>> {
+    }
+
+    /**
+     * Declares a fixed inner argument where the supplied list has a lower-bounded wildcard.
+     *
+     * @param <A> The variable replaced by {@code B} in the bound.
+     * @param <B> The variable exchanged with {@code A}.
+     * @param <C> An independent variable used in the mismatched arguments.
+     * @param <P> The list subject to the lower bound.
+     * @see TypeUtilsTest#testTypesSatisfyVariablesMixedLowerBound(String, Path)
+     */
+    private static final class MixedLowerBound<A, B, C, P extends List<? super List<Class<A>>>> {
+
+        /**
+         * Supplies a list that can hold the required class.
+         */
+        MixedLowerBound<B, A, A, List<List<? super Class<B>>>> direct;
+
+        /**
+         * Replaces the inner class argument in {@link #direct}.
+         */
+        List<List<? super Class<C>>> directMismatch;
+
+        /**
+         * Supplies the list through a lower-bounded wildcard.
+         */
+        MixedLowerBound<B, A, A, List<? super List<? super Class<B>>>> directWildcard;
+
+        /**
+         * Replaces the inner class argument in {@link #directWildcard}.
+         */
+        List<? super List<? super Class<C>>> directWildcardMismatch;
+
+        /**
+         * Inherits the list through {@link ArrayList}.
+         */
+        MixedLowerBound<B, A, A, ArrayList<List<? super Class<B>>>> inherited;
+
+        /**
+         * Replaces the inner class argument in {@link #inherited}.
+         */
+        ArrayList<List<? super Class<C>>> inheritedMismatch;
+
+        /**
+         * Inherits the lower-bounded wildcard through {@link ArrayList}.
+         */
+        MixedLowerBound<B, A, A, ArrayList<? super List<? super Class<B>>>> inheritedWildcard;
+
+        /**
+         * Replaces the inner class argument in {@link #inheritedWildcard}.
+         */
+        ArrayList<? super List<? super Class<C>>> inheritedWildcardMismatch;
     }
 
     interface MyComparator<T> {
@@ -1257,6 +1426,223 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Checks the combined result of collecting and validating type arguments for fields that swap or rotate variables.
+     *
+     * <p>
+     * For example, {@link #direct} supplies {@code B, A} in its first two positions (JLS 4.5). During collection, the assignment
+     * {@code A = B} can cause the second position to resolve to {@code B} as well. These tests check that validation accepts
+     * the collected assignments. They do not require the map to preserve the swap.
+     * </p>
+     *
+     * @param <A> The key type in the declared bound.
+     * @param <B> The value type in the declared bound.
+     * @param <P> A map with those argument types.
+     * @see TypeUtilsTest#testTypesSatisfyVariablesSwappedFieldArguments(String, Path)
+     * @see TypeUtilsTest#testTypesSatisfyVariablesNestedWildcardDirection(Field, Path)
+     * @see TypeUtilsTest#testTypesSatisfyVariablesSwappedNestedLowerBound(Class, String, Path)
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     */
+    public static final class SwappedArguments<A, B, P extends Map<A, B>> {
+
+        /**
+         * Rotates three variables so the lower bound becomes {@code Class<Y>}.
+         *
+         * @param <X> The variable replaced by {@code Z}.
+         * @param <Y> The variable replaced by {@code X}.
+         * @param <Z> The variable replaced by {@code Y} in the bound.
+         * @param <T> The candidate list.
+         */
+        private static final class ClassLower<X, Y, Z, T extends List<? super Class<Z>>> {
+
+            /**
+             * Supplies the required class directly.
+             */
+            ClassLower<Z, X, Y, List<Class<Y>>> direct;
+
+            /**
+             * Supplies the required class through a lower-bounded wildcard.
+             */
+            ClassLower<Z, X, Y, List<? super Class<Y>>> directWildcard;
+
+            /**
+             * Inherits the required class argument.
+             */
+            ClassLower<Z, X, Y, ArrayList<Class<Y>>> inherited;
+
+            /**
+             * Inherits the lower-bounded wildcard argument.
+             */
+            ClassLower<Z, X, Y, ArrayList<? super Class<Y>>> inheritedWildcard;
+        }
+
+        /**
+         * Maps the variable in the lower bound to one of two exchanged variables.
+         *
+         * @param <X> The variable replaced by {@code Y}.
+         * @param <Y> The variable replaced by {@code X}.
+         * @param <Z> The variable replaced by {@code X} in the bound.
+         * @param <T> The candidate list.
+         */
+        private static final class ListLower<X, Y, Z, T extends List<? super List<Z>>> {
+
+            /**
+             * Supplies the required list directly.
+             */
+            ListLower<Y, X, X, List<List<X>>> direct;
+
+            /**
+             * Supplies the required list through a lower-bounded wildcard.
+             */
+            ListLower<Y, X, X, List<? super List<X>>> directWildcard;
+
+            /**
+             * Inherits the required list argument.
+             */
+            ListLower<Y, X, X, ArrayList<List<X>>> inherited;
+
+            /**
+             * Inherits the lower-bounded wildcard argument.
+             */
+            ListLower<Y, X, X, ArrayList<? super List<X>>> inheritedWildcard;
+        }
+
+        /**
+         * Exercises the separate argument lookup for {@link Class} inside a wildcard bound.
+         *
+         * @param <X> The variable used in the nested bound.
+         * @param <Y> The replacement for {@code X}.
+         * @param <T> A list satisfying the nested bound.
+         */
+        private static final class Nested<X, Y, T extends List<? extends Class<X>>> {
+
+            /**
+             * Substituting {@code Y} for {@code X} gives {@code List<? extends Class<Y>>}.
+             */
+            Nested<Y, X, List<Class<Y>>> nested;
+        }
+
+        /**
+         * Reverses the comparison twice before checking the innermost lower bound.
+         *
+         * @param <X> The variable exchanged with {@code Y}.
+         * @param <Y> The variable exchanged with {@code X}.
+         * @param <Z> The variable replaced by {@code X} in the bound.
+         * @param <T> The candidate list.
+         */
+        private static final class ThreeLower<X, Y, Z, T extends List<? super List<? super List<? super List<Z>>>>> {
+
+            /**
+             * Supplies the outer element directly.
+             */
+            ThreeLower<Y, X, X, List<List<? super List<? super List<X>>>>> direct;
+
+            /**
+             * Supplies a wildcard at each level.
+             */
+            ThreeLower<Y, X, X, List<? super List<? super List<? super List<X>>>>> directWildcard;
+
+            /**
+             * Inherits the fixed outer element.
+             */
+            ThreeLower<Y, X, X, ArrayList<List<? super List<? super List<X>>>>> inherited;
+
+            /**
+             * Inherits the outer wildcard.
+             */
+            ThreeLower<Y, X, X, ArrayList<? super List<? super List<? super List<X>>>>> inheritedWildcard;
+        }
+
+        /**
+         * Preserves the comparison direction through two upper bounds.
+         *
+         * @param <X> The variable exchanged with {@code Y}.
+         * @param <Y> The variable exchanged with {@code X}.
+         * @param <Z> The variable replaced by {@code X} in the bound.
+         * @param <T> The candidate list.
+         */
+        private static final class TwoUpperLower<X, Y, Z, T extends List<? extends List<? extends List<? super List<Z>>>>> {
+
+            /**
+             * Supplies fixed arguments at all levels.
+             */
+            TwoUpperLower<Y, X, X, List<List<List<List<X>>>>> direct;
+
+            /**
+             * Inherits the fixed arguments.
+             */
+            TwoUpperLower<Y, X, X, ArrayList<List<List<List<X>>>>> inherited;
+        }
+
+        /**
+         * Preserves the comparison direction through an upper bound before checking a lower bound.
+         *
+         * @param <X> The variable exchanged with {@code Y}.
+         * @param <Y> The variable exchanged with {@code X}.
+         * @param <Z> The variable replaced by {@code X} in the bound.
+         * @param <T> The candidate list.
+         */
+        private static final class UpperLower<X, Y, Z, T extends List<? extends List<? super List<Z>>>> {
+
+            /**
+             * Supplies both the upper and lower wildcards.
+             */
+            UpperLower<Y, X, X, List<? extends List<? super List<X>>>> bothWildcards;
+
+            /**
+             * Supplies fixed arguments at both levels.
+             */
+            UpperLower<Y, X, X, List<List<List<X>>>> direct;
+
+            /**
+             * Supplies the inner wildcard.
+             */
+            UpperLower<Y, X, X, List<List<? super List<X>>>> directWildcard;
+
+            /**
+             * Inherits the fixed arguments.
+             */
+            UpperLower<Y, X, X, ArrayList<List<List<X>>>> inherited;
+
+            /**
+             * Inherits the inner wildcard.
+             */
+            UpperLower<Y, X, X, ArrayList<List<? super List<X>>>> inheritedWildcard;
+
+            /**
+             * Supplies the outer wildcard.
+             */
+            UpperLower<Y, X, X, List<? extends List<List<X>>>> outerWildcard;
+        }
+
+        /**
+         * Supplies the substituted bound directly.
+         */
+        SwappedArguments<B, A, Map<B, A>> direct;
+
+        /**
+         * Supplies the same arguments through the direct superinterface of {@link HashMap}.
+         */
+        SwappedArguments<B, A, HashMap<B, A>> inherited;
+
+        /**
+         * Validates the assignments collected from the named field in a child JVM so a loop cannot stall the test suite.
+         *
+         * @param args The declaring class name and field name.
+         * @throws ReflectiveOperationException If the class or field cannot be found.
+         * @see TypeUtilsTest#assertValidFieldArguments(Class, String)
+         * @see TypeUtils#getTypeArguments(ParameterizedType)
+         * @see TypeUtils#typesSatisfyVariables(Map)
+         * @see TypeUtilsTest#writeSuccessMarker(String[])
+         */
+        public static void main(final String[] args) throws ReflectiveOperationException {
+            assertValidFieldArguments(Class.forName(args[0]), args[1]);
+            writeSuccessMarker(args);
+        }
+    }
+
+    /**
      * Declares map bounds whose value type depends on a swapped variable.
      *
      * @param <F> The variable swapped with one of {@link Map}'s type parameters.
@@ -1576,10 +1962,29 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     /**
      * Runs a potentially nonterminating check in a child JVM and verifies its success marker.
      *
+     * <p>
+     * A regression in type variable resolution can cause repeated map lookups to follow a cycle such as {@code A -> B -> A} indefinitely.
+     * A preemptive JUnit timeout interrupts the worker thread, but a loop that never checks its interrupt status can keep running after the test fails.
+     * Running the check in a separate process lets the parent stop it without relying on the loop to handle interrupts.
+     * </p>
+     *
+     * <p>
+     * The parent waits up to 15 seconds for the child to exit. The child must call {@link #writeSuccessMarker(String[])} only after completing the check.
+     * The parent requires both a zero exit code and a marker matching the arguments so that an early return from {@code main} cannot pass the test.
+     * </p>
+     *
+     * <p>
+     * In a {@code finally} block, the parent calls {@link Process#destroyForcibly()} and waits up to 10 seconds to confirm termination, even if the check
+     * times out or an assertion fails.
+     * </p>
+     *
      * @param mainClass The class to run.
      * @param tempDir The directory for generated classes and the child JVM log.
      * @param args The arguments to pass to the child JVM.
      * @throws Exception If starting or waiting for the child JVM or reading its log fails.
+     * @see org.junit.jupiter.api.Assertions#assertTimeoutPreemptively(java.time.Duration, org.junit.jupiter.api.function.Executable)
+     * @see Thread#interrupt()
+     * @see Process#destroyForcibly()
      * @see Process#waitFor(long, TimeUnit)
      * @see #writeSuccessMarker(String[])
      */
@@ -1695,6 +2100,38 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         final Type candidate = TypeUtils.parameterize(box, TypeUtils.wildcardType().withUpperBounds(List.class).build());
         assertTrue(TypeUtils.typesSatisfyVariables(Collections.singletonMap(variable, candidate)));
         assertThrows(failure, box.getTypeParameters()[0]::getBounds);
+    }
+
+    /**
+     * Checks that argument collection preserves the field's final type argument and that the collected assignments satisfy their bounds.
+     *
+     * <p>
+     * The last parameter carries the bound under test. If its assignment is missing, {@link TypeUtils#typesSatisfyVariables(Map)}
+     * can accept the remaining assignments without checking that bound.
+     * </p>
+     *
+     * @param declaration The class declaring a field of its own parameterized type.
+     * @param fieldName The name of the field to check.
+     * @return The validated assignments.
+     * @throws NoSuchFieldException If the field is missing.
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    private static Map<TypeVariable<?>, Type> assertValidFieldArguments(final Class<?> declaration, final String fieldName) throws NoSuchFieldException {
+        final ParameterizedType type = (ParameterizedType) declaration.getDeclaredField(fieldName).getGenericType();
+        final Map<TypeVariable<?>, Type> assignments = TypeUtils.getTypeArguments(type);
+        final TypeVariable<?>[] parameters = declaration.getTypeParameters();
+        final int last = parameters.length - 1;
+        final Type expected = type.getActualTypeArguments()[last];
+        final Type actual = assignments.get(parameters[last]);
+        if (!expected.equals(actual)) {
+            throw new AssertionError("Expected " + parameters[last] + " = " + expected + " in " + type + " but got " + actual);
+        }
+        if (!TypeUtils.typesSatisfyVariables(assignments)) {
+            throw new AssertionError("Rejected " + type);
+        }
+        return assignments;
     }
 
     /**
@@ -2999,6 +3436,50 @@ class TypeUtilsTest<B> extends AbstractLangTest {
                 Arguments.of(variables[2], v, TypeUtils.parameterize(Map.class, k, v), false),
                 Arguments.of(variables[2], v, TypeUtils.parameterize(Map.class, k, k), false),
                 Arguments.of(variables[1], k, TypeUtils.parameterize(Map.class, String.class, k), true));
+    }
+
+    /**
+     * Supplies matching and mismatching arguments for a repeated pair bound after swapping either pair parameter.
+     *
+     * @return The parameter swapped with {@code F}, both candidate arguments, and the expected result.
+     * @see DirectPairBounds
+     * @see #testTypesSatisfyVariablesDirectPairRepeatedArguments(TypeVariable, Type, Type, boolean)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesDirectPairRepeatedArguments() {
+        final TypeVariable<?>[] parameters = DirectPair.class.getTypeParameters();
+        final TypeVariable<?> a = parameters[0];
+        final TypeVariable<?> b = parameters[1];
+        return Stream.of(
+                Arguments.of(a, a, a, true),
+                Arguments.of(a, a, b, false),
+                Arguments.of(a, b, a, false),
+                Arguments.of(a, b, b, false),
+                Arguments.of(b, a, a, false),
+                Arguments.of(b, a, b, false),
+                Arguments.of(b, b, b, true),
+                Arguments.of(b, b, String.class, false));
+    }
+
+    /**
+     * Supplies candidates whose direct map supertype preserves or duplicates arguments.
+     *
+     * @return The variable swapped with {@code F}, the candidate map and whether it satisfies the repeated bound.
+     * @see SwappedMapBounds
+     * @see DuplicatedMapArguments
+     * @see #testTypesSatisfyVariablesSwappedMapBoundDirectParent(TypeVariable, Type, boolean)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedMapBoundDirectParent() {
+        final TypeVariable<?>[] parameters = Map.class.getTypeParameters();
+        final TypeVariable<?> k = parameters[0];
+        final TypeVariable<?> v = parameters[1];
+        return Stream.of(
+                Arguments.of(v, TypeUtils.parameterize(HashMap.class, v, v), true),
+                Arguments.of(v, TypeUtils.parameterize(HashMap.class, v, String.class), false),
+                Arguments.of(v, TypeUtils.parameterize(HashMap.class, k, v), false),
+                Arguments.of(v, TypeUtils.parameterize(HashMap.class, k, k), false),
+                Arguments.of(v, TypeUtils.parameterize(DuplicatedMapArguments.class, String.class, v), true),
+                Arguments.of(k, TypeUtils.parameterize(HashMap.class, k, k), true),
+                Arguments.of(k, TypeUtils.parameterize(HashMap.class, k, String.class), false));
     }
 
     /**
@@ -8124,6 +8605,314 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     }
 
     /**
+     * Tests that a pair satisfies its declared bound when the first argument is also a substitution variable.
+     *
+     * <p>
+     * With {@code F = G} and {@code G = String}, simultaneous substitution changes {@code DirectPair<F, G>} to
+     * {@code DirectPair<G, String>} (JLS 4.5). The supplied pair has exactly these arguments (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @see DirectPair
+     * @see DirectPairBounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @Test
+    void testTypesSatisfyVariablesDirectPairChainedArguments() {
+        final TypeVariable<?>[] variables = DirectPairBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], variables[1]);
+        assignments.put(variables[1], String.class);
+        assignments.put(variables[2], TypeUtils.parameterize(DirectPair.class, variables[1], String.class));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Preserves Commons Lang's existing pair validation behavior when a sorted map denies direct lookup of either bound variable.
+     *
+     * <p>
+     * The entries remain readable even when {@link TreeMap#get(Object)} throws. Commons Lang follows the chain
+     * {@code F -> G -> String}, accepting {@code DirectPair<String, String>} and rejecting {@code DirectPair<Number, String>}.
+     * The test checks the result without requiring validation to call {@code get}.
+     * </p>
+     *
+     * <p>
+     * In Java source, simultaneous substitution of {@code F = G} and {@code G = String} gives the bound
+     * {@code DirectPair<G, String>} (JLS 4.5). The first argument remains {@code G}, so {@code DirectPair<String, String>}
+     * would fail that bound (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @param second Whether to deny lookup of {@code G} instead of {@code F}.
+     * @param matching Whether to supply {@code String} instead of {@code Number} in the first position.
+     * @see #testTypesSatisfyVariablesDirectPairChainedArguments()
+     * @see TreeMap#get(Object)
+     * @see Map#entrySet()
+     * @see SecurityException
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] second = {0}, matching = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesDirectPairDeniedLookup(final boolean second, final boolean matching) {
+        final TypeVariable<?>[] variables = DirectPairBounds.class.getTypeParameters();
+        final TypeVariable<?> denied = variables[second ? 1 : 0];
+        final Map<TypeVariable<?>, Type> assignments = new TreeMap<TypeVariable<?>, Type>(Comparator.comparing(TypeVariable::getName)) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Type get(final Object key) {
+                if (denied.equals(key)) {
+                    throw new SecurityException("Pair lookup denied");
+                }
+                return super.get(key);
+            }
+        };
+        assignments.put(variables[0], variables[1]);
+        assignments.put(variables[1], String.class);
+        assignments.put(variables[2], TypeUtils.parameterize(DirectPair.class, matching ? String.class : Number.class, String.class));
+        assertThrowsExactly(SecurityException.class, () -> assignments.get(denied));
+        assertEquals(matching, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests existing chain resolution when the caller explicitly assigns a pair declaration's own parameter.
+     *
+     * <p>
+     * With explicit assignments {@code A = G}, {@code F = G}, and {@code G = String}, Commons Lang follows
+     * the chain to {@code String} when checking the first argument of {@code DirectPair}.
+     * </p>
+     *
+     * @param matching Whether the first candidate argument is {@code String} instead of {@code Integer}.
+     * @see #testTypesSatisfyVariablesRestrictedListArgument(boolean, boolean)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] matching = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesDirectPairExplicitFormalChain(final boolean matching) {
+        final TypeVariable<?>[] variables = DirectPairBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(DirectPair.class.getTypeParameters()[0], variables[1]);
+        assignments.put(variables[0], variables[1]);
+        assignments.put(variables[1], String.class);
+        assignments.put(variables[2], TypeUtils.parameterize(DirectPair.class, matching ? String.class : Integer.class, String.class));
+        assertEquals(matching, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests that an unassigned pair-bound variable retains the existing partial-assignment behavior.
+     *
+     * @param matching Whether the assigned second position matches {@code String}.
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] matching = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesDirectPairMissingAssignment(final boolean matching) {
+        final TypeVariable<?>[] variables = DirectPairBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[1], String.class);
+        assignments.put(variables[2], TypeUtils.parameterize(DirectPair.class, Integer.class, matching ? String.class : Integer.class));
+        assertEquals(matching, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests pair arguments against a repeated bound after swapping either parameter.
+     *
+     * <p>
+     * Substituting {@code A} or {@code B} for {@code F} changes {@code DirectPair<F, F>} to {@code DirectPair<A, A>} or
+     * {@code DirectPair<B, B>} (JLS 4.5). Both positions must match the substituted argument (JLS 4.5.1 and 4.10.2).
+     * With {@code F = B}, {@code DirectPair<B, String>} matches only the first position.
+     * </p>
+     *
+     * @param swapped The pair parameter swapped with {@code F}.
+     * @param first The candidate's first argument.
+     * @param second The candidate's second argument.
+     * @param expected Whether both arguments match the substituted bound.
+     * @see DirectPair
+     * @see DirectPairBounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] F = {0}, DirectPair<{1}, {2}>, expected = {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesDirectPairRepeatedArguments(final TypeVariable<?> swapped, final Type first, final Type second, final boolean expected) {
+        final TypeVariable<?>[] variables = DirectPairBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], swapped);
+        assignments.put(swapped, variables[0]);
+        assignments.put(variables[3], TypeUtils.parameterize(DirectPair.class, first, second));
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests validation of the collected arguments for two nested lower bounds before and after replacing the list argument.
+     *
+     * <p>
+     * For {@code DoubleLowerBound<B, A, A, P>}, substituting the declared parameters once gives
+     * {@code P extends List<? super List<? super Class<B>>>} (JLS 4.5). Each lower bound reverses the subtype check (JLS 4.5.1).
+     * Replacing {@code Class<B>} in the supplied argument with {@code Class<C>} would require {@code Class<C>} to be a subtype of
+     * {@code Class<B>}. The independent variables do not satisfy that requirement, including when the element is inherited
+     * through {@link ArrayList} (JLS 4.10.2).
+     * </p>
+     *
+     * @param field The field supplying a direct or inherited list with a fixed or wildcard element.
+     * @param tempDir The directory for the child JVM log.
+     * @throws Exception If running the child JVM or reading its log fails.
+     * @see DoubleLowerBound
+     * @see #assertChildJvm(Class, Path, String...)
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "direct", "directWildcard", "inherited", "inheritedWildcard" })
+    void testTypesSatisfyVariablesDoubleLowerBound(final String field, @TempDir final Path tempDir) throws Exception {
+        assertChildJvm(DoubleLowerBound.class, tempDir, DoubleLowerBound.class.getName(), field);
+    }
+
+    /**
+     * Tests validation of the collected arguments when a fixed declared argument is compared with a supplied wildcard.
+     *
+     * <p>
+     * Substitution gives {@code P extends List<? super List<Class<B>>>} (JLS 4.5). The outer lower bound requires
+     * {@code List<Class<B>>} to be a subtype of the supplied element type (JLS 4.5.1 and 4.10.2). This holds for
+     * {@code List<? super Class<B>>}. Using {@code List<? super Class<C>>} instead would require {@code Class<C>} to be
+     * a subtype of {@code Class<B>}. The assignment for {@code C} must not rewrite the supplied argument.
+     * </p>
+     *
+     * @param field The field supplying a direct or inherited list with a fixed or wildcard element.
+     * @param tempDir The directory for the child JVM log.
+     * @throws Exception If running the child JVM or reading its log fails.
+     * @see MixedLowerBound
+     * @see DoubleLowerBound
+     * @see DoubleLowerBound#main(String[])
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "direct", "directWildcard", "inherited", "inheritedWildcard" })
+    void testTypesSatisfyVariablesMixedLowerBound(final String field, @TempDir final Path tempDir) throws Exception {
+        assertChildJvm(DoubleLowerBound.class, tempDir, MixedLowerBound.class.getName(), field);
+    }
+
+    /**
+     * Tests that validation accepts the arguments collected from compiler-checked fields with nested wildcard bounds.
+     *
+     * <p>
+     * In the field declarations, exchanging {@code X} and {@code Y} while assigning {@code X} to {@code Z} changes {@code List<Z>} to
+     * {@code List<X>} in the bound (JLS 4.5). Upper bounds preserve the direction of the subtype check and each
+     * lower bound reverses it (JLS 4.5.1). After one or two upper bounds or two lower bounds, the declaration is
+     * again the target. Its {@code ? super List<X>} contains both {@code List<X>} and {@code ? super List<X>},
+     * including when the list argument is inherited through {@link ArrayList} (JLS 4.10.2).
+     * </p>
+     *
+     * @param field A compiler-checked parameterization of the declaration.
+     * @param tempDir The directory for the child JVM log.
+     * @throws Exception If running the child JVM or reading its log fails.
+     * @see SwappedArguments
+     * @see SwappedArguments#main(String[])
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesNestedWildcardDirection(final Field field, @TempDir final Path tempDir) throws Exception {
+        assertChildJvm(SwappedArguments.class, tempDir, field.getDeclaringClass().getName(), field.getName());
+    }
+
+    /**
+     * Supplies each compiler-checked field with a lower bound nested beneath two lower bounds or one or two upper bounds.
+     *
+     * @return The fields whose type arguments must satisfy their bounds.
+     */
+    static Stream<Field> testTypesSatisfyVariablesNestedWildcardDirection() {
+        return Stream.of(SwappedArguments.ThreeLower.class, SwappedArguments.TwoUpperLower.class, SwappedArguments.UpperLower.class)
+                .flatMap(declaration -> Arrays.stream(declaration.getDeclaredFields())).filter(field -> !field.isSynthetic());
+    }
+
+    /**
+     * Tests bound validation after collecting the arguments of a compiler-checked parameterization.
+     *
+     * <p>
+     * Exchanging {@code A} and {@code B} simultaneously changes the bound of {@code P} from {@code Map<A, B>} to
+     * {@code Map<B, A>} (JLS 4.5). Both {@code Map<B, A>} and {@code HashMap<B, A>} satisfy this bound because the
+     * latter implements the former with the same argument positions (JLS 4.10.2).
+     * </p>
+     *
+     * <p>
+     * In the nested field, {@code List<Class<Y>>} satisfies {@code List<? extends Class<Y>>} because the wildcard
+     * contains {@code Class<Y>} (JLS 4.5.1).
+     * </p>
+     *
+     * @param field The field supplying the direct, inherited, or nested argument.
+     * @param tempDir The directory for the child JVM log.
+     * @throws Exception If running the child JVM or reading its log fails.
+     * @see SwappedArguments
+     * @see #assertChildJvm(Class, Path, String...)
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "direct", "inherited", "nested" })
+    void testTypesSatisfyVariablesSwappedFieldArguments(final String field, @TempDir final Path tempDir) throws Exception {
+        final Class<?> declaration = "nested".equals(field) ? SwappedArguments.Nested.class : SwappedArguments.class;
+        assertChildJvm(SwappedArguments.class, tempDir, declaration.getName(), field);
+    }
+
+    /**
+     * Tests that validation accepts direct and inherited list arguments collected from fields that swap or rotate variables.
+     *
+     * <p>
+     * Substituting once changes {@code List<Z>} to {@code List<X>} in {@link SwappedArguments.ListLower} and
+     * {@code Class<Z>} to {@code Class<Y>} in {@link SwappedArguments.ClassLower} (JLS 4.5). For either result {@code S},
+     * {@code ? super S} contains both {@code S} and {@code ? super S} (JLS 4.5.1). The same arguments are inherited
+     * through {@link ArrayList} (JLS 4.10.2). Reversing the subtype check must leave the supplied argument unchanged.
+     * </p>
+     *
+     * @param declaration The declaration with a nested list or class bound.
+     * @param field The compiler-checked parameterization.
+     * @param tempDir The directory for the child JVM log.
+     * @throws Exception If running the child JVM or reading its log fails.
+     * @see SwappedArguments
+     * @see TypeUtils#getTypeArguments(ParameterizedType)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedNestedLowerBound(final Class<?> declaration, final String field, @TempDir final Path tempDir) throws Exception {
+        assertChildJvm(SwappedArguments.class, tempDir, declaration.getName(), field);
+    }
+
+    /**
+     * Supplies each nested lower bound with fixed and wildcard arguments, directly and through {@link ArrayList}.
+     *
+     * @return The declaration and name of each field to check.
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedNestedLowerBound() {
+        return Stream.of(SwappedArguments.ListLower.class, SwappedArguments.ClassLower.class).flatMap(declaration ->
+                Stream.of("direct", "directWildcard", "inherited", "inheritedWildcard").map(field -> Arguments.of(declaration, field)));
+    }
+
+    /**
      * Tests direct map arguments against bounds involving swapped variables.
      *
      * <p>
@@ -8242,6 +9031,50 @@ class TypeUtilsTest<B> extends AbstractLangTest {
             assertEquals(f, copy);
         }
         assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests direct map supertypes against a repeated bound after swapping variables.
+     *
+     * <p>
+     * Swapping {@code F} with {@code Map.V} changes {@code Map<F, F>} to {@code Map<V, V>} (JLS 4.5).
+     * {@code HashMap<V, V>} supplies both required arguments. {@code HashMap<V, String>} supplies the required key but
+     * has the wrong value type. Neither {@code HashMap<K, V>} nor {@code HashMap<K, K>} supplies the required key
+     * (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * <p>
+     * {@code DuplicatedMapArguments<String, V>} directly implements {@code Map<V, V>}, so it satisfies the repeated bound.
+     * Its independent first argument {@code String} must not be mistaken for the inherited map key (JLS 4.10.2).
+     * </p>
+     *
+     * <p>
+     * Swapping {@code F} with {@code Map.K} gives {@code Q} the bound {@code Map<K, K>} (JLS 4.5).
+     * Both {@code HashMap<K, K>} and {@code HashMap<K, String>} supply the required key. Only {@code HashMap<K, K>}
+     * supplies the required value type (JLS 4.5.1 and 4.10.2).
+     * </p>
+     *
+     * @param swapped The type parameter of {@link Map} swapped with {@code F}.
+     * @param candidate The type with a direct map supertype to check.
+     * @param expected Whether the candidate satisfies the substituted bound.
+     * @see SwappedMapBounds
+     * @see DuplicatedMapArguments
+     * @see #testTypesSatisfyVariablesSwappedMapBoundInherited(Class)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see TypeUtils#parameterize(Class, Type...)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.10.2">JLS 4.10.2, Subtyping among Class and Interface Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] F = {0}, Q = {1}, expected = {2}")
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedMapBoundDirectParent(final TypeVariable<?> swapped, final Type candidate, final boolean expected) {
+        final TypeVariable<?>[] variables = SwappedMapBounds.class.getTypeParameters();
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(variables[0], swapped);
+        assignments.put(swapped, variables[0]);
+        assignments.put(variables[2], candidate);
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
