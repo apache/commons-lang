@@ -1259,10 +1259,11 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     /**
      * Declares map bounds whose value type depends on a swapped variable.
      *
-     * @param <F> The variable swapped with the key parameter of {@link Map}.
+     * @param <F> The variable swapped with one of {@link Map}'s type parameters.
      * @param <P> A map with string keys.
+     * @param <Q> A map whose key and value have the same type.
      */
-    private static class SwappedMapBounds<F, P extends Map<String, F>> {
+    private static class SwappedMapBounds<F, P extends Map<String, F>, Q extends Map<F, F>> {
     }
 
     /**
@@ -2978,6 +2979,26 @@ class TypeUtilsTest<B> extends AbstractLangTest {
     static Stream<Arguments> testTypesSatisfyVariablesSwappedListBoundClassUnavailableOwner() {
         return Stream.of(NoClassDefFoundError.class, IncompatibleClassChangeError.class)
                 .flatMap(error -> Stream.of(Arguments.of(error, false), Arguments.of(error, true)));
+    }
+
+    /**
+     * Supplies direct map arguments for repeated-variable and fixed-key bounds after swapping variables.
+     *
+     * @return The bounded variable, the variable swapped with {@code F}, the candidate map, and the expected result.
+     * @see SwappedMapBounds
+     * @see #testTypesSatisfyVariablesSwappedMapBoundDirect(TypeVariable, TypeVariable, Type, boolean)
+     */
+    static Stream<Arguments> testTypesSatisfyVariablesSwappedMapBoundDirect() {
+        final TypeVariable<?>[] variables = SwappedMapBounds.class.getTypeParameters();
+        final TypeVariable<?>[] parameters = Map.class.getTypeParameters();
+        final TypeVariable<?> k = parameters[0];
+        final TypeVariable<?> v = parameters[1];
+        return Stream.of(
+                Arguments.of(variables[2], v, TypeUtils.parameterize(Map.class, v, v), true),
+                Arguments.of(variables[2], v, TypeUtils.parameterize(Map.class, v, k), false),
+                Arguments.of(variables[2], v, TypeUtils.parameterize(Map.class, k, v), false),
+                Arguments.of(variables[2], v, TypeUtils.parameterize(Map.class, k, k), false),
+                Arguments.of(variables[1], k, TypeUtils.parameterize(Map.class, String.class, k), true));
     }
 
     /**
@@ -8100,6 +8121,127 @@ class TypeUtilsTest<B> extends AbstractLangTest {
         addSwappedVariables(assignments, variables[0]);
         assignments.put(variables[3], TypeUtils.parameterize(listType, String.class));
         assertFalse(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests direct map arguments against bounds involving swapped variables.
+     *
+     * <p>
+     * Swapping {@code F} with {@code Map.V} changes {@code Map<F, F>} to {@code Map<V, V>} through simultaneous substitution
+     * (JLS 4.5). Only {@code Map<V, V>} supplies both required arguments. In {@code Map<V, K>}, the key argument cannot replace
+     * the independent value argument {@code K} (JLS 4.5.1).
+     * </p>
+     *
+     * <p>
+     * Swapping {@code F} with {@code Map.K} instead changes {@code Map<String, F>} to {@code Map<String, K>},
+     * which the matching candidate continues to satisfy.
+     * </p>
+     *
+     * @param variable The bounded variable {@code P} or {@code Q}.
+     * @param swapped The type parameter of {@link Map} swapped with {@code F}.
+     * @param candidate The direct map type to check.
+     * @param expected Whether the candidate satisfies the substituted bound.
+     * @see SwappedMapBounds
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     * @see TypeUtils#parameterize(Class, Type...)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    @ParameterizedTest(name = "[{index}] F = {1}, {0} = {2}, expected = {3}")
+    @MethodSource
+    void testTypesSatisfyVariablesSwappedMapBoundDirect(final TypeVariable<?> variable, final TypeVariable<?> swapped, final Type candidate,
+            final boolean expected) {
+        final TypeVariable<?> f = SwappedMapBounds.class.getTypeParameters()[0];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(f, swapped);
+        assignments.put(swapped, f);
+        assignments.put(variable, candidate);
+        assertEquals(expected, TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests mapped bounds when a sorted map permits entry iteration but denies lookup of a bound variable.
+     *
+     * @param reciprocal Whether the denied lookup is for {@code Map.V}.
+     * @see Map#get(Object)
+     * @see Map#entrySet()
+     * @see SortedMap
+     * @see SecurityException
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] reciprocal = {0}")
+    @ValueSource(booleans = { false, true })
+    void testTypesSatisfyVariablesSwappedMapBoundDirectDeniedLookup(final boolean reciprocal) {
+        final TypeVariable<?>[] variables = SwappedMapBounds.class.getTypeParameters();
+        final TypeVariable<?> f = variables[0];
+        final TypeVariable<?> v = Map.class.getTypeParameters()[1];
+        final TypeVariable<?> denied = reciprocal ? v : f;
+        final Map<TypeVariable<?>, Type> assignments = new TreeMap<TypeVariable<?>, Type>(Comparator.comparing(TypeVariable::getName)) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Type get(final Object key) {
+                if (denied.equals(key)) {
+                    throw new SecurityException("Lookup denied for " + denied.getName());
+                }
+                return super.get(key);
+            }
+        };
+        assignments.put(f, v);
+        assignments.put(v, f);
+        assignments.put(variables[2], TypeUtils.parameterize(Map.class, v, v));
+        assertThrowsExactly(SecurityException.class, () -> assignments.get(denied));
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
+    }
+
+    /**
+     * Tests equal, distinct representations of a repeated map-bound variable when either declaration is restricted.
+     *
+     * <p>
+     * Both representations denote {@code F}, so swapping {@code F} with {@code Map.V} requires {@code Map<V, V>}.
+     * The caller map stores a third, accessible representation. Comparing the bound representations can require declaration
+     * access even though the existing assignment lookup can resolve both through the accessible caller-map key.
+     * </p>
+     *
+     * @param restrictedFirst Whether the first bound representation denies declaration access.
+     * @param restrictedSecond Whether the second bound representation denies declaration access.
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     * @see #newTypeVariable(String, Type, Supplier, IntSupplier, Class)
+     * @see TypeUtils#typesSatisfyVariables(Map)
+     */
+    @ParameterizedTest(name = "[{index}] restrictedFirst = {0}, restrictedSecond = {1}")
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testTypesSatisfyVariablesSwappedMapBoundDirectEquality(final boolean restrictedFirst, final boolean restrictedSecond) {
+        final TypeVariable<?>[] variables = SwappedMapBounds.class.getTypeParameters();
+        final Class<?> declaration = SwappedMapBounds.class;
+        final TypeVariable<?> key = newTypeVariable("F", Object.class, () -> null, variables[0]::hashCode, declaration);
+        final TypeVariable<?> f = newTypeVariable("F", Object.class, () -> restrictedFirst ? new SecurityException("first F") : null,
+                variables[0]::hashCode, declaration);
+        final TypeVariable<?> copy = newTypeVariable("F", Object.class, () -> restrictedSecond ? new SecurityException("second F") : null,
+                variables[0]::hashCode, declaration);
+        final TypeVariable<?> q = newTypeVariable("Q", TypeUtils.parameterize(Map.class, f, copy), () -> null, variables[2]::hashCode, declaration);
+        final TypeVariable<?> v = Map.class.getTypeParameters()[1];
+        final Map<TypeVariable<?>, Type> assignments = new LinkedHashMap<>();
+        assignments.put(key, v);
+        assignments.put(v, key);
+        assignments.put(q, TypeUtils.parameterize(Map.class, v, v));
+        assertNotSame(key, f);
+        assertNotSame(key, copy);
+        assertNotSame(f, copy);
+        assertEquals(f, key);
+        assertEquals(copy, key);
+        if (restrictedFirst) {
+            assertThrows(SecurityException.class, () -> key.equals(f));
+        } else {
+            assertEquals(key, f);
+        }
+        if (restrictedSecond) {
+            assertThrows(SecurityException.class, () -> f.equals(copy));
+        } else {
+            assertEquals(f, copy);
+        }
+        assertTrue(TypeUtils.typesSatisfyVariables(assignments));
     }
 
     /**
