@@ -1566,6 +1566,61 @@ public class TypeUtils {
     }
 
     /**
+     * Tests the original arguments of a direct map against a repeated variable bound after a reciprocal swap.
+     *
+     * <p>
+     * For {@code Q extends Map<F, F>}, swapping {@code F} with {@code Map.V} requires {@code Map<V, V>} (JLS 4.5).
+     * A candidate {@code Map<V, K>} retains its independent value argument {@code K}, so it fails that bound (JLS 4.5.1).
+     * Compare the original arguments before collecting assignments can replace the value through the key assignment.
+     * If an optional assignment lookup or equality comparison is denied, defer to the existing argument comparison.
+     * </p>
+     *
+     * @param source The candidate type.
+     * @param bound The directly declared bound whose raw type is {@link Map}.
+     * @param assignments The caller's type variable assignments.
+     * @return Whether an ownerless direct map supplies a different class or variable argument for the repeated bound.
+     * @see ParameterizedType#getActualTypeArguments()
+     * @see TypeVariable#getGenericDeclaration()
+     * @see SecurityException
+     * @see #getTypeVariableAssignment(TypeVariable, Map)
+     * @see #typesSatisfyVariables(Map)
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5">JLS 4.5, Parameterized Types</a>
+     * @see <a href="https://docs.oracle.com/javase/specs/jls/se8/html/jls-4.html#jls-4.5.1">JLS 4.5.1, Type Arguments of Parameterized Types</a>
+     */
+    private static boolean hasIncompatibleDirectMapArguments(final Type source, final ParameterizedType bound,
+            final Map<TypeVariable<?>, Type> assignments) {
+        if (!(source instanceof ParameterizedType) || assignments == null) {
+            return false;
+        }
+        final ParameterizedType parameterized = (ParameterizedType) source;
+        if (parameterized.getRawType() != Map.class || parameterized.getOwnerType() != null || bound.getOwnerType() != null) {
+            return false;
+        }
+        final Type[] bounds = bound.getActualTypeArguments();
+        if (bounds.length != 2 || !(bounds[0] instanceof TypeVariable<?>) || !(bounds[1] instanceof TypeVariable<?>)) {
+            return false;
+        }
+        final Type replacement;
+        try {
+            replacement = getTypeVariableAssignment((TypeVariable<?>) bounds[0], assignments);
+            if (!(replacement instanceof TypeVariable<?>) || !Map.class.getTypeParameters()[1].equals(replacement)
+                    || !Objects.equals(getTypeVariableAssignment((TypeVariable<?>) replacement, assignments), bounds[0])
+                    || !Objects.equals(bounds[0], bounds[1])) {
+                return false;
+            }
+        } catch (final SecurityException ex) {
+            // Preserve the existing validation when the optional mismatch check is denied.
+            return false;
+        }
+        final Type[] arguments = parameterized.getActualTypeArguments();
+        if (arguments.length != 2 || !(arguments[0] instanceof Class<?> || arguments[0] instanceof TypeVariable<?>)
+                || !(arguments[1] instanceof Class<?> || arguments[1] instanceof TypeVariable<?>)) {
+            return false;
+        }
+        return !Objects.equals(replacement, arguments[0]) || !Objects.equals(replacement, arguments[1]);
+    }
+
+    /**
      * Tests whether a lower bound conflicts with the candidate argument under the wildcard containment rules.
      * For {@code ? super S} to contain {@code T} or {@code ? super T}, {@code S} must be a subtype of {@code T} (JLS 4.5.1).
      * For a direct {@code ? super S[]} bound, compare the mapped component with the candidate array's component
@@ -2278,6 +2333,10 @@ public class TypeUtils {
         }
         // get the target type's raw type
         final Class<?> toClass = getRawType(toParameterizedType);
+        if (mode == AssignmentMode.DIRECT_BOUND && toClass == Map.class
+                && hasIncompatibleDirectMapArguments(type, toParameterizedType, typeVarAssigns)) {
+            return false;
+        }
         if (mode == AssignmentMode.STRICT) {
             // Type argument bounds require subtyping, so a raw supertype cannot supply missing type arguments.
             if (type instanceof TypeVariable<?>) {
