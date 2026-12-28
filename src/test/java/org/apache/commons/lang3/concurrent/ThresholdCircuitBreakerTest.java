@@ -88,6 +88,14 @@ class ThresholdCircuitBreakerTest extends AbstractLangTest {
         assertTrue(circuit.isClosed(), "Rejected negative increment must not mutate circuit state");
     }
 
+    @Test
+    void testZeroThresholdNullIncrementDoesNotMutateState() {
+        final ThresholdCircuitBreaker circuit = new ThresholdCircuitBreaker(zeroThreshold);
+        assertTrue(circuit.isClosed());
+        assertThrows(NullPointerException.class, () -> circuit.incrementAndCheckState(null));
+        assertTrue(circuit.isClosed(), "Rejected null increment must not mutate circuit state");
+    }
+
     /**
      * Tests that the threshold is working as expected when incremented and no exception is thrown.
      */
