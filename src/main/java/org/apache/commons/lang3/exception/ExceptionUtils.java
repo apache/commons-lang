@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -516,12 +517,43 @@ public class ExceptionUtils {
      * @return The list of throwables, never null.
      * @since 2.2
      */
-    public static List<Throwable> getThrowableList(Throwable throwable) {
+    public static List<Throwable> getThrowableList(final Throwable throwable) {
+        return getThrowableList(throwable, Throwable::getCause);
+    }
+
+    /**
+     * Gets the list of throwables in the exception chain using the supplied {@link Function} to find each cause.
+     *
+     * <p>
+     * The list starts with {@code throwable} and is empty if {@code throwable} is {@code null}. Traversal stops when {@code causeFunction} returns
+     * {@code null} or an instance already in the list, compared by identity.
+     * </p>
+     *
+     * <p>
+     * This example follows the linked exception of a {@code javax.jms.JMSException} and uses {@link Throwable#getCause()} for other throwables.
+     * The resulting list contains the {@code JMSException} followed by the {@code IOException}.
+     * </p>
+     * <pre>{@code
+     * JMSException jms = new JMSException("Send failed");
+     * jms.setLinkedException(new IOException("Connection lost"));
+     * Function<Throwable, Throwable> causeFunction = t -> t instanceof JMSException ? ((JMSException) t).getLinkedException() : t.getCause();
+     * List<Throwable> chain = ExceptionUtils.getThrowableList(jms, causeFunction);
+     * }</pre>
+     *
+     * @param throwable     The throwable to inspect, may be null.
+     * @param causeFunction The non-null function that maps each throwable to its cause, or to {@code null} to end the chain.
+     * @return The list of throwables, never null.
+     * @throws NullPointerException if {@code causeFunction} is {@code null}.
+     * @since 3.23.0
+     * @see #getThrowableList(Throwable)
+     */
+    public static List<Throwable> getThrowableList(Throwable throwable, final Function<? super Throwable, ? extends Throwable> causeFunction) {
+        Objects.requireNonNull(causeFunction, "causeFunction");
         final List<Throwable> list = new ArrayList<>();
         final Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         while (throwable != null && seen.add(throwable)) {
             list.add(throwable);
-            throwable = throwable.getCause();
+            throwable = causeFunction.apply(throwable);
         }
         return list;
     }
