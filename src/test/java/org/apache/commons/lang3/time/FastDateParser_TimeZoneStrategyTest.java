@@ -31,6 +31,8 @@ import static org.mockito.Mockito.when;
 import java.text.DateFormatSymbols;
 import java.text.ParseException;
 import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -42,6 +44,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SimpleTimeZone;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -110,7 +113,7 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
         calendar.clear();
         final ParsePosition position = new ParsePosition(0);
-        assertTrue(strategy.parse(null, calendar, zoneName, position, 0));
+        assertTrue(strategy.parse(new FastDateParser("z", TimeZones.GMT, Locale.US), calendar, zoneName, position, 0));
         assertEquals(zoneName.length(), position.getIndex());
         assertEquals(-1, position.getErrorIndex());
         assertEquals(timeZone.getRawOffset(), calendar.get(Calendar.ZONE_OFFSET));
@@ -183,6 +186,115 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         final Date summer = parser.parse("26.10.2014 02:00:00 MESZ");
         final Date standard = parser.parse("26.10.2014 02:00:00 MEZ");
         assertNotEquals(summer.getTime(), standard.getTime());
+    }
+
+    /**
+     * Tests that a time zone name shared by several time zones is read as the parser's own time zone, like {@link SimpleDateFormat} does.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @ParameterizedTest
+    // @formatter:off
+    @CsvSource({
+        "Asia/Kolkata,        en-US, 2026-01-15T12:00:00Z",
+        "Asia/Jerusalem,      en-IN, 2026-01-15T12:00:00Z",
+        "Asia/Shanghai,       en-US, 2019-02-12T08:07:53Z",
+        "Asia/Shanghai,       zh-CN, 2026-07-15T12:00:00Z",
+        "Asia/Shanghai,       en-US, 1988-07-15T12:00:00Z",
+        "Asia/Manila,         en-US, 2026-01-15T12:00:00Z",
+        "America/Chicago,     en-US, 2026-01-15T12:00:00Z",
+        "America/Chicago,     en-US, 2026-07-15T12:00:00Z",
+        "America/Havana,      en-US, 2026-01-15T12:00:00Z",
+        "America/Havana,      en-US, 2026-07-15T12:00:00Z",
+        "America/New_York,    de-DE, 2026-01-15T12:00:00Z",
+        "America/New_York,    de-DE, 2026-07-15T12:00:00Z",
+        "Africa/Windhoek,     en-US, 2026-01-15T12:00:00Z",
+        "Africa/Windhoek,     en-US, 2026-07-15T12:00:00Z",
+        "America/Adak,        en-US, 1977-05-16T11:54:19Z",
+        "Europe/Dublin,       en-US, 2026-07-15T12:00:00Z"
+    })
+    // @formatter:on
+    void testLang1432(final String timeZoneId, final String languageTag, final String instant) throws ParseException {
+        final TimeZone timeZone = TimeZone.getTimeZone(timeZoneId);
+        final Locale locale = Locale.forLanguageTag(languageTag);
+        final Date expected = Date.from(Instant.parse(instant));
+        for (final String pattern : new String[] { "yyyy-MM-dd HH:mm:ss z", "z yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss zzzz" }) {
+            final SimpleDateFormat simpleDateFormat = new SimpleDateFormat(pattern, locale);
+            simpleDateFormat.setTimeZone(timeZone);
+            final FastDateFormat fastDateFormat = FastDateFormat.getInstance(pattern, timeZone, locale);
+            final String source = fastDateFormat.format(expected);
+            assertEquals(expected, simpleDateFormat.parse(source), source);
+            assertEquals(expected, fastDateFormat.parse(source), source);
+            assertEquals(expected, fastDateFormat.parse(source.toLowerCase(locale)), source);
+        }
+    }
+
+    /**
+     * Tests that the names of other time zones are still accepted, and that the time zone of the given Calendar does not matter.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @Test
+    void testLang1432OtherZone() throws ParseException {
+        final FastDateParser parser = new FastDateParser("yyyy-MM-dd HH:mm:ss z", TimeZone.getTimeZone("Asia/Kolkata"), Locale.US);
+        assertEquals(Date.from(Instant.parse("2026-01-15T17:00:00Z")), parser.parse("2026-01-15 12:00:00 EST"));
+        assertEquals(Date.from(Instant.parse("2026-07-15T16:00:00Z")), parser.parse("2026-07-15 12:00:00 EDT"));
+        final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        assertTrue(parser.parse("2026-01-15 12:00:00 IST", new ParsePosition(0), calendar));
+        assertEquals(Date.from(Instant.parse("2026-01-15T06:30:00Z")), calendar.getTime());
+    }
+
+    /**
+     * Tests that a time zone replaces the offsets of an earlier one, both in the same text and in a Calendar that is used again.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @Test
+    void testLang1432ReplacesOffsets() throws ParseException {
+        final Date expected = Date.from(Instant.parse("2026-07-15T12:00:00Z"));
+        final TimeZone timeZone = TimeZone.getTimeZone("America/New_York");
+        for (final TimeZone zone : new TimeZone[] { timeZone, TimeZone.getTimeZone("Asia/Kolkata") }) {
+            for (final String pattern : new String[] { "yyyy-MM-dd HH:mm:ss z Z", "yyyy-MM-dd HH:mm:ss z XXX", "yyyy-MM-dd HH:mm:ss z ZZ",
+                    "Z z yyyy-MM-dd HH:mm:ss", "z XXX YYYY-'W'ww-u HH:mm:ss" }) {
+                final FastDateFormat format = FastDateFormat.getInstance(pattern, zone, Locale.US);
+                final String source = format.format(expected);
+                assertEquals(expected, format.parse(source), source);
+            }
+        }
+        final FastDateParser parser = new FastDateParser("yyyy-MM-dd HH:mm:ss z", timeZone, Locale.US);
+        final Calendar calendar = Calendar.getInstance(timeZone, Locale.US);
+        calendar.clear();
+        for (final String source : new String[] { "2026-07-15 05:00:00 PDT", "2026-07-15 08:00:00 EDT", "2026-07-15 08:00:00 GMT-04:00",
+                "2026-07-15 08:00:00 EDT", "2026-07-15 07:00:00 EST" }) {
+            assertTrue(parser.parse(source, new ParsePosition(0), calendar), source);
+            assertEquals(expected, calendar.getTime(), source);
+        }
+        // Again without reading the Calendar in between.
+        assertTrue(parser.parse("2026-01-15 12:00:00 PST", new ParsePosition(0), calendar));
+        assertTrue(parser.parse("2026-01-15 12:00:00 EST", new ParsePosition(0), calendar));
+        assertEquals(Date.from(Instant.parse("2026-01-15T17:00:00Z")), calendar.getTime());
+    }
+
+    /**
+     * Tests that the date decides between standard and daylight time if the parser's own time zone uses one name for both.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @Test
+    void testLang1432SameNameForStandardAndDaylightTime() throws ParseException {
+        final TimeZone timeZone = new SimpleTimeZone(-6 * 3_600_000, "Test/Same", Calendar.MARCH, 8, -Calendar.SUNDAY, 7_200_000, Calendar.NOVEMBER, 1,
+                -Calendar.SUNDAY, 7_200_000) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getDisplayName(final boolean daylight, final int style, final Locale locale) {
+                return "CST";
+            }
+        };
+        final FastDateParser parser = new FastDateParser("yyyy-MM-dd HH:mm:ss z", timeZone, Locale.US);
+        assertEquals(Date.from(Instant.parse("2026-01-15T18:00:00Z")), parser.parse("2026-01-15 12:00:00 CST"));
+        assertEquals(Date.from(Instant.parse("2026-07-15T17:00:00Z")), parser.parse("2026-07-15 12:00:00 CST"));
     }
 
     @ParameterizedTest

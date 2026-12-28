@@ -255,7 +255,7 @@ public class FastDateParser implements DateParser, Serializable {
          */
         @Override
         void setCalendar(final FastDateParser parser, final Calendar calendar, final String value) {
-            calendar.setTimeZone(FastTimeZone.getGmtTimeZone(value));
+            resetTimeZone(calendar, FastTimeZone.getGmtTimeZone(value));
         }
     }
 
@@ -665,8 +665,8 @@ public class FastDateParser implements DateParser, Serializable {
         void setCalendar(final FastDateParser parser, final Calendar calendar, final String timeZone) {
             final TimeZone tz = FastTimeZone.getGmtTimeZone(timeZone);
             if (tz != null) {
-                calendar.setTimeZone(tz);
-            } else {
+                resetTimeZone(calendar, tz);
+            } else if (!setOwnTimeZone(parser, calendar, timeZone)) {
                 TzInfo tzInfo = tzNames.get(timeZone);
                 if (tzInfo == null) {
                     // match missing the optional trailing period
@@ -682,6 +682,38 @@ public class FastDateParser implements DateParser, Serializable {
                 calendar.set(Calendar.DST_OFFSET, tzInfo.dstOffset);
                 calendar.set(Calendar.ZONE_OFFSET, tzInfo.zone.getRawOffset());
             }
+        }
+
+        /**
+         * Sets the parser's own time zone in the given Calendar if the parsed name is one of its names.
+         *
+         * <p>
+         * Several time zones can share a name: "IST" is used in India, Ireland, and Israel, and "CST" in China, Cuba, and North America. Like in
+         * {@link java.text.SimpleDateFormat}, the parser's own time zone comes first, so that a parser can read what the matching printer writes.
+         * </p>
+         *
+         * @param parser   The parser.
+         * @param calendar The Calendar to set.
+         * @param name     The parsed time zone name.
+         * @return Whether the name is a name of the parser's time zone.
+         */
+        private boolean setOwnTimeZone(final FastDateParser parser, final Calendar calendar, final String name) {
+            final TimeZone ownTimeZone = parser.timeZone;
+            for (final int style : new int[] { TimeZone.SHORT, TimeZone.LONG }) {
+                final boolean standard = name.equalsIgnoreCase(FastDatePrinter.getTimeZoneDisplay(ownTimeZone, false, style, locale));
+                final boolean daylight = name.equalsIgnoreCase(FastDatePrinter.getTimeZoneDisplay(ownTimeZone, true, style, locale));
+                if (standard || daylight) {
+                    // The time zone knows its offset at the parsed date, which can differ from today's.
+                    resetTimeZone(calendar, parser.getTimeZone());
+                    final int dstOffset = daylight ? ownTimeZone.getDSTSavings() : 0;
+                    // Let the date decide if the name does not: standard and daylight time share it, or the time zone no longer observes daylight time.
+                    if (standard != daylight && (standard || dstOffset != 0)) {
+                        calendar.set(Calendar.DST_OFFSET, dstOffset);
+                    }
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**
@@ -926,6 +958,19 @@ public class FastDateParser implements DateParser, Serializable {
      */
     private static boolean isValidDayOfWeek(final int dayOfWeek) {
         return dayOfWeek >= Calendar.SUNDAY && dayOfWeek <= Calendar.SATURDAY;
+    }
+
+    /**
+     * Sets the time zone of a Calendar and clears its offset fields, which would otherwise win over the time zone.
+     *
+     * @param calendar The Calendar to set.
+     * @param timeZone The time zone.
+     */
+    private static void resetTimeZone(final Calendar calendar, final TimeZone timeZone) {
+        final Calendar target = calendar instanceof WeekDateRecorder ? ((WeekDateRecorder) calendar).target : calendar;
+        target.clear(Calendar.ZONE_OFFSET);
+        target.clear(Calendar.DST_OFFSET);
+        target.setTimeZone(timeZone);
     }
 
     private static StringBuilder simpleQuote(final StringBuilder sb, final String value) {
