@@ -39,13 +39,20 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import javax.jms.JMSException;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.test.NotVisibleExceptionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link ExceptionUtils}.
@@ -151,6 +158,23 @@ class ExceptionUtilsTest extends AbstractLangTest {
 
     public static class TestThrowable extends Throwable {
         private static final long serialVersionUID = 1L;
+    }
+
+    private static Throwable getJmsOrStandardCause(final Throwable throwable) {
+        return throwable instanceof JMSException ? ((JMSException) throwable).getLinkedException() : throwable.getCause();
+    }
+
+    private static List<Arguments> jmsCycleCases() {
+        final List<Arguments> cases = new ArrayList<>();
+        for (int depth = 1; depth <= 5; depth++) {
+            for (int cycleStart = 0; cycleStart < depth; cycleStart++) {
+                cases.add(Arguments.of(depth, cycleStart, false));
+                if (depth > 1) {
+                    cases.add(Arguments.of(depth, cycleStart, true));
+                }
+            }
+        }
+        return cases;
     }
 
     private static RuntimeException newRuntimeException(final String message, final Throwable cause) {
@@ -657,6 +681,58 @@ class ExceptionUtilsTest extends AbstractLangTest {
         assertSame(first, cyclic.get(0));
         assertSame(second, cyclic.get(1));
         assertSame(third, cyclic.get(2));
+    }
+
+    @Test
+    void testGetThrowableListFunctionVariance() {
+        final JMSException jms = new JMSException("Send failed");
+        final IOException cause = new IOException("Connection lost");
+        jms.setLinkedException(cause);
+        final Function<Object, Exception> linkedException = obj -> obj instanceof JMSException ? ((JMSException) obj).getLinkedException() : null;
+        assertEquals(Arrays.asList(jms, cause), ExceptionUtils.getThrowableList(jms, linkedException));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, 2, 3, 4, 5 })
+    void testGetThrowableListJmsLinkedException(final int depth) {
+        final Exception[] chain = new Exception[depth];
+        Exception cause = null;
+        for (int i = depth - 1; i >= 0; i--) {
+            if (i % 2 == 0) {
+                final JMSException jms = new JMSException("Send failed");
+                jms.setLinkedException(cause);
+                cause = jms;
+            } else {
+                cause = new IOException(cause);
+            }
+            chain[i] = cause;
+        }
+        if (depth > 0) {
+            assertEquals(Arrays.asList(chain[0]), ExceptionUtils.getThrowableList(chain[0]));
+        }
+        assertEquals(Arrays.asList(chain), ExceptionUtils.getThrowableList(cause, ExceptionUtilsTest::getJmsOrStandardCause));
+    }
+
+    @ParameterizedTest(name = "depth={0}, cycleStart={1}, alternating={2}")
+    @MethodSource("jmsCycleCases")
+    void testGetThrowableListJmsLinkedExceptionCycle(final int depth, final int cycleStart, final boolean alternating) {
+        final Exception[] chain = new Exception[depth];
+        Arrays.setAll(chain, i -> alternating && i % 2 == 1 ? new ExceptionWithCause(null) : new JMSException("Failure " + i));
+        for (int i = 0; i < depth; i++) {
+            final Exception next = chain[i + 1 < depth ? i + 1 : cycleStart];
+            if (chain[i] instanceof JMSException) {
+                ((JMSException) chain[i]).setLinkedException(next);
+            } else {
+                ((ExceptionWithCause) chain[i]).setCause(next);
+            }
+        }
+        assertEquals(Arrays.asList(chain), ExceptionUtils.getThrowableList(chain[0], ExceptionUtilsTest::getJmsOrStandardCause));
+    }
+
+    @Test
+    void testGetThrowableListNullCauseFunction() {
+        assertEquals("causeFunction", assertNullPointerException(() -> ExceptionUtils.getThrowableList(null, null)).getMessage());
+        assertEquals("causeFunction", assertNullPointerException(() -> ExceptionUtils.getThrowableList(withoutCause, null)).getMessage());
     }
 
     @Test
