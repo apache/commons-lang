@@ -16,6 +16,8 @@
  */
 package org.apache.commons.lang3.arch;
 
+import org.apache.commons.lang3.ObjectUtils;
+
 /**
  * Represents a microprocessor and defines some properties like architecture and type.
  *
@@ -145,34 +147,29 @@ public class Processor {
     private final Type type;
 
     /**
-     * Constructs a {@link Processor} object with the given
-     * parameters.
+     * Constructs a processor with the given architecture and type.
      *
-     * @param arch The processor architecture.
-     * @param type The processor type.
+     * @param arch The processor architecture, or {@code null} for {@link Arch#UNKNOWN}.
+     * @param type The processor type, or {@code null} for {@link Type#UNKNOWN}.
      */
     public Processor(final Arch arch, final Type type) {
-        this.arch = arch;
-        this.type = type;
+        this.arch = ObjectUtils.getIfNull(arch, Arch.UNKNOWN);
+        this.type = ObjectUtils.getIfNull(type, Type.UNKNOWN);
     }
 
     /**
-     * Gets the processor architecture as an {@link Arch} enum.
-     * The processor architecture defines, if the processor has
-     * a 32 or 64 bit architecture.
+     * Gets the processor architecture.
      *
-     * @return A {@link Arch} enum.
+     * @return The processor architecture, never {@code null}.
      */
     public Arch getArch() {
         return arch;
     }
 
     /**
-     * Gets the processor type as {@link Type} enum.
-     * The processor type defines, if the processor is for example
-     * an x86 or PPA.
+     * Gets the processor type.
      *
-     * @return A {@link Type} enum.
+     * @return The processor type, never {@code null}.
      */
     public Type getType() {
         return type;

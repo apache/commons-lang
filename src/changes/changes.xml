@@ -221,6 +221,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="DaZuiZui, Gary Gregory">Prevent DurationFormatUtils from merging literals across optional block boundaries in formatDuration() and formatPeriod() (#1952).</action>
     <action                   type="fix" dev="ggregory" due-to="Arnout Engelen, Gary Gregory">Bound FastDateParser strategy caches to limit memory retention when parsing dates with many distinct locales (#1954).</action>
     <action issue="LANG-1432" type="fix" dev="ggregory" due-to="Simon Xianyu, Naman Singh, Gary Gregory">Fix FastDateParser and FastDateFormat misinterpreting ambiguous standard time zone abbreviations such as CST when they match the configured time zone.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Map null arguments in the Processor constructor to Arch.UNKNOWN and Type.UNKNOWN to prevent NullPointerException in Processor.toString().</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <!-- UPDATE -->

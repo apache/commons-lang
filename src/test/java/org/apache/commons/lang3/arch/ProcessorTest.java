@@ -17,7 +17,9 @@
 
 package org.apache.commons.lang3.arch;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.commons.lang3.AbstractLangTest;
@@ -26,6 +28,30 @@ import org.apache.commons.lang3.arch.Processor.Type;
 import org.junit.jupiter.api.Test;
 
 class ProcessorTest extends AbstractLangTest {
+
+    @Test
+    void testConstructorNullArch() {
+        final Processor processor = new Processor(null, Type.X86);
+        assertSame(Arch.UNKNOWN, processor.getArch());
+        assertSame(Type.X86, processor.getType());
+        assertEquals("x86 Unknown", processor.toString());
+    }
+
+    @Test
+    void testConstructorNullArchAndType() {
+        final Processor processor = new Processor(null, null);
+        assertSame(Arch.UNKNOWN, processor.getArch());
+        assertSame(Type.UNKNOWN, processor.getType());
+        assertEquals("Unknown Unknown", processor.toString());
+    }
+
+    @Test
+    void testConstructorNullType() {
+        final Processor processor = new Processor(Arch.BIT_64, null);
+        assertSame(Arch.BIT_64, processor.getArch());
+        assertSame(Type.UNKNOWN, processor.getType());
+        assertEquals("Unknown 64-bit", processor.toString());
+    }
 
     @Test
     void testIs32Bit() {
