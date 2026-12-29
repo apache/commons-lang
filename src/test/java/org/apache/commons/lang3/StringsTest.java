@@ -173,4 +173,24 @@ class StringsTest extends AbstractLangTest {
     void testInitialCapacity(final int textLength, final int searchLength, final int replacementLength, final int max, final int expected) {
         assertEquals(expected, Strings.initialCapacity(textLength, searchLength, replacementLength, max));
     }
+
+    @Test
+    void testRemoveEndRepeatedSuffix() {
+        assertEquals("file.txt", Strings.CS.removeEnd("file.txt.txt", ".txt"));
+    }
+
+    @Test
+    void testRemoveEndRepeatedSuffixIgnoreCase() {
+        assertEquals("file.txt", Strings.CI.removeEnd("file.txt.TXT", ".txt"));
+    }
+
+    @Test
+    void testRemoveStartRepeatedPrefix() {
+        assertEquals("pre-name", Strings.CS.removeStart("pre-pre-name", "pre-"));
+    }
+
+    @Test
+    void testRemoveStartRepeatedPrefixIgnoreCase() {
+        assertEquals("pre-name", Strings.CI.removeStart("PRE-pre-name", "pre-"));
+    }
 }
