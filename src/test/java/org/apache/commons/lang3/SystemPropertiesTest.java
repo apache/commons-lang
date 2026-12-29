@@ -580,6 +580,7 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertDoesNotThrow(SystemProperties::getJavaSecurityAuthLoginConfig);
         assertDoesNotThrow(SystemProperties::getJavaSecurityDebug);
         assertDoesNotThrow(SystemProperties::getJavaSecurityKerberosConf);
+        assertDoesNotThrow(SystemProperties::getJavaSecurityKerberosKdc);
         assertDoesNotThrow(SystemProperties::getJavaSecurityManager);
         assertDoesNotThrow(SystemProperties::getJavaSpecificationMaintenanceVersion);
         assertDoesNotThrow(SystemProperties::getJavaSpecificationName);
@@ -880,6 +881,24 @@ class SystemPropertiesTest extends AbstractLangTest {
     @SetSystemProperty(key = "java.security.krb5.conf", value = "")
     void testGetJavaSecurityKerberosConfEmpty() {
         assertNull(SystemProperties.getJavaSecurityKerberosConf());
+    }
+
+    @Test
+    @SetSystemProperty(key = "java.security.krb5.kdc", value = "kdc.example.org")
+    void testGetJavaSecurityKerberosKdc() {
+        assertEquals("kdc.example.org", SystemProperties.getJavaSecurityKerberosKdc());
+    }
+
+    @Test
+    @ClearSystemProperty(key = "java.security.krb5.kdc")
+    void testGetJavaSecurityKerberosKdcAbsent() {
+        assertNull(SystemProperties.getJavaSecurityKerberosKdc());
+    }
+
+    @Test
+    @SetSystemProperty(key = "java.security.krb5.kdc", value = "")
+    void testGetJavaSecurityKerberosKdcEmpty() {
+        assertNull(SystemProperties.getJavaSecurityKerberosKdc());
     }
 
     @Test

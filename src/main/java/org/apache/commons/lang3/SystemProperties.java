@@ -2461,6 +2461,16 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JAVA_SECURITY_KERBEROS_KDC} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @since 3.23.0
+     */
+    public static String getJavaSecurityKerberosKdc() {
+        return getProperty(JAVA_SECURITY_KERBEROS_KDC);
+    }
+
+    /**
      * Gets the current value from the system properties map.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
