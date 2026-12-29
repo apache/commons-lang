@@ -2541,13 +2541,10 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #JAVA_SPECIFICATION_VERSION}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the {@value #JAVA_SPECIFICATION_VERSION} system property.
      *
-     * @param defaultValue get this Supplier when the property is empty or throws SecurityException.
-     * @return The system property value or {@code defaultValue} if the property is absent or a security problem occurs.
+     * @param defaultValue The default value, which may be {@code null}.
+     * @return The system property value, or {@code defaultValue} if the property is absent, empty, or inaccessible.
      * @since 3.15.0
      */
     public static String getJavaSpecificationVersion(final String defaultValue) {
@@ -3941,14 +3938,11 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets a System property, defaulting to {@code null} if the property cannot be read.
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
-     * </p>
+     * Gets a system property with a default value.
      *
      * @param property        The system property name.
-     * @param defaultIfAbsent use this value when the property is empty or throws SecurityException.
-     * @return The system property value or {@code null} if a security problem occurs.
+     * @param defaultIfAbsent The default value, which may be {@code null}.
+     * @return The property value, or {@code defaultIfAbsent} if the name is {@code null} or empty, or the property is absent, empty, or inaccessible.
      */
     static String getProperty(final String property, final String defaultIfAbsent) {
         return getProperty(property, () -> defaultIfAbsent);
@@ -4233,13 +4227,10 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #USER_NAME}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the {@value #USER_NAME} system property.
      *
-     * @param defaultValue get this Supplier when the property is empty or throws SecurityException.
-     * @return The system property value or {@code defaultValue} if the property is absent or a security problem occurs.
+     * @param defaultValue The default value, which may be {@code null}.
+     * @return The system property value, or {@code defaultValue} if the property is absent, empty, or inaccessible.
      * @since 3.15.0
      */
     public static String getUserName(final String defaultValue) {
