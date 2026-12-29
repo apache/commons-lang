@@ -226,6 +226,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="update" dev="ggregory" due-to="Dependabot, Gary Gregory">Bump org.easymock:easymock from 5.6.0 to 5.7.0 #6485.</action>
     <action                   type="update" dev="ggregory" due-to="Josh Curry, Gary Gregory">Optimize cycle detection in hash, equality, comparison, and diff builders with shared per-thread identity guards (#1903).</action>
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Use fully populated cycle-guard maps for membership checks, remove unused pair lookups, and strengthen deep-cycle cleanup tests and builder benchmarks.</action>
+    <action                   type="update" dev="ggregory" due-to="baimocn, Gary Gregory">Return an empty, modifiable list from EnumUtils.getEnumList(Class) when the enum class is null (#1953).</action>
   </release>
   <release version="3.22.0" date="2026-11-08" description="This is a feature and maintenance release. Java 8 or later is required.">
     <!-- FIX -->

@@ -23,7 +23,9 @@ import static org.apache.commons.lang3.LangAssertions.assertNullPointerException
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -47,6 +49,9 @@ enum Enum64 {
 /**
  */
 class EnumUtilsTest extends AbstractLangTest {
+
+    private enum EmptyEnum {
+    }
 
     private void assertLongArrayEquals(final long[] actual, final long... expected) {
         assertArrayEquals(expected, (long[]) actual);
@@ -342,11 +347,37 @@ class EnumUtilsTest extends AbstractLangTest {
 
     @Test
     void testGetEnumList() {
-        final List<Traffic> test = EnumUtils.getEnumList(Traffic.class);
-        assertEquals(3, test.size());
-        assertEquals(Traffic.RED, test.get(0));
-        assertEquals(Traffic.AMBER, test.get(1));
-        assertEquals(Traffic.GREEN, test.get(2));
+        final List<Traffic> list = EnumUtils.getEnumList(Traffic.class);
+        assertEquals(Arrays.asList(Traffic.values()), list);
+        assertEquals(Traffic.RED, list.remove(0));
+        list.add(Traffic.RED);
+        assertEquals(Arrays.asList(Traffic.AMBER, Traffic.GREEN, Traffic.RED), list);
+        assertEquals(Arrays.asList(Traffic.values()), EnumUtils.getEnumList(Traffic.class));
+    }
+
+    @Test
+    void testGetEnumListEmptyEnum() {
+        final List<EmptyEnum> list = EnumUtils.getEnumList(EmptyEnum.class);
+        assertTrue(list.isEmpty());
+        assertNotSame(list, EnumUtils.getEnumList(EmptyEnum.class));
+        list.add(null);
+        assertNull(list.remove(0));
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Test
+    void testGetEnumListNonEnumClass() {
+        assertTrue(EnumUtils.getEnumList((Class) Object.class).isEmpty());
+    }
+
+    @Test
+    void testGetEnumListNull() {
+        final List<Traffic> list = EnumUtils.getEnumList(null);
+        assertTrue(list.isEmpty());
+        list.add(Traffic.RED);
+        assertTrue(EnumUtils.getEnumList(null).isEmpty());
+        assertEquals(Traffic.RED, list.remove(0));
+        assertTrue(list.isEmpty());
     }
 
     @Test
@@ -411,6 +442,22 @@ class EnumUtilsTest extends AbstractLangTest {
         assertTrue(test.containsKey(12));
         assertEquals(Month.DEC, test.get(12));
         assertFalse(test.containsKey(13));
+    }
+
+    @Test
+    void testGetEnumMapDuplicateKey() {
+        assertThrows(IllegalStateException.class, () -> EnumUtils.getEnumMap(Traffic.class, e -> 0));
+    }
+
+    @Test
+    void testGetEnumMapNullClass() {
+        assertTrue(EnumUtils.getEnumMap(null).isEmpty());
+        assertTrue(EnumUtils.getEnumMap(null, Month::getId).isEmpty());
+    }
+
+    @Test
+    void testGetEnumMapNullKeyFunction() {
+        assertNullPointerException(() -> EnumUtils.getEnumMap(Traffic.class, null));
     }
 
     @Test

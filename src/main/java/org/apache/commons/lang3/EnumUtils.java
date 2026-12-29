@@ -92,11 +92,11 @@ public class EnumUtils {
      * </p>
      *
      * @param enumClass The class of the enum we are working with, not {@code null}.
-     * @param values    The values we want to convert, not {@code null}.
+     * @param values    The enum constants to convert, with no {@code null} elements.
      * @param <E>       the type of the enumeration.
      * @return A long whose value provides a binary representation of the given set of enum values.
      * @throws NullPointerException Thrown if {@code enumClass} or {@code values} is {@code null}.
-     * @throws IllegalArgumentException Thrown if {@code enumClass} is not an enum class or has more than 64 values.
+     * @throws IllegalArgumentException Thrown if {@code enumClass} is not an enum class or has more than 64 values, or if {@code values} contains {@code null}.
      * @since 3.0.1
      * @see #generateBitVectors(Class, Iterable)
      */
@@ -119,12 +119,11 @@ public class EnumUtils {
      * </p>
      *
      * @param enumClass The class of the enum we are working with, not {@code null}.
-     * @param values    The values we want to convert, not {@code null}, neither containing {@code null}.
+     * @param values    The enum constants to convert, with no {@code null} elements.
      * @param <E>       the type of the enumeration.
      * @return A long whose value provides a binary representation of the given set of enum values.
-     * @throws NullPointerException Thrown if {@code enumClass} or {@code values} is {@code null}.
-     * @throws IllegalArgumentException Thrown if {@code enumClass} is not an enum class or has more than 64 values,
-     *                                  or if any {@code values} are {@code null}.
+     * @throws NullPointerException Thrown if {@code enumClass} or {@code values} is {@code null}, or if {@code values} contains {@code null}.
+     * @throws IllegalArgumentException Thrown if {@code enumClass} is not an enum class or has more than 64 values.
      * @since 3.0.1
      * @see #generateBitVectors(Class, Iterable)
      */
@@ -151,7 +150,7 @@ public class EnumUtils {
      * </p>
      *
      * @param enumClass The class of the enum we are working with, not {@code null}.
-     * @param values    The values we want to convert, not {@code null}, neither containing {@code null}.
+     * @param values    The enum constants to convert, with no {@code null} elements.
      * @param <E>       the type of the enumeration.
      * @return A long[] whose values provide a binary representation of the given set of enum values
      *         with the least significant digits rightmost.
@@ -185,12 +184,12 @@ public class EnumUtils {
      * </p>
      *
      * @param enumClass The class of the enum we are working with, not {@code null}.
-     * @param values    The values we want to convert, not {@code null}, neither containing {@code null}.
+     * @param values    The enum constants to convert, with no {@code null} elements.
      * @param <E>       the type of the enumeration.
      * @return A long[] whose values provide a binary representation of the given set of enum values
      *         with the least significant digits rightmost.
-     * @throws NullPointerException Thrown if {@code enumClass} or {@code values} is {@code null}.
-     * @throws IllegalArgumentException Thrown if {@code enumClass} is not an enum class, or if any {@code values} are {@code null}.
+     * @throws NullPointerException Thrown if {@code enumClass} or {@code values} is {@code null}, or if {@code values} contains {@code null}.
+     * @throws IllegalArgumentException Thrown if {@code enumClass} is not an enum class.
      * @since 3.2
      */
     public static <E extends Enum<E>> long[] generateBitVectors(final Class<E> enumClass, final Iterable<? extends E> values) {
@@ -215,7 +214,7 @@ public class EnumUtils {
      * </p>
      *
      * @param <E> The type of the enumeration.
-     * @param enumClass  The class of the enum to query, not null.
+     * @param enumClass  The class of the enum to query, may be {@code null}.
      * @param enumName   The enum name, null returns null.
      * @return The enum, null if not found.
      */
@@ -288,18 +287,14 @@ public class EnumUtils {
     }
 
     /**
-     * Gets the {@link List} of enums.
+     * Gets the enum constants in declaration order.
      *
-     * <p>
-     * This method is useful when you need a list of enums rather than an array.
-     * </p>
-     *
-     * @param <E> The type of the enumeration.
-     * @param enumClass  The class of the enum to query, not null.
-     * @return The modifiable list of enums, never null.
+     * @param <E>       The type of the enumeration.
+     * @param enumClass The class of the enum to query, may be {@code null}.
+     * @return A new, modifiable list of enum constants, empty if {@code enumClass} is {@code null} or is not an enum class.
      */
     public static <E extends Enum<E>> List<E> getEnumList(final Class<E> enumClass) {
-        return new ArrayList<>(Arrays.asList(enumClass.getEnumConstants()));
+        return stream(enumClass).collect(Collectors.toCollection(ArrayList::new));
     }
 
     /**
@@ -310,25 +305,23 @@ public class EnumUtils {
      * </p>
      *
      * @param <E> The type of the enumeration.
-     * @param enumClass  The class of the enum to query, not null.
-     * @return The modifiable map of enum names to enums, never null.
+     * @param enumClass  The class of the enum to query, may be {@code null}.
+     * @return The modifiable map of enum names to enums, empty if {@code enumClass} is {@code null}.
      */
     public static <E extends Enum<E>> Map<String, E> getEnumMap(final Class<E> enumClass) {
         return getEnumMap(enumClass, E::name);
     }
 
     /**
-     * Gets the {@link Map} of enums by name.
-     *
-     * <p>
-     * This method is useful when you need a map of enums by name.
-     * </p>
+     * Gets a map of enum constants keyed by the results of applying {@code keyFunction} to each constant.
      *
      * @param <E>         the type of enumeration.
      * @param <K>         the type of the map key.
-     * @param enumClass   The class of the enum to query, not null.
+     * @param enumClass   The class of the enum to query, may be {@code null}.
      * @param keyFunction The function to query for the key, not null.
-     * @return The modifiable map of enums, never null.
+     * @return The modifiable map of enums, empty if {@code enumClass} is {@code null}.
+     * @throws NullPointerException Thrown if {@code keyFunction} is {@code null}.
+     * @throws IllegalStateException Thrown if two constants map to the same key.
      * @since 3.13.0
      */
     public static <E extends Enum<E>, K> Map<K, E> getEnumMap(final Class<E> enumClass, final Function<E, K> keyFunction) {
@@ -342,11 +335,11 @@ public class EnumUtils {
      * This method differs from {@link Enum#valueOf} in that it does not throw an exception for an invalid enum name.
      * </p>
      * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If a {@link SecurityException} prevents reading the property, this method returns {@code defaultEnum}.
      * </p>
      *
      * @param <E>         the type of the enumeration.
-     * @param enumClass   The class of the enum to query, not null.
+     * @param enumClass   The class of the enum to query, may be {@code null}.
      * @param propName    The system property key for the enum name, null returns default enum.
      * @param defaultEnum The default enum.
      * @return The enum, default enum if not found.
@@ -357,19 +350,14 @@ public class EnumUtils {
     }
 
     /**
-     * Gets the enum for the class and value, returning {@code defaultEnum} if not found.
-     *
-     * <p>
-     * This method differs from {@link Enum#valueOf} in that it does not throw an exception for an invalid enum name and performs case insensitive matching of
-     * the name.
-     * </p>
+     * Gets the first enum constant in declaration order whose integer value matches {@code value}.
      *
      * @param <E>           the type of the enumeration.
-     * @param enumClass     The class of the enum to query, not null.
-     * @param value         The enum name, null returns default enum.
-     * @param toIntFunction The function that gets an int for an enum for comparison to {@code value}.
+     * @param enumClass     The class of the enum to query, may be {@code null}.
+     * @param value         The integer value to match.
+     * @param toIntFunction The function that supplies the integer value of each constant.
      * @param defaultEnum   The default enum.
-     * @return An enum, default enum if not found.
+     * @return The matching constant, or {@code defaultEnum} if no constant matches.
      * @since 3.18.0
      */
     public static <E extends Enum<E>> E getFirstEnum(final Class<E> enumClass, final int value, final ToIntFunction<E> toIntFunction, final E defaultEnum) {
@@ -380,19 +368,14 @@ public class EnumUtils {
     }
 
     /**
-     * Gets the enum for the class, returning {@code defaultEnum} if not found.
-     *
-     * <p>
-     * This method differs from {@link Enum#valueOf} in that it does not throw an exception
-     * for an invalid enum name and performs case insensitive matching of the name.
-     * </p>
+     * Gets the first enum constant in declaration order whose string value matches {@code enumName}, ignoring case.
      *
      * @param <E>         the type of the enumeration.
      * @param enumClass   The class of the enum to query, null returns default enum.
      * @param enumName    The enum name, null returns default enum.
      * @param stringFunction The function that gets the string for an enum for comparison to {@code enumName}.
      * @param defaultEnum The default enum.
-     * @return An enum, default enum if not found.
+     * @return The matching constant, or {@code defaultEnum} if no constant matches.
      * @since 3.13.0
      */
     public static <E extends Enum<E>> E getFirstEnumIgnoreCase(final Class<E> enumClass, final String enumName, final Function<E, String> stringFunction,
@@ -473,7 +456,7 @@ public class EnumUtils {
      * @param values     The long[] bearing the representation of a set of enum values, the least significant digits rightmost, not {@code null}.
      * @param <E>       the type of the enumeration.
      * @return A set of enum values.
-     * @throws NullPointerException Thrown if {@code enumClass} is {@code null}.
+     * @throws NullPointerException Thrown if {@code enumClass} or {@code values} is {@code null}.
      * @throws IllegalArgumentException Thrown if {@code enumClass} is not an enum class.
      * @since 3.2
      */
@@ -491,11 +474,11 @@ public class EnumUtils {
     }
 
     /**
-     * Returns a sequential ordered stream whose elements are the given class' enum values.
+     * Returns a sequential stream of enum constants in declaration order.
      *
      * @param <T>   the type of stream elements.
      * @param clazz The class containing the enum values, may be null.
-     * @return The new stream, empty of {@code clazz} is null.
+     * @return The new stream, empty if {@code clazz} is {@code null} or is not an enum class.
      * @since 3.18.0
      * @see Class#getEnumConstants()
      */
