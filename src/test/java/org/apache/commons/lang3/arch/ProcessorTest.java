@@ -108,4 +108,21 @@ class ProcessorTest extends AbstractLangTest {
         processor = new Processor(Arch.BIT_64, Type.AARCH_64);
         assertFalse(processor.isX86());
     }
+
+    @Test
+    void testToString() {
+        assertEquals("x86 64-bit", new Processor(Arch.BIT_64, Type.X86).toString());
+    }
+
+    @Test
+    void testUnknownArchAndType() {
+        final Processor processor = new Processor(Arch.UNKNOWN, Type.UNKNOWN);
+        assertFalse(processor.is32Bit());
+        assertFalse(processor.is64Bit());
+        assertFalse(processor.isAarch64());
+        assertFalse(processor.isIA64());
+        assertFalse(processor.isPPC());
+        assertFalse(processor.isRISCV());
+        assertFalse(processor.isX86());
+    }
 }

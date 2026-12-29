@@ -66,6 +66,7 @@ public class Processor {
          * Gets the label suitable for display.
          *
          * @return The label.
+         * @since 3.10
          */
         public String getLabel() {
             return label;
@@ -80,9 +81,9 @@ public class Processor {
      * <ul>
      * <li>AArch64</li>
      * <li>x86</li>
-     * <li>ia64</li>
+     * <li>IA-64</li>
      * <li>PPC</li>
-     * <li>RISCV</li>
+     * <li>RISC-V</li>
      * <li>Unknown</li>
      * </ul>
      */
@@ -176,27 +177,27 @@ public class Processor {
     }
 
     /**
-     * Tests if {@link Processor} is 32 bit.
+     * Tests whether this is a 32-bit processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Arch#BIT_32}, else {@code false}.
+     * @return {@code true} if the processor architecture is {@link Arch#BIT_32}.
      */
     public boolean is32Bit() {
         return Arch.BIT_32 == arch;
     }
 
     /**
-     * Tests if {@link Processor} is 64 bit.
+     * Tests whether this is a 64-bit processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Arch#BIT_64}, else {@code false}.
+     * @return {@code true} if the processor architecture is {@link Arch#BIT_64}.
      */
     public boolean is64Bit() {
         return Arch.BIT_64 == arch;
     }
 
     /**
-     * Tests if {@link Processor} is type of Aarch64.
+     * Tests whether this is an AArch64 processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Type#AARCH_64}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#AARCH_64}.
      * @since 3.13.0
      */
     public boolean isAarch64() {
@@ -204,27 +205,27 @@ public class Processor {
     }
 
     /**
-     * Tests if {@link Processor} is type of Intel Itanium.
+     * Tests whether this is an Intel Itanium processor.
      *
-     * @return {@code true}. if {@link Processor} is {@link Type#IA_64}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#IA_64}.
      */
     public boolean isIA64() {
         return Type.IA_64 == type;
     }
 
     /**
-     * Tests if {@link Processor} is type of Power PC.
+     * Tests whether this is a PowerPC processor.
      *
-     * @return {@code true}. if {@link Processor} is {@link Type#PPC}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#PPC}.
      */
     public boolean isPPC() {
         return Type.PPC == type;
     }
 
     /**
-     * Tests if {@link Processor} is type of RISC-V.
+     * Tests whether this is a RISC-V processor.
      *
-     * @return {@code true}. if {@link Processor} is {@link Type#RISC_V}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#RISC_V}.
      * @since 3.14.0
      */
     public boolean isRISCV() {
@@ -232,9 +233,9 @@ public class Processor {
     }
 
     /**
-     * Tests if {@link Processor} is type of x86.
+     * Tests whether this is an x86 processor.
      *
-     * @return {@code true}, if {@link Processor} is {@link Type#X86}, else {@code false}.
+     * @return {@code true} if the processor type is {@link Type#X86}.
      */
     public boolean isX86() {
         return Type.X86 == type;
@@ -242,9 +243,7 @@ public class Processor {
 
     @Override
     public String toString() {
-        final StringBuilder builder = new StringBuilder();
-        builder.append(type.getLabel()).append(' ').append(arch.getLabel());
-        return builder.toString();
+        return type.getLabel() + " " + arch.getLabel();
     }
 
 }
