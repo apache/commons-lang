@@ -296,9 +296,7 @@ class ObjectUtilsTest extends AbstractLangTest {
     void testCloneOfUncloneable() {
         final UncloneableString string = new UncloneableString("apache");
         final CloneFailedException e = assertThrows(CloneFailedException.class, () -> ObjectUtils.clone(string));
-        assertNotNull(e);
-        assertNotNull(e.getCause());
-        assertEquals(NoSuchMethodException.class, e.getCause().getClass());
+        assertInstanceOf(NoSuchMethodException.class, e.getCause());
     }
 
     @Test
@@ -845,9 +843,7 @@ class ObjectUtilsTest extends AbstractLangTest {
     void testPossibleCloneOfUncloneable() {
         final UncloneableString string = new UncloneableString("apache");
         final CloneFailedException e = assertThrows(CloneFailedException.class, () -> ObjectUtils.cloneIfPossible(string));
-        assertNotNull(e);
-        assertNotNull(e.getCause());
-        assertEquals(NoSuchMethodException.class, e.getCause().getClass());
+        assertInstanceOf(NoSuchMethodException.class, e.getCause());
     }
 
     @Test

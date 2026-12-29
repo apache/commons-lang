@@ -651,9 +651,7 @@ class NumberUtilsTest extends AbstractLangTest {
         assertEquals(Double.valueOf(Double.MAX_VALUE), NumberUtils.createNumber("" + Double.MAX_VALUE), "createNumber(String) LANG-693 failed");
         // LANG-822
         // ensure that the underlying negative number would create a BigDecimal
-        final Number bigNum = NumberUtils.createNumber("-1.1E-700F");
-        assertNotNull(bigNum);
-        assertEquals(BigDecimal.class, bigNum.getClass());
+        assertInstanceOf(BigDecimal.class, NumberUtils.createNumber("-1.1E-700F"));
         // LANG-1018
         assertEquals(Double.valueOf("-160952.54"), NumberUtils.createNumber("-160952.54"), "createNumber(String) LANG-1018 failed");
         // LANG-1187
@@ -1295,13 +1293,13 @@ class NumberUtilsTest extends AbstractLangTest {
     @Test
     void testLang1087() {
         // no sign cases
-        assertEquals(Float.class, NumberUtils.createNumber("0.0").getClass());
+        assertInstanceOf(Float.class, NumberUtils.createNumber("0.0"));
         assertEquals(Float.valueOf("0.0"), NumberUtils.createNumber("0.0"));
         // explicit positive sign cases
-        assertEquals(Float.class, NumberUtils.createNumber("+0.0").getClass());
+        assertInstanceOf(Float.class, NumberUtils.createNumber("+0.0"));
         assertEquals(Float.valueOf("+0.0"), NumberUtils.createNumber("+0.0"));
         // negative sign cases
-        assertEquals(Float.class, NumberUtils.createNumber("-0.0").getClass());
+        assertInstanceOf(Float.class, NumberUtils.createNumber("-0.0"));
         assertEquals(Float.valueOf("-0.0"), NumberUtils.createNumber("-0.0"));
     }
 

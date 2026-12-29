@@ -18,6 +18,7 @@
 package org.apache.commons.lang3.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -155,7 +156,7 @@ class EventListenerSupportReadObjectTest extends AbstractLangTest {
         original.addListener(new NonSerializableListener()); // must be silently dropped
         final EventListenerSupport<VetoableChangeListener> restored = deserialize(serialize(original));
         assertEquals(1, restored.getListenerCount(), "Only the serializable listener must survive; the non-serializable one must be dropped");
-        assertEquals(CountingListener.class, restored.getListeners()[0].getClass());
+        assertInstanceOf(CountingListener.class, restored.getListeners()[0]);
     }
 
     /**
