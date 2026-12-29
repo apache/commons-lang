@@ -1604,17 +1604,16 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code "SimpleClassName.Key"} as a {@code boolean}.
+     *
      * <p>
-     * The parsing rules are defined by {@link Boolean#parseBoolean(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Boolean#parseBoolean(String)}.
      * </p>
      *
-     * @param clazz           The Class to use for the SimpleClassName.
+     * @param clazz           The class whose simple name prefixes the key.
      * @param key             The subkey.
-     * @param defaultIfAbsent The default value.
-     * @return An int or {@code defaultIfAbsent}'s value.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code false}.
+     * @return The parsed property value or the default.
      * @see Boolean#parseBoolean(String)
      * @see Class#getSimpleName()
      * @since 3.19.0
@@ -1625,16 +1624,15 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code key} as a {@code boolean}.
+     *
      * <p>
-     * The parsing rules are defined by {@link Boolean#parseBoolean(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Boolean#parseBoolean(String)}.
      * </p>
      *
-     * @param key             The key.
-     * @param defaultIfAbsent The default value.
-     * @return A {@code boolean} or {@code defaultIfAbsent}'s value.
+     * @param key             The system property name.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code false}.
+     * @return The parsed property value or the default.
      * @see Boolean#parseBoolean(String)
      */
     public static boolean getBoolean(final String key, final BooleanSupplier defaultIfAbsent) {
@@ -1944,17 +1942,17 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code "SimpleClassName.Key"} as an {@code int}.
+     *
      * <p>
-     * The parsing rules are as {@link Integer#parseInt(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Integer#parseInt(String)}.
      * </p>
      *
-     * @param clazz           The Class to use for the SimpleClassName.
+     * @param clazz           The class whose simple name prefixes the key.
      * @param key             The subkey.
-     * @param defaultIfAbsent The default value.
-     * @return An int or {@code defaultIfAbsent}'s value.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as an {@code int}.
      * @see Integer#parseInt(String)
      * @see Class#getSimpleName()
      * @since 3.19.0
@@ -1965,16 +1963,16 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code key} as an {@code int}.
+     *
      * <p>
-     * The parsing rules are as {@link Integer#parseInt(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Integer#parseInt(String)}.
      * </p>
      *
-     * @param key             The key.
-     * @param defaultIfAbsent The default value.
-     * @return An {@code int} or {@code defaultIfAbsent}'s value.
+     * @param key             The system property name.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as an {@code int}.
      * @see Integer#parseInt(String)
      */
     public static int getInt(final String key, final IntSupplier defaultIfAbsent) {
@@ -3755,17 +3753,17 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code "SimpleClassName.Key"} as a {@code long}.
+     *
      * <p>
-     * The parsing rules are as {@link Long#parseLong(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Long#parseLong(String)}.
      * </p>
      *
-     * @param clazz           The Class to use for the SimpleClassName.
+     * @param clazz           The class whose simple name prefixes the key.
      * @param key             The subkey.
-     * @param defaultIfAbsent The default value.
-     * @return A long or {@code defaultIfAbsent}'s value.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0L}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as a {@code long}.
      * @see Long#parseLong(String)
      * @see Class#getSimpleName()
      * @since 3.19.0
@@ -3776,16 +3774,16 @@ public final class SystemProperties {
 
     /**
      * Gets the current value for the property named {@code key} as a {@code long}.
+     *
      * <p>
-     * The parsing rules are as {@link Long#parseLong(String)}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
+     * If the property is absent, empty, or inaccessible, this method returns the supplied default.
+     * Otherwise, it parses the value using {@link Long#parseLong(String)}.
      * </p>
      *
-     * @param key             The key.
-     * @param defaultIfAbsent The default value.
-     * @return A {@code long} or {@code defaultIfAbsent}'s value.
+     * @param key             The system property name.
+     * @param defaultIfAbsent The default value supplier, or {@code null} to use {@code 0L}.
+     * @return The parsed property value or the default.
+     * @throws NumberFormatException if the non-empty property value cannot be parsed as a {@code long}.
      * @see Long#parseLong(String)
      */
     public static long getLong(final String key, final LongSupplier defaultIfAbsent) {
