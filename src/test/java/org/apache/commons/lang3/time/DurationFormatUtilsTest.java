@@ -38,6 +38,7 @@ import org.apache.commons.lang3.time.DurationFormatUtils.Unit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junitpioneer.jupiter.DefaultTimeZone;
 
@@ -51,6 +52,12 @@ class DurationFormatUtilsTest extends AbstractLangTest {
 
     private static final int FOUR_YEARS = 365 * 3 + 366;
 
+    private static void assertJavadocExample(final String expected, final Duration duration, final String pattern) {
+        final long millis = duration.toMillis();
+        assertEquals(expected, DurationFormatUtils.formatDuration(millis, pattern), "formatDuration " + duration);
+        assertEquals(expected, DurationFormatUtils.formatPeriod(0L, millis, pattern, true, TimeZone.getTimeZone("UTC")), "formatPeriod " + duration);
+    }
+
     private static Arguments[] testFractionalSecondsPadding() {
         return new Arguments[] {
                 Arguments.of("s.S", false, "1.007"),
@@ -63,6 +70,18 @@ class DurationFormatUtilsTest extends AbstractLangTest {
                 Arguments.of("s[m':'H]S", false, "17"),
                 Arguments.of("[s'.']SSS", false, "1.007"),
                 Arguments.of("S", false, "1007")
+        };
+    }
+
+    private static Arguments[] testJavadocExamples() {
+        return new Arguments[] {
+                Arguments.of("d'd'H'h'm'm's's'", "1d0h0m0s", "0d1h0m0s", "0d0h1m0s", "0d0h0m0s"),
+                Arguments.of("d'd'[H'h'm'm']s's'", "1d0s", "0d1h0s", "0d1m0s", "0d0s"),
+                Arguments.of("[d'd'H'h'm'm']s's'", "1d0s", "1h0s", "1m0s", "0s"),
+                Arguments.of("[d'd'H'h'm'm's's']", "1d", "1h", "1m", ""),
+                Arguments.of("['{'d'}']HH':'mm", "{1}00:00", "01:00", "00:01", "00:00"),
+                Arguments.of("['{'dd'}']['<'HH'>']['('mm')']", "{01}", "<01>", "(01)", ""),
+                Arguments.of("[dHms]", "1", "1", "1", "")
         };
     }
 
@@ -735,6 +754,15 @@ class DurationFormatUtilsTest extends AbstractLangTest {
         assertEquals(expected, DurationFormatUtils.formatPeriod(0, 1007, format, padWithZeros, TimeZones.getTimeZone("GMT")));
     }
 
+    @ParameterizedTest
+    @MethodSource
+    void testJavadocExamples(final String pattern, final String oneDay, final String oneHour, final String oneMinute, final String zero) {
+        assertJavadocExample(oneDay, Duration.ofDays(1), pattern);
+        assertJavadocExample(oneHour, Duration.ofHours(1), pattern);
+        assertJavadocExample(oneMinute, Duration.ofMinutes(1), pattern);
+        assertJavadocExample(zero, Duration.ZERO, pattern);
+    }
+
     // https://issues.apache.org/jira/browse/LANG-281
     @Test
     void testJiraLang281() {
@@ -836,6 +864,47 @@ class DurationFormatUtilsTest extends AbstractLangTest {
         final Token token2 = new Token(new StringBuilder("y"), false, -1);
         assertNotEquals(token, token2, "Token equal to Token with wrong value class.");
         assertNotEquals(token, createTokenWithCount(Unit.YEAR, 1), "Token equal to Token with different count.");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "([+H ]mm:ss), 65, (01:05)",
+        "([+H ]mm:ss), 3665, (+1 01:05)",
+        "[H:](mm:ss), 65, (01:05)",
+        "[H:](mm:ss), 3665, 1:(01:05)",
+        "[H:][+mm]ss, 65, +0105",
+        "[H:][+mm]ss, 3605, 1:05"
+    })
+    void testLiteralAtOptionalBlockBoundary(final String pattern, final long seconds, final String expected) {
+        final long millis = Duration.ofSeconds(seconds).toMillis();
+        assertEquals(expected, DurationFormatUtils.formatDuration(millis, pattern));
+        assertEquals(expected, DurationFormatUtils.formatPeriod(0L, millis, pattern, true, TimeZone.getTimeZone("UTC")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0, 0, false", "0, 2, false", "1, 0, false", "1, 2, false",
+        "0, 0, true", "0, 2, true", "1, 0, true", "1, 2, true"
+    })
+    void testLiteralCombinationsAtOptionalBlockBoundaries(final int hours, final int minutes, final boolean pad) {
+        final long millis = Duration.ofHours(hours).plusMinutes(minutes).toMillis();
+        final TimeZone utc = TimeZone.getTimeZone("UTC");
+        // Independently include or omit each literal in the pattern ([+HH:]/[-mm!]).
+        for (int mask = 0; mask < 128; mask++) {
+            final String start = (mask & 1) == 0 ? "" : "(";
+            final String hourPrefix = (mask & 2) == 0 ? "" : "+";
+            final String hourSuffix = (mask & 4) == 0 ? "" : ":";
+            final String separator = (mask & 8) == 0 ? "" : "/";
+            final String minutePrefix = (mask & 16) == 0 ? "" : "-";
+            final String minuteSuffix = (mask & 32) == 0 ? "" : "!";
+            final String end = (mask & 64) == 0 ? "" : ")";
+            final String pattern = start + "[" + hourPrefix + "HH" + hourSuffix + "]" + separator + "[" + minutePrefix + "mm" + minuteSuffix + "]" + end;
+            final String hourText = hours == 0 ? "" : hourPrefix + (pad ? "01" : "1") + hourSuffix;
+            final String minuteText = minutes == 0 ? "" : minutePrefix + (pad ? "02" : "2") + minuteSuffix;
+            final String expected = start + hourText + separator + minuteText + end;
+            assertEquals(expected, DurationFormatUtils.formatDuration(millis, pattern, pad), pattern);
+            assertEquals(expected, DurationFormatUtils.formatPeriod(0L, millis, pattern, pad, utc), pattern);
+        }
     }
 
     @Test

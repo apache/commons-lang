@@ -80,7 +80,7 @@ import org.apache.commons.lang3.Validate;
  * <tr><td>[d'd'H'h'm'm']s's'</td><td>1d0s</td><td>1h0s</td><td>1m0s</td><td>0s</td></tr>
  * <tr><td>[d'd'H'h'm'm's's']</td><td>1d</td><td>1h</td><td>1m</td><td></td></tr>
  * <tr><td>['{'d'}']HH':'mm</td><td>{1}00:00</td><td>01:00</td><td>00:01</td><td>00:00</td></tr>
- * <tr><td>['{'dd'}']['&lt;'HH'&gt;']['('mm')']</td><td>{01}</td><td>&lt;01&gt;</td><td>(00)</td><td></td></tr>
+ * <tr><td>['{'dd'}']['&lt;'HH'&gt;']['('mm')']</td><td>{01}</td><td>&lt;01&gt;</td><td>(01)</td><td></td></tr>
  * <tr><td>[dHms]</td><td>1</td><td>1</td><td>1</td><td></td></tr>
  * </table>
  * <p>
@@ -657,6 +657,7 @@ public class DurationFormatUtils {
                 }
                 optionalIndex++;
                 inOptional = true;
+                buffer = null;
                 previous = null;
                 break;
             case ']':
@@ -664,6 +665,7 @@ public class DurationFormatUtils {
                     throw new IllegalArgumentException("Attempting to close unopened optional block at index: " + i);
                 }
                 inOptional = false;
+                buffer = null;
                 previous = null;
                 break;
             case '\'':
