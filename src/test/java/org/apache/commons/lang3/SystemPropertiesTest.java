@@ -25,23 +25,37 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Paths;
 import java.security.Security;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.function.ThrowingSupplier;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.ClearSystemProperty;
 import org.junitpioneer.jupiter.SetSystemProperty;
 import org.junitpioneer.jupiter.SetSystemProperty.SetSystemProperties;
 
+@Isolated("Temporarily replaces system properties to simulate property values and denied reads.")
 @SetSystemProperties({
     @SetSystemProperty(key = SystemPropertiesTest.KEY_SPACE_1, value = "value1"),
     @SetSystemProperty(key = SystemPropertiesTest.KEY_TAB_1, value = "value2") })
@@ -50,6 +64,88 @@ class SystemPropertiesTest extends AbstractLangTest {
     private static final String SIMPLE_NAME = SystemPropertiesTest.class.getSimpleName();
     static final String KEY_SPACE_1 = " ";
     static final String KEY_TAB_1 = "\t";
+
+    /**
+     * Checks that the getter returns the fallback and requests it exactly once.
+     *
+     * @param <T> The value type.
+     * @param fallback The value the supplier returns.
+     * @param getter The getter to call with the counting supplier.
+     */
+    private static <T> void assertSuppliedOnce(final T fallback, final Function<Supplier<T>, T> getter) {
+        final AtomicInteger calls = new AtomicInteger();
+        assertEquals(fallback, getter.apply(() -> {
+            calls.incrementAndGet();
+            return fallback;
+        }));
+        assertEquals(1, calls.get());
+    }
+
+    /**
+     * Supplies the property reads that should trigger a default value.
+     *
+     * @return Named suppliers that simulate an absent property, an empty value, or denied access.
+     */
+    private static Stream<Named<Supplier<String>>> fallbackReads() {
+        return Stream.of(Named.of("absent", () -> null), Named.of("empty", () -> ""), Named.of("denied", () -> {
+            throw new SecurityException();
+        }));
+    }
+
+    /**
+     * Pairs each system property constant with its no-argument getter by name, independently of the getter implementation.
+     * The three address cache getters read Java security properties and have separate tests.
+     *
+     * @return Pairs of system property names and their corresponding getters.
+     * @throws IllegalAccessException if a property constant cannot be read.
+     */
+    private static Stream<Arguments> systemPropertyGetters() throws IllegalAccessException {
+        final Map<String, Method> getters = new HashMap<>();
+        for (final Method method : SystemProperties.class.getDeclaredMethods()) {
+            if (method.getParameterCount() == 0 && method.getReturnType() == String.class && method.getName().startsWith("get")) {
+                getters.put(method.getName().substring(3).toUpperCase(Locale.ROOT), method);
+            }
+        }
+        final Stream.Builder<Arguments> cases = Stream.builder();
+        for (final Field field : SystemProperties.class.getFields()) {
+            final String name = field.getName();
+            if (field.getType() == String.class && !name.startsWith("NETWORK_ADDRESS_CACHE_")) {
+                final Method getter = getters.get(name.replace("_", ""));
+                assertNotNull(getter, name);
+                cases.add(Arguments.of(field.get(null), getter));
+            }
+        }
+        return cases.build();
+    }
+
+    /**
+     * Overrides reads of one property on the test thread and restores the original properties even if an assertion fails.
+     *
+     * @param key The system property name.
+     * @param read Supplies the value or throws an exception when the test thread reads the property.
+     * @param assertions The checks to run with the override in place.
+     * @throws Throwable if the checks fail.
+     */
+    private static void withProperty(final String key, final Supplier<String> read, final Executable assertions) throws Throwable {
+        final Thread testThread = Thread.currentThread();
+        final Properties original = System.getProperties();
+        final Properties properties = new Properties(original) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getProperty(final String name) {
+                return Thread.currentThread() == testThread && key.equals(name) ? read.get() : super.getProperty(name);
+            }
+        };
+        // The defaults chain supplies getProperty() values but does not expose entries through the Map API.
+        properties.putAll(original);
+        try {
+            System.setProperties(properties);
+            assertions.execute();
+        } finally {
+            System.setProperties(original);
+        }
+    }
 
     private void basicKeyCheck(final String key) {
         assertNotNull(key);
@@ -1011,27 +1107,19 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertNotNull(SystemProperties.getLineSeparator(null));
     }
 
+    /**
+     * Tests that denied access to {@code line.separator} yields the supplied default or {@code null} when the supplier is null.
+     *
+     * @throws Throwable if the checks fail while property access is restricted.
+     */
     @Test
-    void testGetLineSeparatorAccessDenied() {
-        final Properties original = System.getProperties();
-        final Properties restricted = new Properties(original) {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public String getProperty(final String key) {
-                if (SystemProperties.LINE_SEPARATOR.equals(key)) {
-                    throw new SecurityException(key);
-                }
-                return super.getProperty(key);
-            }
-        };
-        try {
-            System.setProperties(restricted);
+    void testGetLineSeparatorAccessDenied() throws Throwable {
+        withProperty(SystemProperties.LINE_SEPARATOR, () -> {
+            throw new SecurityException();
+        }, () -> {
             assertNull(SystemProperties.getLineSeparator(null));
             assertEquals("fallback", SystemProperties.getLineSeparator(() -> "fallback"));
-        } finally {
-            System.setProperties(original);
-        }
+        });
     }
 
     @Test
@@ -1136,6 +1224,82 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertEquals("value2", SystemProperties.getProperty(KEY_TAB_1));
     }
 
+    /**
+     * Tests fallback values and verifies that each default supplier runs exactly once when a property has no readable, non-empty value.
+     *
+     * @param read Simulates an absent property, an empty value, or denied access.
+     * @throws Throwable if the checks fail while property reads are overridden.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("fallbackReads")
+    void testGetPropertyDefaults(final Supplier<String> read) throws Throwable {
+        final String key = SIMPLE_NAME + ".fallback";
+        withProperty(key, read, () -> {
+            assertFalse(SystemProperties.isPropertySet(key));
+            assertNull(SystemProperties.getProperty(key));
+            assertNull(SystemProperties.getProperty(key, (Supplier<String>) null));
+            assertEquals("fallback", SystemProperties.getProperty(key, "fallback"));
+            assertSuppliedOnce("fallback", supplier -> SystemProperties.getProperty(key, supplier));
+            assertNull(SystemProperties.getPath(key, null));
+            assertSuppliedOnce(Paths.get("fallback"), supplier -> SystemProperties.getPath(key, supplier));
+
+            assertFalse(SystemProperties.getBoolean(key, null));
+            assertFalse(SystemProperties.getBoolean(SystemPropertiesTest.class, "fallback", null));
+            assertSuppliedOnce(true, supplier -> SystemProperties.getBoolean(key, supplier::get));
+            assertSuppliedOnce(true, supplier -> SystemProperties.getBoolean(SystemPropertiesTest.class, "fallback", supplier::get));
+
+            assertEquals(0, SystemProperties.getInt(key, null));
+            assertEquals(0, SystemProperties.getInt(SystemPropertiesTest.class, "fallback", null));
+            assertSuppliedOnce(42, supplier -> SystemProperties.getInt(key, supplier::get));
+            assertSuppliedOnce(42, supplier -> SystemProperties.getInt(SystemPropertiesTest.class, "fallback", supplier::get));
+
+            assertEquals(0L, SystemProperties.getLong(key, null));
+            assertEquals(0L, SystemProperties.getLong(SystemPropertiesTest.class, "fallback", null));
+            assertSuppliedOnce(42L, supplier -> SystemProperties.getLong(key, supplier::get));
+            assertSuppliedOnce(42L, supplier -> SystemProperties.getLong(SystemPropertiesTest.class, "fallback", supplier::get));
+        });
+        withProperty("java.specification.version", read, () -> assertEquals("fallback", SystemProperties.getJavaSpecificationVersion("fallback")));
+        withProperty("user.name", read, () -> assertEquals("fallback", SystemProperties.getUserName("fallback")));
+        withProperty("line.separator", read, () -> {
+            assertNull(SystemProperties.getLineSeparator(null));
+            assertSuppliedOnce("fallback", SystemProperties::getLineSeparator);
+        });
+    }
+
+    /**
+     * Tests that getters skip default suppliers when the property has a non-empty value.
+     *
+     * @throws Throwable if the checks fail while the line separator is overridden.
+     */
+    @Test
+    @SetSystemProperty(key = "SystemPropertiesTest.present", value = "42")
+    void testGetPropertySkipsSuppliers() throws Throwable {
+        final String key = SIMPLE_NAME + ".present";
+        assertEquals("42", SystemProperties.getProperty(key, () -> fail("Unexpected string default")));
+        assertEquals(Paths.get("42"), SystemProperties.getPath(key, () -> fail("Unexpected path default")));
+        assertFalse(SystemProperties.getBoolean(key, () -> fail("Unexpected boolean default")));
+        assertFalse(SystemProperties.getBoolean(SystemPropertiesTest.class, "present", () -> fail("Unexpected boolean default")));
+        assertEquals(42, SystemProperties.getInt(key, () -> fail("Unexpected int default")));
+        assertEquals(42, SystemProperties.getInt(SystemPropertiesTest.class, "present", () -> fail("Unexpected int default")));
+        assertEquals(42L, SystemProperties.getLong(key, () -> fail("Unexpected long default")));
+        assertEquals(42L, SystemProperties.getLong(SystemPropertiesTest.class, "present", () -> fail("Unexpected long default")));
+        withProperty("line.separator", () -> "\n",
+                () -> assertEquals("\n", SystemProperties.getLineSeparator(() -> fail("Unexpected line separator default"))));
+    }
+
+    /**
+     * Tests that invalid numeric values cause a {@link NumberFormatException} without invoking the default supplier.
+     */
+    @Test
+    @SetSystemProperty(key = "SystemPropertiesTest.invalid", value = "invalid")
+    void testGetPropertySkipsSuppliersForInvalidNumbers() {
+        final String key = SIMPLE_NAME + ".invalid";
+        assertThrows(NumberFormatException.class, () -> SystemProperties.getInt(key, () -> fail("Unexpected int default")));
+        assertThrows(NumberFormatException.class, () -> SystemProperties.getInt(SystemPropertiesTest.class, "invalid", () -> fail("Unexpected int default")));
+        assertThrows(NumberFormatException.class, () -> SystemProperties.getLong(key, () -> fail("Unexpected long default")));
+        assertThrows(NumberFormatException.class, () -> SystemProperties.getLong(SystemPropertiesTest.class, "invalid", () -> fail("Unexpected long default")));
+    }
+
     @Test
     void testGetPropertyStringString() {
         assertNull(SystemProperties.getProperty(null, StringUtils.NULL));
@@ -1174,6 +1338,25 @@ class SystemPropertiesTest extends AbstractLangTest {
         };
         assertSame(failure, assertThrows(SecurityException.class, () -> SystemProperties.getProperty(key, supplier)));
         assertEquals(1, calls.get());
+    }
+
+    /**
+     * Tests that each getter reads its designated system property and returns {@code null} for absent, empty, or inaccessible values.
+     *
+     * @param key The expected system property name.
+     * @param getter The no-argument getter under test.
+     * @throws Throwable if invoking the getter or checking its result fails.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("systemPropertyGetters")
+    void testGetSystemProperty(final String key, final Method getter) throws Throwable {
+        final String value = "value for " + key;
+        withProperty(key, () -> value, () -> assertEquals(value, getter.invoke(null)));
+        withProperty(key, () -> null, () -> assertNull(getter.invoke(null)));
+        withProperty(key, () -> "", () -> assertNull(getter.invoke(null)));
+        withProperty(key, () -> {
+            throw new SecurityException(key);
+        }, () -> assertNull(getter.invoke(null)));
     }
 
     @Test
