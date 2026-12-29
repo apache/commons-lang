@@ -343,7 +343,7 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertEquals("java.util.currency.data", SystemProperties.JAVA_UTIL_CURRENCY_DATA);
         assertEquals("java.util.logging.config.class", SystemProperties.JAVA_UTIL_LOGGING_CONFIG_CLASS);
         assertEquals("java.util.logging.config.file", SystemProperties.JAVA_UTIL_LOGGING_CONFIG_FILE);
-        assertEquals("java.util.logging.simpleformatter.format", SystemProperties.JAVA_UTIL_LOGGING_SIMPLE_FORMATTER_FORMAT);
+        assertEquals("java.util.logging.SimpleFormatter.format", SystemProperties.JAVA_UTIL_LOGGING_SIMPLE_FORMATTER_FORMAT);
         assertEquals("java.util.prefs.PreferencesFactory", SystemProperties.JAVA_UTIL_PREFS_PREFERENCES_FACTORY);
         assertEquals("java.util.PropertyResourceBundle.encoding", SystemProperties.JAVA_UTIL_PROPERTY_RESOURCE_BUNDLE_ENCODING);
         assertEquals("java.vendor", SystemProperties.JAVA_VENDOR);
@@ -855,6 +855,12 @@ class SystemPropertiesTest extends AbstractLangTest {
     @Test
     void testGetJavaSpecificationVersionSupplier() {
         assertNotNull(SystemProperties.getJavaSpecificationVersion("99.0"));
+    }
+
+    @Test
+    @SetSystemProperty(key = "java.util.logging.SimpleFormatter.format", value = "%5$s%n")
+    void testGetJavaUtilLoggingSimpleFormatterFormat() {
+        assertEquals("%5$s%n", SystemProperties.getJavaUtilLoggingSimpleFormatterFormat());
     }
 
     @Test

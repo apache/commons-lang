@@ -223,6 +223,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-1432" type="fix" dev="ggregory" due-to="Simon Xianyu, Naman Singh, Gary Gregory">Fix FastDateParser and FastDateFormat misinterpreting ambiguous standard time zone abbreviations such as CST when they match the configured time zone.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Map null arguments in the Processor constructor to Arch.UNKNOWN and Type.UNKNOWN to prevent NullPointerException in Processor.toString().</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Correct the capitalization of org.jcp.xml.dsig.secureValidation in SystemProperties.ORG_JCP_XML_DSIG_SECURE_VALIDATION.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Correct the capitalization of java.util.logging.SimpleFormatter.format in SystemProperties.JAVA_UTIL_LOGGING_SIMPLE_FORMATTER_FORMAT.</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>
