@@ -235,6 +235,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add SystemProperties.getJavaSecurityDebug() to read the java.security.debug system property.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add SystemProperties.getJavaSecurityKerberosConf() to read the java.security.krb5.conf system property.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add SystemProperties.getJavaSecurityKerberosKdc() to read the java.security.krb5.kdc system property.</action>
+    <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add SystemProperties.getJavaSecurityKerberosRealm() to read the java.security.krb5.realm system property.</action>
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>
     <action                   type="update" dev="ggregory" due-to="Dependabot, Gary Gregory">Bump org.easymock:easymock from 5.6.0 to 5.7.0 #6485.</action>
