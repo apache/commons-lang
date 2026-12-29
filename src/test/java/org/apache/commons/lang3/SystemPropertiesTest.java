@@ -22,17 +22,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Paths;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.ThrowingSupplier;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.ClearSystemProperty;
 import org.junitpioneer.jupiter.SetSystemProperty;
 import org.junitpioneer.jupiter.SetSystemProperty.SetSystemProperties;
 
@@ -1052,6 +1057,22 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertEquals("x", SystemProperties.getProperty(StringUtils.EMPTY, () -> "x"));
         assertEquals("value1", SystemProperties.getProperty(KEY_SPACE_1, () -> "v"));
         assertEquals("value2", SystemProperties.getProperty("\t", () -> "v"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "SystemPropertiesTest.absent", "SystemPropertiesTest.empty" })
+    @ClearSystemProperty(key = "SystemPropertiesTest.absent")
+    @SetSystemProperty(key = "SystemPropertiesTest.empty", value = "")
+    void testGetPropertySupplierSecurityException(final String key) {
+        final AtomicInteger calls = new AtomicInteger();
+        final SecurityException failure = new SecurityException();
+        final Supplier<String> supplier = () -> {
+            calls.incrementAndGet();
+            throw failure;
+        };
+        assertSame(failure, assertThrows(SecurityException.class, () -> SystemProperties.getProperty(key, supplier)));
+        assertEquals(1, calls.get());
     }
 
     @Test

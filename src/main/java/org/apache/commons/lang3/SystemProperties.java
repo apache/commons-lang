@@ -3698,9 +3698,11 @@ public final class SystemProperties {
 
     /**
      * Gets the current value of {@value #LINE_SEPARATOR}.
+     * The default supplier is invoked at most once.
      *
      * @param defaultIfAbsent Supplies the default if the property is absent, empty, or cannot be read. May be {@code null}.
      * @return The property value, the supplied default, or {@code null} if a default is needed and the supplier is {@code null}.
+     * @throws SecurityException if the default supplier throws one.
      * @since 3.15.0
      */
     public static String getLineSeparator(final Supplier<String> defaultIfAbsent) {
@@ -3918,22 +3920,24 @@ public final class SystemProperties {
 
     /**
      * Gets a system property with a fallback for missing, empty, or inaccessible values.
+     * The default supplier is invoked at most once.
      *
      * @param property The system property name.
      * @param defaultIfAbsent Supplies the default if the name or value is empty or the property cannot be read. May be {@code null}.
      * @return The property value, the supplied default, or {@code null} if a default is needed and the supplier is {@code null}.
+     * @throws SecurityException if the default supplier throws one.
      */
     static String getProperty(final String property, final Supplier<String> defaultIfAbsent) {
-        try {
-            if (StringUtils.isEmpty(property)) {
-                return Suppliers.get(defaultIfAbsent);
-            }
-            return StringUtils.getIfEmpty(System.getProperty(property), defaultIfAbsent);
-        } catch (final SecurityException ignore) {
-            // We are not allowed to look at this property; fall through to the default silently
-            // (the SecurityManager that raises this is terminally deprecated as of Java 17 / JEP 411).
+        if (StringUtils.isEmpty(property)) {
             return Suppliers.get(defaultIfAbsent);
         }
+        final String value;
+        try {
+            value = System.getProperty(property);
+        } catch (final SecurityException ignore) {
+            return Suppliers.get(defaultIfAbsent);
+        }
+        return StringUtils.getIfEmpty(value, defaultIfAbsent);
     }
 
     /**
