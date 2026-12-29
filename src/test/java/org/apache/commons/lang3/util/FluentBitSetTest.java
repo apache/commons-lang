@@ -1606,6 +1606,10 @@ class FluentBitSetTest extends AbstractLangTest {
         } catch (final IndexOutOfBoundsException e) {
             // Correct behavior
         }
+
+        final FluentBitSet boundsBitSet = newInstance(10);
+        assertThrows(IndexOutOfBoundsException.class, () -> boundsBitSet.setInclusive(0, -1));
+        assertThrows(IndexOutOfBoundsException.class, () -> boundsBitSet.setInclusive(5, 4));
     }
 
     /**
