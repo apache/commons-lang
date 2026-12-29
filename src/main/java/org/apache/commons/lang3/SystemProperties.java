@@ -74,6 +74,22 @@ public final class SystemProperties {
     public static final String COM_SUN_NET_HTTP_SERVER_HTTP_SERVER_PROVIDER = "com.sun.net.httpserver.HttpServerProvider";
 
     /**
+     * The JDK-specific system property name {@value} for enabling certificate revocation checks.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String COM_SUN_NET_SSL_CHECK_REVOCATION = "com.sun.net.ssl.checkRevocation";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the PKIX provider to use CRL distribution points.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String COM_SUN_SECURITY_ENABLE_CRLDP = "com.sun.security.enableCRLDP";
+
+    /**
      * The System property name {@value}.
      */
     public static final String FILE_ENCODING = "file.encoding";
@@ -220,6 +236,22 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String HTTP_PROXY_PORT = "http.proxyPort";
+
+    /**
+     * The system property name {@value} for the default HTTPS cipher suites.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String HTTPS_CIPHER_SUITES = "https.cipherSuites";
+
+    /**
+     * The system property name {@value} for the default HTTPS handshake protocols.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String HTTPS_PROTOCOLS = "https.protocols";
 
     /**
      * The System property name {@value}.
@@ -798,6 +830,46 @@ public final class SystemProperties {
     public static final String JAVAX_ACCESSIBILITY_ASSISTIVE_TECHNOLOGIES = "javax.accessibility.assistive_technologies";
 
     /**
+     * The system property name {@value} for JSSE debug tracing.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_DEBUG = "javax.net.debug";
+
+    /**
+     * The system property name {@value} for the default key store location.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE = "javax.net.ssl.keyStore";
+
+    /**
+     * The system property name {@value} for the default key store password.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE_PASSWORD = "javax.net.ssl.keyStorePassword";
+
+    /**
+     * The system property name {@value} for the default key store provider.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE_PROVIDER = "javax.net.ssl.keyStoreProvider";
+
+    /**
+     * The system property name {@value} for the default key store type.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_KEY_STORE_TYPE = "javax.net.ssl.keyStoreType";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href=
@@ -805,6 +877,38 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JAVAX_NET_SSL_SESSION_CACHE_SIZE = "javax.net.ssl.sessionCacheSize";
+
+    /**
+     * The system property name {@value} for the default trust store location.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE = "javax.net.ssl.trustStore";
+
+    /**
+     * The system property name {@value} for the default trust store password.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE_PASSWORD = "javax.net.ssl.trustStorePassword";
+
+    /**
+     * The system property name {@value} for the default trust store provider.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE_PROVIDER = "javax.net.ssl.trustStoreProvider";
+
+    /**
+     * The system property name {@value} for the default trust store type.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JAVAX_NET_SSL_TRUST_STORE_TYPE = "javax.net.ssl.trustStoreType";
 
     /**
      * The System property name {@value}.
@@ -845,6 +949,16 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JDBC_DRIVERS = "jdbc.drivers";
+
+    /**
+     * The system property {@value} that overrides the security property of the same name.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/security/MessageDigest.html#jdk.crypto.disabledAlgorithms">
+     *      jdk.crypto.disabledAlgorithms</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_CRYPTO_DISABLED_ALGORITHMS = "jdk.crypto.disabledAlgorithms";
 
     /**
      * The System property name {@value}.
@@ -959,6 +1073,16 @@ public final class SystemProperties {
     public static final String JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H2 = "jdk.httpclient.keepalive.timeout.h2";
 
     /**
+     * The system property name {@value} for the HTTP/3 idle connection timeout in seconds.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.keepalive.timeout.h3">
+     *      jdk.httpclient.keepalive.timeout.h3</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3 = "jdk.httpclient.keepalive.timeout.h3";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.httpclient.maxframesize</a>
@@ -967,12 +1091,122 @@ public final class SystemProperties {
     public static final String JDK_HTTP_CLIENT_MAX_FRAME_SIZE = "jdk.httpclient.maxframesize";
 
     /**
+     * The system property name {@value} for the limit on HTTP header fields added to the HPACK dynamic table.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxLiteralWithIndexing">
+     *      jdk.httpclient.maxLiteralWithIndexing</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING = "jdk.httpclient.maxLiteralWithIndexing";
+
+    /**
+     * The system property name {@value} for the maximum number of interim HTTP responses.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.maxNonFinalResponses">
+     *      jdk.httpclient.maxNonFinalResponses</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES = "jdk.httpclient.maxNonFinalResponses";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.httpclient.maxstreams</a>
      * @since 3.15.0
      */
     public static final String JDK_HTTP_CLIENT_MAX_STREAMS = "jdk.httpclient.maxstreams";
+
+    /**
+     * The system property name {@value} for the maximum QPACK decoder table size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.qpack.decoderMaxTableCapacity">
+     *      jdk.httpclient.qpack.decoderMaxTableCapacity</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY = "jdk.httpclient.qpack.decoderMaxTableCapacity";
+
+    /**
+     * The system property name {@value} for the maximum QPACK encoder table size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.qpack.encoderTableCapacityLimit">
+     *      jdk.httpclient.qpack.encoderTableCapacityLimit</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT = "jdk.httpclient.qpack.encoderTableCapacityLimit";
+
+    /**
+     * The system property name {@value} for the default maximum transmission unit for QUIC connections.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.defaultMTU">
+     *      jdk.httpclient.quic.defaultMTU</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU = "jdk.httpclient.quic.defaultMTU";
+
+    /**
+     * The system property name {@value} for the maximum number of unacknowledged QUIC bytes in flight.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxBytesInFlight">
+     *      jdk.httpclient.quic.maxBytesInFlight</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT = "jdk.httpclient.quic.maxBytesInFlight";
+
+    /**
+     * The system property name {@value} for the initial QUIC connection flow control limit in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxInitialData">
+     *      jdk.httpclient.quic.maxInitialData</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA = "jdk.httpclient.quic.maxInitialData";
+
+    /**
+     * The system property name {@value} for the initial QUIC response timeout in seconds.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxInitialTimeout">
+     *      jdk.httpclient.quic.maxInitialTimeout</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT = "jdk.httpclient.quic.maxInitialTimeout";
+
+    /**
+     * The system property name {@value} for the initial QUIC stream flow control limit in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.maxStreamInitialData">
+     *      jdk.httpclient.quic.maxStreamInitialData</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA = "jdk.httpclient.quic.maxStreamInitialData";
+
+    /**
+     * The system property name {@value} for the QUIC client socket receive buffer size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.receiveBufferSize">
+     *      jdk.httpclient.quic.receiveBufferSize</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE = "jdk.httpclient.quic.receiveBufferSize";
+
+    /**
+     * The system property name {@value} for the QUIC client socket send buffer size in bytes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.httpclient.quic.sendBufferSize">
+     *      jdk.httpclient.quic.sendBufferSize</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE = "jdk.httpclient.quic.sendBufferSize";
 
     /**
      * The System property name {@value}.
@@ -1013,6 +1247,26 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JDK_HTTP_CLIENT_WINDOW_SIZE = "jdk.httpclient.windowsize";
+
+    /**
+     * The system property name {@value} for the maximum HTTP response header section size.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.net.http/module-summary.html#jdk.http.maxHeaderSize">
+     *      jdk.http.maxHeaderSize</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_MAX_HEADER_SIZE = "jdk.http.maxHeaderSize";
+
+    /**
+     * The system property name {@value} for the scope of HTTP server exchange attributes.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#jdk.httpserver.attributes">
+     *      jdk.httpserver.attributes</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_HTTP_SERVER_ATTRIBUTES = "jdk.httpserver.attributes";
 
     /**
      * The System property name {@value}.
@@ -1111,6 +1365,16 @@ public final class SystemProperties {
     public static final String JDK_MODULE_UPGRADE_PATH = "jdk.module.upgrade.path";
 
     /**
+     * The system property name {@value} for the FTP fallback when opening non-local file URLs.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#jdk.net.file.ftpfallback">
+     *      jdk.net.file.ftpfallback</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_NET_FILE_FTP_FALLBACK = "jdk.net.file.ftpfallback";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.net.unixdomain.tmpdir</a>
@@ -1125,6 +1389,16 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String JDK_NET_URL_CLASS_PATH_SHOW_IGNORED_CLASS_PATH_ENTRIES = "jdk.net.URLClassPath.showIgnoredClassPathEntries";
+
+    /**
+     * The system property name {@value} for the maximum number of pending events per watch key.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/nio/file/WatchService.html#jdk.nio.file.WatchService.maxEventsPerPoll">
+     *      jdk.nio.file.WatchService.maxEventsPerPoll</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL = "jdk.nio.file.WatchService.maxEventsPerPoll";
 
     /**
      * The System property name {@value}.
@@ -1143,12 +1417,124 @@ public final class SystemProperties {
     public static final String JDK_SERIAL_FILTER_FACTORY = "jdk.serialFilterFactory";
 
     /**
+     * The JDK-specific system property name {@value} for acknowledging a received {@code close_notify} alert.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY = "jdk.tls.acknowledgeCloseNotify";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing TLS handshakes without the extended master secret extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ALLOW_LEGACY_MASTER_SECRET = "jdk.tls.allowLegacyMasterSecret";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing resumption of TLS sessions without an extended master secret.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ALLOW_LEGACY_RESUMPTION = "jdk.tls.allowLegacyResumption";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing unsafe server certificate changes during TLS renegotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE = "jdk.tls.allowUnsafeServerCertChange";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS client cipher suites.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_CIPHER_SUITES = "jdk.tls.client.cipherSuites";
+
+    /**
+     * The JDK-specific system property name {@value} for the TLS extensions disabled on the client.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_DISABLE_EXTENSIONS = "jdk.tls.client.disableExtensions";
+
+    /**
+     * The JDK-specific system property name {@value} for sending the certificate authorities extension in the TLS client hello.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_ENABLE_CA_EXTENSION = "jdk.tls.client.enableCAExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling TLS session tickets on the client.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION = "jdk.tls.client.enableSessionTicketExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling OCSP stapling on the client.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION = "jdk.tls.client.enableStatusRequestExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum server certificate chain length a client accepts.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH = "jdk.tls.client.maxInboundCertificateChainLength";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS client handshake protocols.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_CLIENT_PROTOCOLS = "jdk.tls.client.protocols";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.tls.client.SignatureSchemes</a>
      * @since 3.15.0
      */
     public static final String JDK_TLS_CLIENT_SIGNATURE_SCHEMES = "jdk.tls.client.SignatureSchemes";
+
+    /**
+     * The JDK-specific system property name {@value} for the ephemeral Diffie-Hellman key size.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_EPHEMERAL_DH_KEY_SIZE = "jdk.tls.ephemeralDHKeySize";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum certificate chain length accepted during a TLS handshake.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH = "jdk.tls.maxCertificateChainLength";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum TLS handshake message size in bytes.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE = "jdk.tls.maxHandshakeMessageSize";
 
     /**
      * The System property name {@value}.
@@ -1159,12 +1545,150 @@ public final class SystemProperties {
     public static final String JDK_TLS_NAMED_GROUPS = "jdk.tls.namedGroups";
 
     /**
+     * The JDK-specific system property name {@value} for rejecting client-initiated TLS renegotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION = "jdk.tls.rejectClientInitiatedRenegotiation";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS server cipher suites.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_CIPHER_SUITES = "jdk.tls.server.cipherSuites";
+
+    /**
+     * The JDK-specific system property name {@value} for the TLS extensions disabled on the server.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_DISABLE_EXTENSIONS = "jdk.tls.server.disableExtensions";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling TLS session tickets on the server.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION = "jdk.tls.server.enableSessionTicketExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling OCSP stapling on the server.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION = "jdk.tls.server.enableStatusRequestExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum client certificate chain length a server accepts.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH = "jdk.tls.server.maxInboundCertificateChainLength";
+
+    /**
+     * The JDK-specific system property name {@value} for the number of TLS 1.3 resumption tickets issued per session.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_NEW_SESSION_TICKET = "jdk.tls.server.newSessionTicket";
+
+    /**
+     * The JDK-specific system property name {@value} for the default TLS server handshake protocols.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_PROTOCOLS = "jdk.tls.server.protocols";
+
+    /**
+     * The JDK-specific system property name {@value} for the lifetime of cached TLS sessions and resumption tickets in seconds.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT = "jdk.tls.server.sessionTicketTimeout";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">jdk.tls.server.SignatureSchemes</a>
      * @since 3.15.0
      */
     public static final String JDK_TLS_SERVER_SIGNATURE_SCHEMES = "jdk.tls.server.SignatureSchemes";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum lifetime of a cached OCSP response.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_CACHE_LIFETIME = "jdk.tls.stapling.cacheLifetime";
+
+    /**
+     * The JDK-specific system property name {@value} for the maximum number of cached OCSP responses.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_CACHE_SIZE = "jdk.tls.stapling.cacheSize";
+
+    /**
+     * The JDK-specific system property name {@value} for suppressing the forwarding of client OCSP extensions.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_IGNORE_EXTENSIONS = "jdk.tls.stapling.ignoreExtensions";
+
+    /**
+     * The JDK-specific system property name {@value} for overriding the OCSP responder URI in a certificate.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_RESPONDER_OVERRIDE = "jdk.tls.stapling.responderOverride";
+
+    /**
+     * The JDK-specific system property name {@value} for the default OCSP responder URI.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_RESPONDER_URI = "jdk.tls.stapling.responderURI";
+
+    /**
+     * The JDK-specific system property name {@value} for the time limit for obtaining OCSP responses.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_STAPLING_RESPONSE_TIMEOUT = "jdk.tls.stapling.responseTimeout";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the TLS extended master secret extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_TLS_USE_EXTENDED_MASTER_SECRET = "jdk.tls.useExtendedMasterSecret";
+
+    /**
+     * The system property name {@value} for reading ahead after a GZIP member trailer.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/zip/GZIPInputStream.html#jdk.util.gzip.tryReadAheadAfterTrailer">
+     *      jdk.util.gzip.tryReadAheadAfterTrailer</a>
+     * @since 3.23.0
+     */
+    public static final String JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER = "jdk.util.gzip.tryReadAheadAfterTrailer";
 
     /**
      * The System property name {@value}.
@@ -1319,6 +1843,38 @@ public final class SystemProperties {
     public static final String JDK_XML_XSLTC_IS_STANDALONE = "jdk.xml.xsltcIsStandalone";
 
     /**
+     * The JDK-specific system property name {@value} for enabling finite field Diffie-Hellman ephemeral group negotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_ENABLE_FFDHE = "jsse.enableFFDHE";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the maximum fragment length negotiation extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_ENABLE_MFLN_EXTENSION = "jsse.enableMFLNExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for enabling the server name indication extension.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_ENABLE_SNI_EXTENSION = "jsse.enableSNIExtension";
+
+    /**
+     * The JDK-specific system property name {@value} for sizing SSL engine buffers to accommodate large TLS fragments.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS = "jsse.SSLEngine.acceptLargeFragments";
+
+    /**
      * The System property name {@value}.
      */
     public static final String LINE_SEPARATOR = "line.separator";
@@ -1395,6 +1951,16 @@ public final class SystemProperties {
     public static final String PATH_SEPARATOR = "path.separator";
 
     /**
+     * The system property name {@value} for hosts that bypass the SOCKS proxy.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/net/doc-files/net-properties.html#socksNonProxyHosts">
+     *      socksNonProxyHosts</a>
+     * @since 3.23.0
+     */
+    public static final String SOCKS_NON_PROXY_HOSTS = "socksNonProxyHosts";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">System Properties</a>
@@ -1425,6 +1991,16 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String STDERR_ENCODING = "stderr.encoding";
+
+    /**
+     * The system property name {@value} for the standard input encoding.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html#stdin.encoding">
+     *      stdin.encoding</a>
+     * @since 3.23.0
+     */
+    public static final String STDIN_ENCODING = "stdin.encoding";
 
     /**
      * The System property name {@value}.
@@ -1475,6 +2051,16 @@ public final class SystemProperties {
     public static final String SUN_NET_HTTP_SERVER_MAX_REQ_HEADERS = "sun.net.httpserver.maxReqHeaders";
 
     /**
+     * The system property name {@value} for the maximum HTTP request header section size.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.maxReqHeaderSize">
+     *      sun.net.httpserver.maxReqHeaderSize</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE = "sun.net.httpserver.maxReqHeaderSize";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href=
@@ -1505,6 +2091,16 @@ public final class SystemProperties {
     public static final String SUN_NET_HTTP_SERVER_NO_DELAY = "sun.net.httpserver.nodelay";
 
     /**
+     * The system property name {@value} for the HTTP server path matching scheme.
+     *
+     * @see <a href=
+     *      "https://docs.oracle.com/en/java/javase/27/docs/api/jdk.httpserver/module-summary.html#sun.net.httpserver.pathMatcher">
+     *      sun.net.httpserver.pathMatcher</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_NET_HTTP_SERVER_PATH_MATCHER = "sun.net.httpserver.pathMatcher";
+
+    /**
      * The System property name {@value}.
      *
      * @see <a href=
@@ -1513,6 +2109,22 @@ public final class SystemProperties {
      * @since 3.15.0
      */
     public static final String SUN_SECURITY_KRB5_PRINCIPAL = "sun.security.krb5.principal";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing legacy TLS hello messages.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES = "sun.security.ssl.allowLegacyHelloMessages";
+
+    /**
+     * The JDK-specific system property name {@value} for allowing unsafe TLS renegotiation.
+     *
+     * @see <a href="https://docs.oracle.com/en/java/javase/27/security/java-secure-socket-extension-jsse-reference-guide.html">JSSE Reference Guide</a>
+     * @since 3.23.0
+     */
+    public static final String SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION = "sun.security.ssl.allowUnsafeRenegotiation";
 
     /**
      * The System property name {@value}.
@@ -1664,6 +2276,28 @@ public final class SystemProperties {
      */
     public static String getComSunNetHttpServerHttpServerProvider() {
         return getProperty(COM_SUN_NET_HTTP_SERVER_HTTP_SERVER_PROVIDER);
+    }
+
+    /**
+     * Gets the current value of the {@value #COM_SUN_NET_SSL_CHECK_REVOCATION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #COM_SUN_NET_SSL_CHECK_REVOCATION
+     * @since 3.23.0
+     */
+    public static String getComSunNetSslCheckRevocation() {
+        return getProperty(COM_SUN_NET_SSL_CHECK_REVOCATION);
+    }
+
+    /**
+     * Gets the current value of the {@value #COM_SUN_SECURITY_ENABLE_CRLDP} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #COM_SUN_SECURITY_ENABLE_CRLDP
+     * @since 3.23.0
+     */
+    public static String getComSunSecurityEnableCrldp() {
+        return getProperty(COM_SUN_SECURITY_ENABLE_CRLDP);
     }
 
     /**
@@ -1912,6 +2546,28 @@ public final class SystemProperties {
      */
     public static String getHttpProxyPort() {
         return getProperty(HTTP_PROXY_PORT);
+    }
+
+    /**
+     * Gets the current value of the {@value #HTTPS_CIPHER_SUITES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #HTTPS_CIPHER_SUITES
+     * @since 3.23.0
+     */
+    public static String getHttpsCipherSuites() {
+        return getProperty(HTTPS_CIPHER_SUITES);
+    }
+
+    /**
+     * Gets the current value of the {@value #HTTPS_PROTOCOLS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #HTTPS_PROTOCOLS
+     * @since 3.23.0
+     */
+    public static String getHttpsProtocols() {
+        return getProperty(HTTPS_PROTOCOLS);
     }
 
     /**
@@ -2879,6 +3535,64 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JAVAX_NET_DEBUG} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_DEBUG
+     * @since 3.23.0
+     */
+    public static String getJavaxNetDebug() {
+        return getProperty(JAVAX_NET_DEBUG);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStore() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE_PASSWORD} system property.
+     * <p>
+     * The returned password is sensitive and should not be logged.
+     * </p>
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE_PASSWORD
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStorePassword() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE_PASSWORD);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE_PROVIDER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE_PROVIDER
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStoreProvider() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE_PROVIDER);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_KEY_STORE_TYPE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_KEY_STORE_TYPE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslKeyStoreType() {
+        return getProperty(JAVAX_NET_SSL_KEY_STORE_TYPE);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JAVAX_NET_SSL_SESSION_CACHE_SIZE}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -2889,6 +3603,53 @@ public final class SystemProperties {
      */
     public static String getJavaxNetSslSessionCacheSize() {
         return getProperty(JAVAX_NET_SSL_SESSION_CACHE_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStore() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE_PASSWORD} system property.
+     * <p>
+     * The returned password is sensitive and should not be logged.
+     * </p>
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE_PASSWORD
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStorePassword() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE_PASSWORD);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE_PROVIDER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE_PROVIDER
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStoreProvider() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE_PROVIDER);
+    }
+
+    /**
+     * Gets the current value of the {@value #JAVAX_NET_SSL_TRUST_STORE_TYPE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JAVAX_NET_SSL_TRUST_STORE_TYPE
+     * @since 3.23.0
+     */
+    public static String getJavaxNetSslTrustStoreType() {
+        return getProperty(JAVAX_NET_SSL_TRUST_STORE_TYPE);
     }
 
     /**
@@ -2954,6 +3715,21 @@ public final class SystemProperties {
      */
     public static String getJdbcDrivers() {
         return getProperty(JDBC_DRIVERS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_CRYPTO_DISABLED_ALGORITHMS} system property.
+     *
+     * <p>
+     * This method reads only the system property override. Use {@link Security#getProperty(String)} to read the underlying security property.
+     * </p>
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_CRYPTO_DISABLED_ALGORITHMS
+     * @since 3.23.0
+     */
+    public static String getJdkCryptoDisabledAlgorithms() {
+        return getProperty(JDK_CRYPTO_DISABLED_ALGORITHMS);
     }
 
     /**
@@ -3139,6 +3915,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientKeepAliveTimeoutH3() {
+        return getProperty(JDK_HTTP_CLIENT_KEEP_ALIVE_TIMEOUT_H3);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_HTTP_CLIENT_MAX_FRAME_SIZE}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3152,6 +3939,28 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientMaxLiteralWithIndexing() {
+        return getProperty(JDK_HTTP_CLIENT_MAX_LITERAL_WITH_INDEXING);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientMaxNonFinalResponses() {
+        return getProperty(JDK_HTTP_CLIENT_MAX_NON_FINAL_RESPONSES);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_HTTP_CLIENT_MAX_STREAMS}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3162,6 +3971,105 @@ public final class SystemProperties {
      */
     public static String getJdkHttpClientMaxStreams() {
         return getProperty(JDK_HTTP_CLIENT_MAX_STREAMS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQpackDecoderMaxTableCapacity() {
+        return getProperty(JDK_HTTP_CLIENT_QPACK_DECODER_MAX_TABLE_CAPACITY);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQpackEncoderTableCapacityLimit() {
+        return getProperty(JDK_HTTP_CLIENT_QPACK_ENCODER_TABLE_CAPACITY_LIMIT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicDefaultMtu() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_DEFAULT_MTU);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxBytesInFlight() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_BYTES_IN_FLIGHT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxInitialData() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_DATA);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxInitialTimeout() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_INITIAL_TIMEOUT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicMaxStreamInitialData() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_MAX_STREAM_INITIAL_DATA);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicReceiveBufferSize() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_RECEIVE_BUFFER_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkHttpClientQuicSendBufferSize() {
+        return getProperty(JDK_HTTP_CLIENT_QUIC_SEND_BUFFER_SIZE);
     }
 
     /**
@@ -3227,6 +4135,28 @@ public final class SystemProperties {
      */
     public static String getJdkHttpClientWindowSize() {
         return getProperty(JDK_HTTP_CLIENT_WINDOW_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_MAX_HEADER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_MAX_HEADER_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkHttpMaxHeaderSize() {
+        return getProperty(JDK_HTTP_MAX_HEADER_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_HTTP_SERVER_ATTRIBUTES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_HTTP_SERVER_ATTRIBUTES
+     * @since 3.23.0
+     */
+    public static String getJdkHttpServerAttributes() {
+        return getProperty(JDK_HTTP_SERVER_ATTRIBUTES);
     }
 
     /**
@@ -3386,6 +4316,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_NET_FILE_FTP_FALLBACK} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_NET_FILE_FTP_FALLBACK
+     * @since 3.23.0
+     */
+    public static String getJdkNetFileFtpFallback() {
+        return getProperty(JDK_NET_FILE_FTP_FALLBACK);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_NET_UNIX_DOMAIN_TMPDIR}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3409,6 +4350,17 @@ public final class SystemProperties {
      */
     public static String getJdkNetUrlClassPathShowIgnoredClassPathEntries() {
         return getProperty(JDK_NET_URL_CLASS_PATH_SHOW_IGNORED_CLASS_PATH_ENTRIES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL
+     * @since 3.23.0
+     */
+    public static String getJdkNioFileWatchServiceMaxEventsPerPoll() {
+        return getProperty(JDK_NIO_FILE_WATCH_SERVICE_MAX_EVENTS_PER_POLL);
     }
 
     /**
@@ -3438,6 +4390,127 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAcknowledgeCloseNotify() {
+        return getProperty(JDK_TLS_ACKNOWLEDGE_CLOSE_NOTIFY);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_ALLOW_LEGACY_MASTER_SECRET} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ALLOW_LEGACY_MASTER_SECRET
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAllowLegacyMasterSecret() {
+        return getProperty(JDK_TLS_ALLOW_LEGACY_MASTER_SECRET);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_ALLOW_LEGACY_RESUMPTION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ALLOW_LEGACY_RESUMPTION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAllowLegacyResumption() {
+        return getProperty(JDK_TLS_ALLOW_LEGACY_RESUMPTION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsAllowUnsafeServerCertChange() {
+        return getProperty(JDK_TLS_ALLOW_UNSAFE_SERVER_CERT_CHANGE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_CIPHER_SUITES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_CIPHER_SUITES
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientCipherSuites() {
+        return getProperty(JDK_TLS_CLIENT_CIPHER_SUITES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_DISABLE_EXTENSIONS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_DISABLE_EXTENSIONS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientDisableExtensions() {
+        return getProperty(JDK_TLS_CLIENT_DISABLE_EXTENSIONS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_ENABLE_CA_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_ENABLE_CA_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientEnableCaExtension() {
+        return getProperty(JDK_TLS_CLIENT_ENABLE_CA_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientEnableSessionTicketExtension() {
+        return getProperty(JDK_TLS_CLIENT_ENABLE_SESSION_TICKET_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientEnableStatusRequestExtension() {
+        return getProperty(JDK_TLS_CLIENT_ENABLE_STATUS_REQUEST_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientMaxInboundCertificateChainLength() {
+        return getProperty(JDK_TLS_CLIENT_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_CLIENT_PROTOCOLS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_CLIENT_PROTOCOLS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsClientProtocols() {
+        return getProperty(JDK_TLS_CLIENT_PROTOCOLS);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_TLS_CLIENT_SIGNATURE_SCHEMES}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3448,6 +4521,39 @@ public final class SystemProperties {
      */
     public static String getJdkTlsClientSignatureSchemes() {
         return getProperty(JDK_TLS_CLIENT_SIGNATURE_SCHEMES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_EPHEMERAL_DH_KEY_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_EPHEMERAL_DH_KEY_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsEphemeralDhKeySize() {
+        return getProperty(JDK_TLS_EPHEMERAL_DH_KEY_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH
+     * @since 3.23.0
+     */
+    public static String getJdkTlsMaxCertificateChainLength() {
+        return getProperty(JDK_TLS_MAX_CERTIFICATE_CHAIN_LENGTH);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsMaxHandshakeMessageSize() {
+        return getProperty(JDK_TLS_MAX_HANDSHAKE_MESSAGE_SIZE);
     }
 
     /**
@@ -3464,6 +4570,105 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsRejectClientInitiatedRenegotiation() {
+        return getProperty(JDK_TLS_REJECT_CLIENT_INITIATED_RENEGOTIATION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_CIPHER_SUITES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_CIPHER_SUITES
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerCipherSuites() {
+        return getProperty(JDK_TLS_SERVER_CIPHER_SUITES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_DISABLE_EXTENSIONS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_DISABLE_EXTENSIONS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerDisableExtensions() {
+        return getProperty(JDK_TLS_SERVER_DISABLE_EXTENSIONS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerEnableSessionTicketExtension() {
+        return getProperty(JDK_TLS_SERVER_ENABLE_SESSION_TICKET_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerEnableStatusRequestExtension() {
+        return getProperty(JDK_TLS_SERVER_ENABLE_STATUS_REQUEST_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerMaxInboundCertificateChainLength() {
+        return getProperty(JDK_TLS_SERVER_MAX_INBOUND_CERTIFICATE_CHAIN_LENGTH);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_NEW_SESSION_TICKET} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_NEW_SESSION_TICKET
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerNewSessionTicket() {
+        return getProperty(JDK_TLS_SERVER_NEW_SESSION_TICKET);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_PROTOCOLS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_PROTOCOLS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerProtocols() {
+        return getProperty(JDK_TLS_SERVER_PROTOCOLS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT
+     * @since 3.23.0
+     */
+    public static String getJdkTlsServerSessionTicketTimeout() {
+        return getProperty(JDK_TLS_SERVER_SESSION_TICKET_TIMEOUT);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #JDK_TLS_SERVER_SIGNATURE_SCHEMES}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -3474,6 +4679,94 @@ public final class SystemProperties {
      */
     public static String getJdkTlsServerSignatureSchemes() {
         return getProperty(JDK_TLS_SERVER_SIGNATURE_SCHEMES);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_CACHE_LIFETIME} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_CACHE_LIFETIME
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingCacheLifetime() {
+        return getProperty(JDK_TLS_STAPLING_CACHE_LIFETIME);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_CACHE_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_CACHE_SIZE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingCacheSize() {
+        return getProperty(JDK_TLS_STAPLING_CACHE_SIZE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_IGNORE_EXTENSIONS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_IGNORE_EXTENSIONS
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingIgnoreExtensions() {
+        return getProperty(JDK_TLS_STAPLING_IGNORE_EXTENSIONS);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_RESPONDER_OVERRIDE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_RESPONDER_OVERRIDE
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingResponderOverride() {
+        return getProperty(JDK_TLS_STAPLING_RESPONDER_OVERRIDE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_RESPONDER_URI} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_RESPONDER_URI
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingResponderUri() {
+        return getProperty(JDK_TLS_STAPLING_RESPONDER_URI);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_STAPLING_RESPONSE_TIMEOUT} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_STAPLING_RESPONSE_TIMEOUT
+     * @since 3.23.0
+     */
+    public static String getJdkTlsStaplingResponseTimeout() {
+        return getProperty(JDK_TLS_STAPLING_RESPONSE_TIMEOUT);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_TLS_USE_EXTENDED_MASTER_SECRET} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_TLS_USE_EXTENDED_MASTER_SECRET
+     * @since 3.23.0
+     */
+    public static String getJdkTlsUseExtendedMasterSecret() {
+        return getProperty(JDK_TLS_USE_EXTENDED_MASTER_SECRET);
+    }
+
+    /**
+     * Gets the current value of the {@value #JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER
+     * @since 3.23.0
+     */
+    public static String getJdkUtilGzipTryReadAheadAfterTrailer() {
+        return getProperty(JDK_UTIL_GZIP_TRY_READ_AHEAD_AFTER_TRAILER);
     }
 
     /**
@@ -3721,6 +5014,50 @@ public final class SystemProperties {
      */
     public static String getJdkXmlXsltcIsStandalone() {
         return getProperty(JDK_XML_XSLTC_IS_STANDALONE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JSSE_ENABLE_FFDHE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_ENABLE_FFDHE
+     * @since 3.23.0
+     */
+    public static String getJsseEnableFfdhe() {
+        return getProperty(JSSE_ENABLE_FFDHE);
+    }
+
+    /**
+     * Gets the current value of the {@value #JSSE_ENABLE_MFLN_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_ENABLE_MFLN_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJsseEnableMflnExtension() {
+        return getProperty(JSSE_ENABLE_MFLN_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JSSE_ENABLE_SNI_EXTENSION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_ENABLE_SNI_EXTENSION
+     * @since 3.23.0
+     */
+    public static String getJsseEnableSniExtension() {
+        return getProperty(JSSE_ENABLE_SNI_EXTENSION);
+    }
+
+    /**
+     * Gets the current value of the {@value #JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS
+     * @since 3.23.0
+     */
+    public static String getJsseSslEngineAcceptLargeFragments() {
+        return getProperty(JSSE_SSL_ENGINE_ACCEPT_LARGE_FRAGMENTS);
     }
 
     /**
@@ -3985,6 +5322,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #SOCKS_NON_PROXY_HOSTS} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SOCKS_NON_PROXY_HOSTS
+     * @since 3.23.0
+     */
+    public static String getSocksNonProxyHosts() {
+        return getProperty(SOCKS_NON_PROXY_HOSTS);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #SOCKS_PROXY_HOST}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -4034,6 +5382,17 @@ public final class SystemProperties {
      */
     public static String getStdErrEncoding() {
         return getProperty(STDERR_ENCODING);
+    }
+
+    /**
+     * Gets the current value of the {@value #STDIN_ENCODING} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #STDIN_ENCODING
+     * @since 3.23.0
+     */
+    public static String getStdInEncoding() {
+        return getProperty(STDIN_ENCODING);
     }
 
     /**
@@ -4102,6 +5461,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE
+     * @since 3.23.0
+     */
+    public static String getSunNetHttpServerMaxReqHeaderSize() {
+        return getProperty(SUN_NET_HTTP_SERVER_MAX_REQ_HEADER_SIZE);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #SUN_NET_HTTP_SERVER_MAX_REQ_TIME}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -4141,6 +5511,17 @@ public final class SystemProperties {
     }
 
     /**
+     * Gets the current value of the {@value #SUN_NET_HTTP_SERVER_PATH_MATCHER} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_NET_HTTP_SERVER_PATH_MATCHER
+     * @since 3.23.0
+     */
+    public static String getSunNetHttpServerPathMatcher() {
+        return getProperty(SUN_NET_HTTP_SERVER_PATH_MATCHER);
+    }
+
+    /**
      * Gets the current value from the system properties map for {@value #SUN_SECURITY_KRB5_PRINCIPAL}.
      * <p>
      * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
@@ -4151,6 +5532,28 @@ public final class SystemProperties {
      */
     public static String getSunSecurityKrb5Principal() {
         return getProperty(SUN_SECURITY_KRB5_PRINCIPAL);
+    }
+
+    /**
+     * Gets the current value of the {@value #SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES
+     * @since 3.23.0
+     */
+    public static String getSunSecuritySslAllowLegacyHelloMessages() {
+        return getProperty(SUN_SECURITY_SSL_ALLOW_LEGACY_HELLO_MESSAGES);
+    }
+
+    /**
+     * Gets the current value of the {@value #SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION} system property.
+     *
+     * @return The system property value, or {@code null} if the property is absent, empty, or inaccessible.
+     * @see #SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION
+     * @since 3.23.0
+     */
+    public static String getSunSecuritySslAllowUnsafeRenegotiation() {
+        return getProperty(SUN_SECURITY_SSL_ALLOW_UNSAFE_RENEGOTIATION);
     }
 
     /**
