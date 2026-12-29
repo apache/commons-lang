@@ -430,7 +430,7 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertEquals("networkaddress.cache.negative.ttl", SystemProperties.NETWORK_ADDRESS_CACHE_NEGATIVE_TTL);
         assertEquals("networkaddress.cache.stale.ttl", SystemProperties.NETWORK_ADDRESS_CACHE_STALE_TTL);
         assertEquals("networkaddress.cache.ttl", SystemProperties.NETWORK_ADDRESS_CACHE_TTL);
-        assertEquals("org.jcp.xml.dsig.securevalidation", SystemProperties.ORG_JCP_XML_DSIG_SECURE_VALIDATION);
+        assertEquals("org.jcp.xml.dsig.secureValidation", SystemProperties.ORG_JCP_XML_DSIG_SECURE_VALIDATION);
         assertEquals("org.openjdk.java.util.stream.tripwire", SystemProperties.ORG_OPENJDK_JAVA_UTIL_STREAM_TRIPWIRE);
         assertEquals("os.arch", SystemProperties.OS_ARCH);
         assertEquals("os.name", SystemProperties.OS_NAME);
@@ -954,6 +954,12 @@ class SystemPropertiesTest extends AbstractLangTest {
         } finally {
             System.clearProperty(keyFull);
         }
+    }
+
+    @Test
+    @SetSystemProperty(key = "org.jcp.xml.dsig.secureValidation", value = "true")
+    void testGetOrgJcpXmlDsigSecureValidation() {
+        assertEquals("true", SystemProperties.getOrgJcpXmlDsigSecureValidation());
     }
 
     @Test
