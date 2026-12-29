@@ -578,6 +578,7 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertDoesNotThrow(SystemProperties::getJavaRuntimeName);
         assertDoesNotThrow(SystemProperties::getJavaRuntimeVersion);
         assertDoesNotThrow(SystemProperties::getJavaSecurityAuthLoginConfig);
+        assertDoesNotThrow(SystemProperties::getJavaSecurityDebug);
         assertDoesNotThrow(SystemProperties::getJavaSecurityManager);
         assertDoesNotThrow(SystemProperties::getJavaSpecificationMaintenanceVersion);
         assertDoesNotThrow(SystemProperties::getJavaSpecificationName);
@@ -842,6 +843,24 @@ class SystemPropertiesTest extends AbstractLangTest {
     @Test
     void testGetJavaRuntimeVersion() {
         assertNotNull(SystemProperties.getJavaRuntimeVersion());
+    }
+
+    @Test
+    @SetSystemProperty(key = "java.security.debug", value = "access")
+    void testGetJavaSecurityDebug() {
+        assertEquals("access", SystemProperties.getJavaSecurityDebug());
+    }
+
+    @Test
+    @ClearSystemProperty(key = "java.security.debug")
+    void testGetJavaSecurityDebugAbsent() {
+        assertNull(SystemProperties.getJavaSecurityDebug());
+    }
+
+    @Test
+    @SetSystemProperty(key = "java.security.debug", value = "")
+    void testGetJavaSecurityDebugEmpty() {
+        assertNull(SystemProperties.getJavaSecurityDebug());
     }
 
     @Test
