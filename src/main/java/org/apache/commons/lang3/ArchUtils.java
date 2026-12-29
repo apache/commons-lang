@@ -20,58 +20,65 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.commons.lang3.arch.Processor;
+import org.apache.commons.lang3.arch.Processor.Arch;
+import org.apache.commons.lang3.arch.Processor.Type;
 import org.apache.commons.lang3.stream.Streams;
 
 /**
- * Provides methods for identifying the architecture of the current JVM based on the {@code "os.arch"} system property.
+ * Identifies processors by the {@code os.arch} system property.
+ *
  * <p>
- * Important: The {@code "os.arch"} system property returns the architecture used by the JVM not of the operating system.
+ * The architecture reported by the JVM can differ from the architecture of the host operating system.
  * </p>
  *
  * @since 3.6
  */
 public class ArchUtils {
 
-    private static final Map<String, Processor> ARCH_TO_PROCESSOR;
+    private static final Map<String, Processor> ARCH_TO_PROCESSOR = new HashMap<>();
 
     static {
-        ARCH_TO_PROCESSOR = new HashMap<>();
-        init();
+        addProcessors(Arch.BIT_64, Type.AARCH_64, "aarch64");
+        addProcessors(Arch.BIT_32, Type.ARM, "arm");
+        addProcessors(Arch.BIT_32, Type.IA_64, "ia64_32", "ia64n");
+        addProcessors(Arch.BIT_64, Type.IA_64, "ia64", "ia64w");
+        addProcessors(Arch.BIT_64, Type.LOONGARCH, "loongarch64");
+        addProcessors(Arch.BIT_32, Type.MIPS, "mips", "mipsel");
+        addProcessors(Arch.BIT_64, Type.MIPS, "mips64", "mips64el");
+        addProcessors(Arch.BIT_32, Type.PPC, "ppc", "power", "powerpc", "power_pc", "power_rs");
+        addProcessors(Arch.BIT_64, Type.PPC, "ppc64", "ppc64le", "power64", "powerpc64", "power_pc64", "power_rs64");
+        addProcessors(Arch.BIT_32, Type.RISC_V, "riscv32");
+        addProcessors(Arch.BIT_64, Type.RISC_V, "riscv64");
+        addProcessors(Arch.BIT_32, Type.S390, "s390");
+        addProcessors(Arch.BIT_64, Type.S390, "s390x");
+        addProcessors(Arch.BIT_32, Type.SPARC, "sparc");
+        addProcessors(Arch.BIT_64, Type.SPARC, "sparcv9", "sparc64");
+        addProcessors(Arch.BIT_32, Type.X86, "x86", "i386", "i486", "i586", "i686", "pentium");
+        addProcessors(Arch.BIT_64, Type.X86, "x86_64", "amd64", "em64t", "universal");
     }
 
     /**
-     * Adds the given {@link Processor} with the given key {@link String} to the map.
+     * Registers one processor for all the given architecture names.
      *
-     * @param key       The key as {@link String}.
-     * @param processor The {@link Processor} to add.
-     * @throws IllegalStateException Thrown if the key already exists.
+     * @param arch The processor architecture.
+     * @param type The processor type.
+     * @param keys The corresponding {@code os.arch} values.
+     * @throws IllegalStateException if a name is already registered.
      */
-    private static void addProcessor(final String key, final Processor processor) {
-        if (ARCH_TO_PROCESSOR.containsKey(key)) {
-            throw new IllegalStateException("Key " + key + " already exists in processor map");
-        }
-        ARCH_TO_PROCESSOR.put(key, processor);
+    private static void addProcessors(final Arch arch, final Type type, final String... keys) {
+        final Processor processor = new Processor(arch, type);
+        Streams.of(keys).forEach(key -> {
+            if (ARCH_TO_PROCESSOR.putIfAbsent(key, processor) != null) {
+                throw new IllegalStateException("Key " + key + " already exists in processor map");
+            }
+        });
     }
 
     /**
-     * Adds the given {@link Processor} with the given keys to the map.
+     * Gets the processor for the current JVM.
      *
-     * @param keys      The keys.
-     * @param processor The {@link Processor} to add.
-     * @throws IllegalStateException Thrown if the key already exists.
-     */
-    private static void addProcessors(final Processor processor, final String... keys) {
-        Streams.of(keys).forEach(e -> addProcessor(e, processor));
-    }
-
-    /**
-     * Gets a {@link Processor} object of the current JVM.
-     *
-     * <p>
-     * Important: The {@code "os.arch"} system property returns the architecture used by the JVM not of the operating system.
-     * </p>
-     *
-     * @return A {@link Processor} when supported, else {@code null}.
+     * @return The corresponding processor, or {@code null} if {@code os.arch} is unknown or unavailable.
+     * @see #getProcessor(String)
      */
     public static Processor getProcessor() {
         return getProcessor(SystemProperties.getOsArch());
@@ -85,118 +92,6 @@ public class ArchUtils {
      */
     public static Processor getProcessor(final String value) {
         return ARCH_TO_PROCESSOR.get(value);
-    }
-
-    private static void init() {
-        init_X86_32Bit();
-        init_X86_64Bit();
-        init_IA64_32Bit();
-        init_IA64_64Bit();
-        init_PPC_32Bit();
-        init_PPC_64Bit();
-        init_Aarch_64Bit();
-        init_RISCV_32Bit();
-        init_RISCV_64Bit();
-        init_ARM_32Bit();
-        init_LOONGARCH_64Bit();
-        init_MIPS_32Bit();
-        init_MIPS_64Bit();
-        init_S390_32Bit();
-        init_S390_64Bit();
-        init_SPARC_32Bit();
-        init_SPARC_64Bit();
-    }
-
-    private static void init_Aarch_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.AARCH_64), "aarch64");
-    }
-
-    /**
-     * Registers the 32-bit ARM architecture.
-     */
-    private static void init_ARM_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.ARM), "arm");
-    }
-
-    private static void init_IA64_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.IA_64), "ia64_32", "ia64n");
-    }
-
-    private static void init_IA64_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.IA_64), "ia64", "ia64w");
-    }
-
-    /**
-     * Registers the 64-bit LoongArch architecture.
-     */
-    private static void init_LOONGARCH_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.LOONGARCH), "loongarch64");
-    }
-
-    /**
-     * Registers the 32-bit MIPS architecture.
-     */
-    private static void init_MIPS_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.MIPS), "mips", "mipsel");
-    }
-
-    /**
-     * Registers the 64-bit MIPS architecture.
-     */
-    private static void init_MIPS_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.MIPS), "mips64", "mips64el");
-    }
-
-    private static void init_PPC_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.PPC), "ppc", "power", "powerpc", "power_pc", "power_rs");
-    }
-
-    private static void init_PPC_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.PPC), "ppc64", "ppc64le", "power64", "powerpc64", "power_pc64", "power_rs64");
-    }
-
-    private static void init_RISCV_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.RISC_V), "riscv32");
-    }
-
-    private static void init_RISCV_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.RISC_V), "riscv64");
-    }
-
-    /**
-     * Registers the 32-bit S390 architecture.
-     */
-    private static void init_S390_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.S390), "s390");
-    }
-
-    /**
-     * Registers the 64-bit S390 architecture.
-     */
-    private static void init_S390_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.S390), "s390x");
-    }
-
-    /**
-     * Registers the 32-bit SPARC architecture.
-     */
-    private static void init_SPARC_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.SPARC), "sparc");
-    }
-
-    /**
-     * Registers the 64-bit SPARC architecture.
-     */
-    private static void init_SPARC_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.SPARC), "sparcv9", "sparc64");
-    }
-
-    private static void init_X86_32Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.X86), "x86", "i386", "i486", "i586", "i686", "pentium");
-    }
-
-    private static void init_X86_64Bit() {
-        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.X86), "x86_64", "amd64", "em64t", "universal");
     }
 
     /**
