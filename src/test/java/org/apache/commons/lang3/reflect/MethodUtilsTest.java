@@ -20,6 +20,7 @@ import static org.apache.commons.lang3.LangAssertions.assertNullPointerException
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -1479,7 +1480,7 @@ class MethodUtilsTest extends AbstractLangTest {
         assertEquals("changed", strings[0]);
         final InvocationTargetException exception = assertThrows(InvocationTargetException.class,
                 () -> MethodUtils.invokeMethod(receiver, "replaceFirst", Integer.valueOf(1), strings));
-        assertEquals(ArrayStoreException.class, exception.getCause().getClass());
+        assertInstanceOf(ArrayStoreException.class, exception.getCause());
     }
 
     @Test

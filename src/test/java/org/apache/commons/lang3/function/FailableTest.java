@@ -647,7 +647,8 @@ class FailableTest extends AbstractLangTest {
         obj1.reset();
         obj2.reset();
         assertEquals(1, assertThrows(SomeException.class, () -> Failable.applyNonNull(1, obj1::inc, obj1::incIo)).value);
-        assertEquals(2, ((SomeException) assertThrows(IOException.class, () -> Failable.applyNonNull(1, obj2::inc, obj2::incIo)).getCause()).value);
+        final IOException ioe2 = assertThrows(IOException.class, () -> Failable.applyNonNull(1, obj2::inc, obj2::incIo));
+        assertEquals(2, assertInstanceOf(SomeException.class, ioe2.getCause()).value);
         assertEquals(3, Failable.applyNonNull(1, obj1::inc, obj1::incIo));
         assertEquals(3, Failable.applyNonNull(1, obj2::inc, obj2::incIo));
     }
@@ -678,8 +679,10 @@ class FailableTest extends AbstractLangTest {
         obj2.reset();
         obj3.reset();
         assertEquals(1, assertThrows(SomeException.class, () -> Failable.applyNonNull(1, obj1::inc, obj1::incIo, obj1::incIo)).value);
-        assertEquals(2, ((SomeException) assertThrows(IOException.class, () -> Failable.applyNonNull(1, obj2::inc, obj2::incIo, obj2::incIo)).getCause()).value);
-        assertEquals(3, ((SomeException) assertThrows(IOException.class, () -> Failable.applyNonNull(1, obj3::inc, obj3::incIo, obj3::incIo)).getCause()).value);
+        final IOException ioe2 = assertThrows(IOException.class, () -> Failable.applyNonNull(1, obj2::inc, obj2::incIo, obj2::incIo));
+        assertEquals(2, assertInstanceOf(SomeException.class, ioe2.getCause()).value);
+        final IOException ioe3 = assertThrows(IOException.class, () -> Failable.applyNonNull(1, obj3::inc, obj3::incIo, obj3::incIo));
+        assertEquals(3, assertInstanceOf(SomeException.class, ioe3.getCause()).value);
         assertEquals(4, Failable.applyNonNull(1, obj1::inc, obj1::incIo, obj1::incIo));
         assertEquals(4, Failable.applyNonNull(1, obj2::inc, obj2::incIo, obj2::incIo));
         assertEquals(4, Failable.applyNonNull(1, obj3::inc, obj3::incIo, obj3::incIo));

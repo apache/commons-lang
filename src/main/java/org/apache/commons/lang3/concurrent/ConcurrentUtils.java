@@ -205,11 +205,12 @@ public class ConcurrentUtils {
      * @return A {@link ConcurrentException} with the checked cause
      */
     public static ConcurrentException extractCause(final ExecutionException ex) {
-        if (ex == null || ex.getCause() == null) {
+        final Throwable cause = ex == null ? null : ex.getCause();
+        if (cause == null) {
             return null;
         }
-        ExceptionUtils.throwUnchecked(ex.getCause());
-        return new ConcurrentException(ex.getMessage(), ex.getCause());
+        ExceptionUtils.throwUnchecked(cause);
+        return new ConcurrentException(ex.getMessage(), cause);
     }
 
     /**
@@ -225,11 +226,12 @@ public class ConcurrentUtils {
      * @return A {@link ConcurrentRuntimeException} with the checked cause
      */
     public static ConcurrentRuntimeException extractCauseUnchecked(final ExecutionException ex) {
-        if (ex == null || ex.getCause() == null) {
+        final Throwable cause = ex == null ? null : ex.getCause();
+        if (cause == null) {
             return null;
         }
-        ExceptionUtils.throwUnchecked(ex.getCause());
-        return new ConcurrentRuntimeException(ex.getMessage(), ex.getCause());
+        ExceptionUtils.throwUnchecked(cause);
+        return new ConcurrentRuntimeException(ex.getMessage(), cause);
     }
 
     /**
