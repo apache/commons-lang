@@ -26,6 +26,8 @@ import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.arch.Processor.Arch;
 import org.apache.commons.lang3.arch.Processor.Type;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ProcessorTest extends AbstractLangTest {
 
@@ -107,6 +109,17 @@ class ProcessorTest extends AbstractLangTest {
         assertTrue(processor.isX86());
         processor = new Processor(Arch.BIT_64, Type.AARCH_64);
         assertFalse(processor.isX86());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Type.class)
+    void testProcessorTypePredicates(final Type type) {
+        final Processor processor = new Processor(Arch.UNKNOWN, type);
+        assertEquals(type == Type.ARM, processor.isArm());
+        assertEquals(type == Type.LOONGARCH, processor.isLoongArch());
+        assertEquals(type == Type.MIPS, processor.isMips());
+        assertEquals(type == Type.S390, processor.isS390());
+        assertEquals(type == Type.SPARC, processor.isSparc());
     }
 
     @Test

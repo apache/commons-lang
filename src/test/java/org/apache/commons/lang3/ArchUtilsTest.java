@@ -27,6 +27,8 @@ import org.apache.commons.lang3.arch.Processor;
 import org.apache.commons.lang3.arch.Processor.Arch;
 import org.apache.commons.lang3.arch.Processor.Type;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Test class for {@link ArchUtils}.
@@ -134,6 +136,28 @@ class ArchUtilsTest extends AbstractLangTest {
 
         final Processor processor = ArchUtils.getProcessor();
         assertNotEquals(ObjectUtils.identityToString(processor), processor.toString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "arm, BIT_32, ARM, ARM",
+        "loongarch64, BIT_64, LOONGARCH, LoongArch",
+        "mips, BIT_32, MIPS, MIPS",
+        "mipsel, BIT_32, MIPS, MIPS",
+        "mips64, BIT_64, MIPS, MIPS",
+        "mips64el, BIT_64, MIPS, MIPS",
+        "s390, BIT_32, S390, S390",
+        "s390x, BIT_64, S390, S390",
+        "sparc, BIT_32, SPARC, SPARC",
+        "sparcv9, BIT_64, SPARC, SPARC",
+        "sparc64, BIT_64, SPARC, SPARC"
+    })
+    void testGetProcessorByName(final String name, final Arch arch, final Type type, final String label) {
+        final Processor processor = ArchUtils.getProcessor(name);
+        assertNotNull(processor);
+        assertEquals(arch, processor.getArch());
+        assertEquals(type, processor.getType());
+        assertEquals(label, processor.getType().getLabel());
     }
 
     @Test

@@ -78,11 +78,10 @@ public class ArchUtils {
     }
 
     /**
-     * Gets a {@link Processor} object the given value {@link String}. The {@link String} must be like a value returned by the {@code "os.arch"} system
-     * property.
+     * Gets the processor for the given {@code os.arch} value.
      *
-     * @param value A {@link String} like a value returned by the {@code os.arch} System Property.
-     * @return A {@link Processor} when it exists, else {@code null}.
+     * @param value The case-sensitive architecture name, such as {@code arm}, {@code aarch64}, or {@code s390x}.
+     * @return The corresponding processor, or {@code null} if the value is unknown or {@code null}.
      */
     public static Processor getProcessor(final String value) {
         return ARCH_TO_PROCESSOR.get(value);
@@ -98,10 +97,25 @@ public class ArchUtils {
         init_Aarch_64Bit();
         init_RISCV_32Bit();
         init_RISCV_64Bit();
+        init_ARM_32Bit();
+        init_LOONGARCH_64Bit();
+        init_MIPS_32Bit();
+        init_MIPS_64Bit();
+        init_S390_32Bit();
+        init_S390_64Bit();
+        init_SPARC_32Bit();
+        init_SPARC_64Bit();
     }
 
     private static void init_Aarch_64Bit() {
         addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.AARCH_64), "aarch64");
+    }
+
+    /**
+     * Registers the 32-bit ARM architecture.
+     */
+    private static void init_ARM_32Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.ARM), "arm");
     }
 
     private static void init_IA64_32Bit() {
@@ -110,6 +124,27 @@ public class ArchUtils {
 
     private static void init_IA64_64Bit() {
         addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.IA_64), "ia64", "ia64w");
+    }
+
+    /**
+     * Registers the 64-bit LoongArch architecture.
+     */
+    private static void init_LOONGARCH_64Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.LOONGARCH), "loongarch64");
+    }
+
+    /**
+     * Registers the 32-bit MIPS architecture.
+     */
+    private static void init_MIPS_32Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.MIPS), "mips", "mipsel");
+    }
+
+    /**
+     * Registers the 64-bit MIPS architecture.
+     */
+    private static void init_MIPS_64Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.MIPS), "mips64", "mips64el");
     }
 
     private static void init_PPC_32Bit() {
@@ -126,6 +161,34 @@ public class ArchUtils {
 
     private static void init_RISCV_64Bit() {
         addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.RISC_V), "riscv64");
+    }
+
+    /**
+     * Registers the 32-bit S390 architecture.
+     */
+    private static void init_S390_32Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.S390), "s390");
+    }
+
+    /**
+     * Registers the 64-bit S390 architecture.
+     */
+    private static void init_S390_64Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.S390), "s390x");
+    }
+
+    /**
+     * Registers the 32-bit SPARC architecture.
+     */
+    private static void init_SPARC_32Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_32, Processor.Type.SPARC), "sparc");
+    }
+
+    /**
+     * Registers the 64-bit SPARC architecture.
+     */
+    private static void init_SPARC_64Bit() {
+        addProcessors(new Processor(Processor.Arch.BIT_64, Processor.Type.SPARC), "sparcv9", "sparc64");
     }
 
     private static void init_X86_32Bit() {

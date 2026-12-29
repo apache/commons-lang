@@ -80,6 +80,11 @@ public class Processor {
      * </p>
      * <ul>
      * <li>AArch64</li>
+     * <li>ARM (32-bit)</li>
+     * <li>LoongArch</li>
+     * <li>MIPS</li>
+     * <li>S390</li>
+     * <li>SPARC</li>
      * <li>x86</li>
      * <li>IA-64</li>
      * <li>PPC</li>
@@ -121,7 +126,42 @@ public class Processor {
         /**
          * Unknown architecture.
          */
-        UNKNOWN("Unknown");
+        UNKNOWN("Unknown"),
+
+        /**
+         * 32-bit ARM architecture.
+         *
+         * @since 3.23.0
+         */
+        ARM("ARM"),
+
+        /**
+         * LoongArch architecture.
+         *
+         * @since 3.23.0
+         */
+        LOONGARCH("LoongArch"),
+
+        /**
+         * MIPS architecture.
+         *
+         * @since 3.23.0
+         */
+        MIPS("MIPS"),
+
+        /**
+         * IBM S/390 architecture.
+         *
+         * @since 3.23.0
+         */
+        S390("S390"),
+
+        /**
+         * SPARC architecture.
+         *
+         * @since 3.23.0
+         */
+        SPARC("SPARC");
 
         /**
          * A label suitable for display.
@@ -205,12 +245,42 @@ public class Processor {
     }
 
     /**
+     * Tests whether this is a 32-bit ARM processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#ARM}.
+     * @since 3.23.0
+     */
+    public boolean isArm() {
+        return Type.ARM == type;
+    }
+
+    /**
      * Tests whether this is an Intel Itanium processor.
      *
      * @return {@code true} if the processor type is {@link Type#IA_64}.
      */
     public boolean isIA64() {
         return Type.IA_64 == type;
+    }
+
+    /**
+     * Tests whether this is a LoongArch processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#LOONGARCH}.
+     * @since 3.23.0
+     */
+    public boolean isLoongArch() {
+        return Type.LOONGARCH == type;
+    }
+
+    /**
+     * Tests whether this is a MIPS processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#MIPS}.
+     * @since 3.23.0
+     */
+    public boolean isMips() {
+        return Type.MIPS == type;
     }
 
     /**
@@ -230,6 +300,26 @@ public class Processor {
      */
     public boolean isRISCV() {
         return Type.RISC_V == type;
+    }
+
+    /**
+     * Tests whether this is an IBM S/390 processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#S390}.
+     * @since 3.23.0
+     */
+    public boolean isS390() {
+        return Type.S390 == type;
+    }
+
+    /**
+     * Tests whether this is a SPARC processor.
+     *
+     * @return {@code true} if the processor type is {@link Type#SPARC}.
+     * @since 3.23.0
+     */
+    public boolean isSparc() {
+        return Type.SPARC == type;
     }
 
     /**
