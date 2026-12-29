@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import java.text.DateFormatSymbols;
 import java.text.ParseException;
 import java.text.ParsePosition;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -110,7 +111,7 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
         calendar.clear();
         final ParsePosition position = new ParsePosition(0);
-        assertTrue(strategy.parse(null, calendar, zoneName, position, 0));
+        assertTrue(strategy.parse(new FastDateParser("z", TimeZones.GMT, Locale.US), calendar, zoneName, position, 0));
         assertEquals(zoneName.length(), position.getIndex());
         assertEquals(-1, position.getErrorIndex());
         assertEquals(timeZone.getRawOffset(), calendar.get(Calendar.ZONE_OFFSET));
@@ -135,7 +136,7 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         final Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("GMT+05:30"), Locale.US);
         final String source = "##" + zoneName;
         final ParsePosition position = new ParsePosition(2);
-        assertTrue(strategy.parse(null, calendar, source, position, 0));
+        assertTrue(strategy.parse(new FastDateParser("z", TimeZones.GMT, Locale.US), calendar, source, position, 0));
         assertEquals(0, calendar.getTimeZone().getRawOffset());
         assertEquals(source.length(), position.getIndex());
         assertEquals(-1, position.getErrorIndex());
@@ -183,6 +184,96 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         final Date summer = parser.parse("26.10.2014 02:00:00 MESZ");
         final Date standard = parser.parse("26.10.2014 02:00:00 MEZ");
         assertNotEquals(summer.getTime(), standard.getTime());
+    }
+
+    /**
+     * Tests that an ambiguous standard abbreviation uses the configured time zone.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "Asia/Shanghai,   CST, 2019-02-12T08:07:53Z",
+        "America/Chicago, CST, 2019-02-12T22:07:53Z",
+        "Asia/Kolkata,    ist, 2019-02-12T10:37:53Z"
+    })
+    void testLang1432(final String zoneId, final String abbreviation, final String expected) throws ParseException {
+        final FastDateFormat format = FastDateFormat.getInstance("EEE MMM dd HH:mm:ss zzz yyyy", TimeZone.getTimeZone(zoneId), Locale.US);
+        assertEquals(Instant.parse(expected), format.parse("Tue Feb 12 16:07:53 " + abbreviation + " 2019").toInstant());
+    }
+
+    /**
+     * Tests that computing calendar fields between parses does not change the interpretation of CST.
+     */
+    @Test
+    void testLang1432Calendar() {
+        final TimeZone zone = TimeZone.getTimeZone("Asia/Shanghai");
+        final FastDateFormat format = FastDateFormat.getInstance("yyyy-MM-dd HH:mm:ss z", zone, Locale.US);
+        final Calendar calendar = Calendar.getInstance(zone, Locale.US);
+        calendar.setTimeInMillis(0);
+        assertTrue(format.parse("2019-02-12 16:07:53 CST", new ParsePosition(0), calendar));
+        assertEquals(Instant.parse("2019-02-12T08:07:53Z"), calendar.toInstant());
+        assertEquals(16, calendar.get(Calendar.HOUR_OF_DAY));
+        assertTrue(format.parse("2019-02-13 09:00:00 CST", new ParsePosition(0), calendar));
+        assertEquals(Instant.parse("2019-02-13T01:00:00Z"), calendar.toInstant());
+    }
+
+    /**
+     * Tests that a Phoenix parser honors Mountain Daylight Time.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @Test
+    void testLang1432DaylightTime() throws ParseException {
+        final FastDateFormat format = FastDateFormat.getInstance("yyyy-MM-dd HH:mm:ss z", TimeZone.getTimeZone("America/Phoenix"), Locale.US);
+        assertEquals(Instant.parse("2026-07-15T18:00:00Z"), format.parse("2026-07-15 12:00:00 MDT").toInstant());
+    }
+
+    /**
+     * Tests that Manila uses its historical standard offset of UTC+09:00 instead of today's UTC+08:00.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @Test
+    void testLang1432HistoricalOffset() throws ParseException {
+        final TimeZone zone = TimeZone.getTimeZone("Asia/Manila");
+        assumeTrue("PST".equals(zone.getDisplayName(false, TimeZone.SHORT, Locale.US)));
+        final FastDateFormat format = FastDateFormat.getInstance("yyyy-MM-dd HH:mm:ss z", zone, Locale.US);
+        assertEquals(Instant.parse("1942-07-15T12:00:00Z"), format.parse("1942-07-15 21:00:00 PST").toInstant());
+    }
+
+    /**
+     * Tests that parsing a numeric offset alone preserves the instant of an initialized calendar.
+     */
+    @Test
+    void testLang1432NumericOffset() {
+        final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
+        calendar.setTimeInMillis(0);
+        final FastDateFormat format = FastDateFormat.getInstance("XXX", TimeZones.GMT, Locale.US);
+        assertTrue(format.parse("+02:00", new ParsePosition(0), calendar));
+        assertEquals(0L, calendar.getTimeInMillis());
+    }
+
+    /**
+     * Tests that a Shanghai parser honors Eastern Standard Time.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @Test
+    void testLang1432OtherTimeZone() throws ParseException {
+        final FastDateFormat format = FastDateFormat.getInstance("yyyy-MM-dd HH:mm:ss z", TimeZone.getTimeZone("Asia/Shanghai"), Locale.US);
+        assertEquals(Instant.parse("2019-02-12T21:07:53Z"), format.parse("2019-02-12 16:07:53 EST").toInstant());
+    }
+
+    /**
+     * Tests that a week date uses the configured time zone to interpret CST.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @Test
+    void testLang1432WeekDate() throws ParseException {
+        final FastDateFormat format = FastDateFormat.getInstance("YYYY-'W'ww-u HH:mm:ss z", TimeZone.getTimeZone("Asia/Shanghai"), Locale.US);
+        assertEquals(Instant.parse("2019-02-12T08:07:53Z"), format.parse("2019-W07-2 16:07:53 CST").toInstant());
     }
 
     @ParameterizedTest

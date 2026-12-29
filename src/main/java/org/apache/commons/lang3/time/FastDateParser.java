@@ -681,7 +681,16 @@ public class FastDateParser implements DateParser, Serializable {
                     }
                 }
                 calendar.set(Calendar.DST_OFFSET, tzInfo.dstOffset);
-                calendar.set(Calendar.ZONE_OFFSET, tzInfo.zone.getRawOffset());
+                final Calendar target = calendar instanceof WeekDateRecorder ? ((WeekDateRecorder) calendar).target : calendar;
+                final TimeZone parserTimeZone = parser.timeZone;
+                if (tzInfo.dstOffset == 0 && parserTimeZone.getRawOffset() != tzInfo.zone.getRawOffset() && parserTimeZone.equals(target.getTimeZone())
+                        && timeZone.equalsIgnoreCase(FastDatePrinter.getTimeZoneDisplay(parserTimeZone, false, TimeZone.SHORT, locale))) {
+                    // A shared abbreviation may resolve to the wrong zone, and the configured zone's current raw offset may differ from its historical offset.
+                    // An explicit ZONE_OFFSET would override the configured zone's rules for the parsed date.
+                    target.clear(Calendar.ZONE_OFFSET);
+                } else {
+                    calendar.set(Calendar.ZONE_OFFSET, tzInfo.zone.getRawOffset());
+                }
             }
         }
 
