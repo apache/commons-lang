@@ -579,6 +579,7 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertDoesNotThrow(SystemProperties::getJavaRuntimeVersion);
         assertDoesNotThrow(SystemProperties::getJavaSecurityAuthLoginConfig);
         assertDoesNotThrow(SystemProperties::getJavaSecurityDebug);
+        assertDoesNotThrow(SystemProperties::getJavaSecurityKerberosConf);
         assertDoesNotThrow(SystemProperties::getJavaSecurityManager);
         assertDoesNotThrow(SystemProperties::getJavaSpecificationMaintenanceVersion);
         assertDoesNotThrow(SystemProperties::getJavaSpecificationName);
@@ -861,6 +862,24 @@ class SystemPropertiesTest extends AbstractLangTest {
     @SetSystemProperty(key = "java.security.debug", value = "")
     void testGetJavaSecurityDebugEmpty() {
         assertNull(SystemProperties.getJavaSecurityDebug());
+    }
+
+    @Test
+    @SetSystemProperty(key = "java.security.krb5.conf", value = "krb5.conf")
+    void testGetJavaSecurityKerberosConf() {
+        assertEquals("krb5.conf", SystemProperties.getJavaSecurityKerberosConf());
+    }
+
+    @Test
+    @ClearSystemProperty(key = "java.security.krb5.conf")
+    void testGetJavaSecurityKerberosConfAbsent() {
+        assertNull(SystemProperties.getJavaSecurityKerberosConf());
+    }
+
+    @Test
+    @SetSystemProperty(key = "java.security.krb5.conf", value = "")
+    void testGetJavaSecurityKerberosConfEmpty() {
+        assertNull(SystemProperties.getJavaSecurityKerberosConf());
     }
 
     @Test
