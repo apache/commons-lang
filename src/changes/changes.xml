@@ -217,6 +217,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-1857" type="fix" dev="ggregory" due-to="Gary Gregory">Fix TypeUtils.typesSatisfyVariables(Map) accepting a direct Map&lt;V, K&gt; for a declared bound Q extends Map&lt;F, F&gt; after swapping F with Map's value parameter V. The check applies to ownerless direct Map candidates with class or type-variable arguments (#1947).</action>
     <action                   type="fix" dev="ggregory" due-to="w15115, Gary Gregory">Preserve child failures and continue closing siblings when MultiBackgroundInitializer.close() encounters a ConcurrentException without a cause (#1949).</action>
     <action                   type="fix" dev="ggregory" due-to="w15115, Gary Gregory">Fix FluentBitSet.setInclusive() to throw IndexOutOfBoundsException when fromIndex exceeds toIndex by one (#1950).</action>
+    <action                   type="fix" dev="ggregory" due-to="w15115, Gary Gregory">Fix ThresholdCircuitBreaker.incrementAndCheckState(Long) opening when the counter exactly reaches a threshold of Long.MAX_VALUE or when a zero-threshold breaker rejects a negative or null increment (#1951).</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <!-- UPDATE -->
