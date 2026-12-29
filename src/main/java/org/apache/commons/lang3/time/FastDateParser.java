@@ -40,6 +40,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -561,11 +562,11 @@ public class FastDateParser implements DateParser, Serializable {
         /**
          * Gets a {@link TimeZoneStrategy} that also parses the ISO 8601 extended offset form {@code "+hh:mm"}.
          *
-         * @param locale The Locale.
+         * @param locale The locale, or {@code null} to use {@link Locale#getDefault()}.
          * @return A shared strategy instance for the given Locale.
          */
         static Strategy getIsoExtendedStrategy(final Locale locale) {
-            return ISO_EXTENDED_ZONE_CACHE.computeIfAbsent(LocaleUtils.toLocale(locale), k -> new TimeZoneStrategy(k, true));
+            return getCachedStrategy(ISO_EXTENDED_ZONE_CACHE, LocaleUtils.toLocale(locale), k -> new TimeZoneStrategy(k, true));
         }
 
         /**
@@ -896,7 +897,7 @@ public class FastDateParser implements DateParser, Serializable {
     }
 
     /**
-     * Clears the cache.
+     * Clears all locale-specific strategy caches.
      */
     static void clear() {
         Stream.of(CACHES).filter(Objects::nonNull).forEach(ConcurrentMap::clear);
@@ -916,6 +917,26 @@ public class FastDateParser implements DateParser, Serializable {
             }
             return CACHES[field];
         }
+    }
+
+    /**
+     * Gets or creates a strategy for a locale.
+     *
+     * <p>
+     * Callers can supply arbitrarily many distinct locales. On a miss at capacity, clear only the affected cache.
+     * As in {@link AbstractFormatCache}, the limit is approximate under concurrent use.
+     * </p>
+     *
+     * @param cache The cache for this strategy.
+     * @param locale The effective locale.
+     * @param factory Creates a strategy for a missing locale.
+     * @return The shared strategy for the locale.
+     */
+    private static Strategy getCachedStrategy(final ConcurrentMap<Locale, Strategy> cache, final Locale locale, final Function<Locale, Strategy> factory) {
+        if (cache.size() >= AbstractFormatCache.MAX_CACHE_SIZE && !cache.containsKey(locale)) {
+            cache.clear();
+        }
+        return cache.computeIfAbsent(locale, factory);
     }
 
     /**
@@ -1101,9 +1122,8 @@ public class FastDateParser implements DateParser, Serializable {
      * @return A TextStrategy for the field and Locale
      */
     private Strategy getLocaleSpecificStrategy(final int field, final Calendar definingCalendar) {
-        return getCache(field).computeIfAbsent(locale,
-                k -> field == Calendar.ZONE_OFFSET ? new TimeZoneStrategy(locale, false)
-                        : new CaseInsensitiveTextStrategy(field, definingCalendar, locale));
+        return getCachedStrategy(getCache(field), locale,
+                k -> field == Calendar.ZONE_OFFSET ? new TimeZoneStrategy(k, false) : new CaseInsensitiveTextStrategy(field, definingCalendar, k));
     }
 
     /*

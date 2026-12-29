@@ -219,6 +219,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="w15115, Gary Gregory">Fix FluentBitSet.setInclusive() to throw IndexOutOfBoundsException when fromIndex exceeds toIndex by one (#1950).</action>
     <action                   type="fix" dev="ggregory" due-to="w15115, Gary Gregory">Fix ThresholdCircuitBreaker.incrementAndCheckState(Long) opening when the counter exactly reaches a threshold of Long.MAX_VALUE or when a zero-threshold breaker rejects a negative or null increment (#1951).</action>
     <action                   type="fix" dev="ggregory" due-to="DaZuiZui, Gary Gregory">Prevent DurationFormatUtils from merging literals across optional block boundaries in formatDuration() and formatPeriod() (#1952).</action>
+    <action                   type="fix" dev="ggregory" due-to="Arnout Engelen, Gary Gregory">Bound FastDateParser strategy caches to limit memory retention when parsing dates with many distinct locales (#1954).</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <!-- UPDATE -->
