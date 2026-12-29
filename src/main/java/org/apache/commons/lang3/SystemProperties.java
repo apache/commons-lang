@@ -4260,16 +4260,15 @@ public final class SystemProperties {
     }
 
     /**
-     * Tests whether the given property is set.
+     * Tests whether the system property has a readable, non-empty value.
+     *
      * <p>
-     * Short-hand for {@code getProperty(property) != null}.
-     * </p>
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code false}.
+     * An explicitly empty value ({@code ""}) counts as unset. A value containing only whitespace counts as set.
      * </p>
      *
      * @param property The system property name.
-     * @return whether the given property is set.
+     * @return {@code false} if the name is {@code null} or empty, or if the property is absent, empty, or inaccessible. Otherwise, returns {@code true}.
+     * @see #getProperty(String)
      * @since 3.18.0
      */
     public static boolean isPropertySet(final String property) {

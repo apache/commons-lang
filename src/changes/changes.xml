@@ -227,6 +227,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Avoid a NullPointerException in SystemProperties.getLineSeparator(Supplier) when access to line.separator is denied and the supplier is null.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Prevent SystemProperties.getLineSeparator(Supplier) from invoking the default supplier twice when it throws a SecurityException.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Read networkaddress.cache.* TTL values from Java security properties instead of system properties in the three SystemProperties network address cache getters.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Clarify how SystemProperties.isPropertySet(String) treats empty and whitespace-only values in the Javadoc.</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>

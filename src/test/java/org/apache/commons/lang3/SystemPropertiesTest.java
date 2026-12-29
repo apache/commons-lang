@@ -1140,9 +1140,27 @@ class SystemPropertiesTest extends AbstractLangTest {
     }
 
     @Test
+    @ClearSystemProperty(key = "SystemPropertiesTest.absent")
+    void testIsPropertySetAbsent() {
+        assertFalse(SystemProperties.isPropertySet("SystemPropertiesTest.absent"));
+    }
+
+    @Test
     void testIsPropertySetEdges() {
         assertFalse(SystemProperties.isPropertySet(StringUtils.NULL));
         assertFalse(SystemProperties.isPropertySet(StringUtils.EMPTY));
     }
 
+    @Test
+    @SetSystemProperty(key = "SystemPropertiesTest.empty", value = "")
+    void testIsPropertySetEmptyValue() {
+        assertEquals("", System.getProperty("SystemPropertiesTest.empty"));
+        assertFalse(SystemProperties.isPropertySet("SystemPropertiesTest.empty"));
+    }
+
+    @Test
+    @SetSystemProperty(key = "SystemPropertiesTest.whitespace", value = " \t")
+    void testIsPropertySetWhitespaceValue() {
+        assertTrue(SystemProperties.isPropertySet("SystemPropertiesTest.whitespace"));
+    }
 }
