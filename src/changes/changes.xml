@@ -225,6 +225,7 @@ The <action> type attribute can be add,update,fix,remove.
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>
+    <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add 17 architecture aliases to ArchUtils for AArch64, ARM, x86, IA-64, MIPS, PowerPC, and SPARC.</action>
     <!-- UPDATE -->
     <action                   type="update" dev="ggregory" due-to="Gary Gregory">Bump Apache Commons Parent from 107 to 108 (#1940).</action>
     <action                   type="update" dev="ggregory" due-to="Dependabot, Gary Gregory">Bump org.easymock:easymock from 5.6.0 to 5.7.0 #6485.</action>

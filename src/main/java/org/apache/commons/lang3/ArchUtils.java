@@ -38,23 +38,23 @@ public class ArchUtils {
     private static final Map<String, Processor> ARCH_TO_PROCESSOR = new HashMap<>();
 
     static {
-        addProcessors(Arch.BIT_64, Type.AARCH_64, "aarch64");
-        addProcessors(Arch.BIT_32, Type.ARM, "arm");
+        addProcessors(Arch.BIT_64, Type.AARCH_64, "aarch64", "arm64");
+        addProcessors(Arch.BIT_32, Type.ARM, "arm", "arm32", "armv7l");
         addProcessors(Arch.BIT_32, Type.IA_64, "ia64_32", "ia64n");
-        addProcessors(Arch.BIT_64, Type.IA_64, "ia64", "ia64w");
+        addProcessors(Arch.BIT_64, Type.IA_64, "ia64", "itanium64", "ia64w");
         addProcessors(Arch.BIT_64, Type.LOONGARCH, "loongarch64");
-        addProcessors(Arch.BIT_32, Type.MIPS, "mips", "mipsel");
+        addProcessors(Arch.BIT_32, Type.MIPS, "mips", "mips32", "mips32el", "mipsel");
         addProcessors(Arch.BIT_64, Type.MIPS, "mips64", "mips64el");
-        addProcessors(Arch.BIT_32, Type.PPC, "ppc", "power", "powerpc", "power_pc", "power_rs");
-        addProcessors(Arch.BIT_64, Type.PPC, "ppc64", "ppc64le", "power64", "powerpc64", "power_pc64", "power_rs64");
+        addProcessors(Arch.BIT_32, Type.PPC, "ppc", "ppc32", "ppcle", "ppc32le", "power", "powerpc", "power_pc", "power_rs");
+        addProcessors(Arch.BIT_64, Type.PPC, "ppc64", "powerpc64le", "power64le", "ppc64le", "power64", "powerpc64", "power_pc64", "power_rs64");
         addProcessors(Arch.BIT_32, Type.RISC_V, "riscv32");
         addProcessors(Arch.BIT_64, Type.RISC_V, "riscv64");
         addProcessors(Arch.BIT_32, Type.S390, "s390");
         addProcessors(Arch.BIT_64, Type.S390, "s390x");
-        addProcessors(Arch.BIT_32, Type.SPARC, "sparc");
+        addProcessors(Arch.BIT_32, Type.SPARC, "sparc", "sparc32");
         addProcessors(Arch.BIT_64, Type.SPARC, "sparcv9", "sparc64");
-        addProcessors(Arch.BIT_32, Type.X86, "x86", "i386", "i486", "i586", "i686", "pentium");
-        addProcessors(Arch.BIT_64, Type.X86, "x86_64", "amd64", "em64t", "universal");
+        addProcessors(Arch.BIT_32, Type.X86, "x86", "x86_32", "ia32", "i386", "i486", "i586", "i686", "pentium");
+        addProcessors(Arch.BIT_64, Type.X86, "x86_64", "x64", "x86-64", "ia32e", "amd64", "em64t", "universal");
     }
 
     /**
