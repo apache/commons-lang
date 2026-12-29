@@ -19,6 +19,7 @@ package org.apache.commons.lang3;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.Security;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
@@ -27,7 +28,7 @@ import java.util.function.Supplier;
 import org.apache.commons.lang3.function.Suppliers;
 
 /**
- * Accesses current <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">System Property</a> names and values.
+ * Accesses system properties and the Java security properties for address caching.
  *
  * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">System Properties</a>
  * @since 3.13.0
@@ -1331,25 +1332,28 @@ public final class SystemProperties {
     public static final String NATIVE_ENCODING = "native.encoding";
 
     /**
-     * The System property name {@value}.
+     * The Java security property name {@value} for the time to live of unsuccessful host name lookups.
      *
-     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">networkaddress.cache.negative.ttl</a>
+     * @see java.net.InetAddress
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static final String NETWORK_ADDRESS_CACHE_NEGATIVE_TTL = "networkaddress.cache.negative.ttl";
 
     /**
-     * The System property name {@value}.
+     * The Java security property name {@value} for the time to live of stale host name cache entries.
      *
-     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">networkaddress.cache.stale.ttl</a>
+     * @see java.net.InetAddress
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static final String NETWORK_ADDRESS_CACHE_STALE_TTL = "networkaddress.cache.stale.ttl";
 
     /**
-     * The System property name {@value}.
+     * The Java security property name {@value} for the time to live of successful host name lookups.
      *
-     * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/system-properties.html">networkaddress.cache.ttl</a>
+     * @see java.net.InetAddress
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static final String NETWORK_ADDRESS_CACHE_TTL = "networkaddress.cache.ttl";
@@ -3763,42 +3767,36 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #NETWORK_ADDRESS_CACHE_NEGATIVE_TTL}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the Java security property {@value #NETWORK_ADDRESS_CACHE_NEGATIVE_TTL}.
      *
-     * @return The system property value or {@code null} if the property is absent or a security problem occurs.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static String getNetworkAddressCacheNegativeTtl() {
-        return getProperty(NETWORK_ADDRESS_CACHE_NEGATIVE_TTL);
+        return getSecurityProperty(NETWORK_ADDRESS_CACHE_NEGATIVE_TTL);
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #NETWORK_ADDRESS_CACHE_STALE_TTL}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the Java security property {@value #NETWORK_ADDRESS_CACHE_STALE_TTL}.
      *
-     * @return The system property value or {@code null} if the property is absent or a security problem occurs.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static String getNetworkAddressCacheStaleTtl() {
-        return getProperty(NETWORK_ADDRESS_CACHE_STALE_TTL);
+        return getSecurityProperty(NETWORK_ADDRESS_CACHE_STALE_TTL);
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #NETWORK_ADDRESS_CACHE_TTL}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of the Java security property {@value #NETWORK_ADDRESS_CACHE_TTL}.
      *
-     * @return The system property value or {@code null} if the property is absent or a security problem occurs.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     * @see Security#getProperty(String)
      * @since 3.15.0
      */
     public static String getNetworkAddressCacheTtl() {
-        return getProperty(NETWORK_ADDRESS_CACHE_TTL);
+        return getSecurityProperty(NETWORK_ADDRESS_CACHE_TTL);
     }
 
     /**
@@ -3938,6 +3936,20 @@ public final class SystemProperties {
             return Suppliers.get(defaultIfAbsent);
         }
         return StringUtils.getIfEmpty(value, defaultIfAbsent);
+    }
+
+    /**
+     * Gets a Java security property.
+     *
+     * @param key The security property name.
+     * @return The configured value, or {@code null} if the security property is absent, empty, or inaccessible.
+     */
+    private static String getSecurityProperty(final String key) {
+        try {
+            return StringUtils.defaultIfEmpty(Security.getProperty(key), null);
+        } catch (final SecurityException ignore) {
+            return null;
+        }
     }
 
     /**

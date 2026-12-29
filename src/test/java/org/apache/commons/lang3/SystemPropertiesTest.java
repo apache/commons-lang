@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Paths;
+import java.security.Security;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -989,6 +990,30 @@ class SystemPropertiesTest extends AbstractLangTest {
         } finally {
             System.clearProperty(keyFull);
         }
+    }
+
+    @Test
+    @SetSystemProperty(key = "networkaddress.cache.negative.ttl", value = "system-only")
+    void testGetNetworkAddressCacheNegativeTtl() {
+        final String key = "networkaddress.cache.negative.ttl";
+        assertEquals("system-only", SystemProperties.getProperty(key));
+        assertEquals(StringUtils.defaultIfEmpty(Security.getProperty(key), null), SystemProperties.getNetworkAddressCacheNegativeTtl());
+    }
+
+    @Test
+    @SetSystemProperty(key = "networkaddress.cache.stale.ttl", value = "system-only")
+    void testGetNetworkAddressCacheStaleTtl() {
+        final String key = "networkaddress.cache.stale.ttl";
+        assertEquals("system-only", SystemProperties.getProperty(key));
+        assertEquals(StringUtils.defaultIfEmpty(Security.getProperty(key), null), SystemProperties.getNetworkAddressCacheStaleTtl());
+    }
+
+    @Test
+    @SetSystemProperty(key = "networkaddress.cache.ttl", value = "system-only")
+    void testGetNetworkAddressCacheTtl() {
+        final String key = "networkaddress.cache.ttl";
+        assertEquals("system-only", SystemProperties.getProperty(key));
+        assertEquals(StringUtils.defaultIfEmpty(Security.getProperty(key), null), SystemProperties.getNetworkAddressCacheTtl());
     }
 
     @Test
