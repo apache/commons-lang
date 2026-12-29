@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Paths;
+import java.util.Properties;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
@@ -926,6 +927,29 @@ class SystemPropertiesTest extends AbstractLangTest {
         assertNotNull(SystemProperties.getLineSeparator(() -> "\n"));
         assertNotNull(SystemProperties.getLineSeparator(() -> null));
         assertNotNull(SystemProperties.getLineSeparator(null));
+    }
+
+    @Test
+    void testGetLineSeparatorAccessDenied() {
+        final Properties original = System.getProperties();
+        final Properties restricted = new Properties(original) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getProperty(final String key) {
+                if (SystemProperties.LINE_SEPARATOR.equals(key)) {
+                    throw new SecurityException(key);
+                }
+                return super.getProperty(key);
+            }
+        };
+        try {
+            System.setProperties(restricted);
+            assertNull(SystemProperties.getLineSeparator(null));
+            assertEquals("fallback", SystemProperties.getLineSeparator(() -> "fallback"));
+        } finally {
+            System.setProperties(original);
+        }
     }
 
     @Test

@@ -3697,13 +3697,10 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets the current value from the system properties map for {@value #LINE_SEPARATOR}.
-     * <p>
-     * Returns {@code null} if the property cannot be read due to a {@link SecurityException}.
-     * </p>
+     * Gets the current value of {@value #LINE_SEPARATOR}.
      *
-     * @param defaultIfAbsent get this Supplier when the property is empty or throws SecurityException.
-     * @return The current value from the system properties map.
+     * @param defaultIfAbsent Supplies the default if the property is absent, empty, or cannot be read. May be {@code null}.
+     * @return The property value, the supplied default, or {@code null} if a default is needed and the supplier is {@code null}.
      * @since 3.15.0
      */
     public static String getLineSeparator(final Supplier<String> defaultIfAbsent) {
@@ -3920,14 +3917,11 @@ public final class SystemProperties {
     }
 
     /**
-     * Gets a System property, defaulting to {@code null} if the property cannot be read.
-     * <p>
-     * If a {@link SecurityException} is caught, the return value is {@code null}.
-     * </p>
+     * Gets a system property with a fallback for missing, empty, or inaccessible values.
      *
-     * @param property        The system property name.
-     * @param defaultIfAbsent get this Supplier when the property is empty or throws SecurityException.
-     * @return The system property value or {@code null} if a security problem occurs.
+     * @param property The system property name.
+     * @param defaultIfAbsent Supplies the default if the name or value is empty or the property cannot be read. May be {@code null}.
+     * @return The property value, the supplied default, or {@code null} if a default is needed and the supplier is {@code null}.
      */
     static String getProperty(final String property, final Supplier<String> defaultIfAbsent) {
         try {
@@ -3938,7 +3932,7 @@ public final class SystemProperties {
         } catch (final SecurityException ignore) {
             // We are not allowed to look at this property; fall through to the default silently
             // (the SecurityManager that raises this is terminally deprecated as of Java 17 / JEP 411).
-            return defaultIfAbsent.get();
+            return Suppliers.get(defaultIfAbsent);
         }
     }
 
