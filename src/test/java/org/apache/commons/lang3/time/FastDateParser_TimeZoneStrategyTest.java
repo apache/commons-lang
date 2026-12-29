@@ -200,7 +200,7 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         "Asia/Jerusalem,      en-IN, 2026-01-15T12:00:00Z",
         "Asia/Shanghai,       en-US, 2019-02-12T08:07:53Z",
         "Asia/Shanghai,       zh-CN, 2026-07-15T12:00:00Z",
-        "Asia/Shanghai,       en-US, 1988-07-15T12:00:00Z",
+        "America/Sao_Paulo,   en-US, 2019-01-15T12:00:00Z",
         "Asia/Manila,         en-US, 2026-01-15T12:00:00Z",
         "America/Chicago,     en-US, 2026-01-15T12:00:00Z",
         "America/Chicago,     en-US, 2026-07-15T12:00:00Z",
@@ -210,6 +210,7 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         "America/New_York,    de-DE, 2026-07-15T12:00:00Z",
         "Africa/Windhoek,     en-US, 2026-01-15T12:00:00Z",
         "Africa/Windhoek,     en-US, 2026-07-15T12:00:00Z",
+        "Africa/Casablanca,   en-US, 2026-07-15T12:00:00Z",
         "America/Adak,        en-US, 1977-05-16T11:54:19Z",
         "Europe/Dublin,       en-US, 2026-07-15T12:00:00Z"
     })
@@ -243,6 +244,25 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         calendar.clear();
         assertTrue(parser.parse("2026-01-15 12:00:00 IST", new ParsePosition(0), calendar));
         assertEquals(Date.from(Instant.parse("2026-01-15T06:30:00Z")), calendar.getTime());
+    }
+
+    /**
+     * Tests that the daylight name of the parser's own time zone, which has no daylight saving today, is read as the time zone that has.
+     *
+     * @throws ParseException Thrown on test failure.
+     */
+    @ParameterizedTest
+    // @formatter:off
+    @CsvSource({
+        "America/Phoenix, MDT,                    2026-07-15T18:00:00Z",
+        "America/Phoenix, Mountain Daylight Time, 2026-07-15T18:00:00Z",
+        "America/Panama,  EDT,                    2026-07-15T16:00:00Z",
+        "Asia/Manila,     PDT,                    2026-07-15T19:00:00Z"
+    })
+    // @formatter:on
+    void testLang1432DaylightNameOfOtherZone(final String timeZoneId, final String name, final String expected) throws ParseException {
+        final FastDateParser parser = new FastDateParser("yyyy-MM-dd HH:mm:ss z", TimeZone.getTimeZone(timeZoneId), Locale.US);
+        assertEquals(Date.from(Instant.parse(expected)), parser.parse("2026-07-15 12:00:00 " + name));
     }
 
     /**

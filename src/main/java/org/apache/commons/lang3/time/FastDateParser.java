@@ -666,11 +666,13 @@ public class FastDateParser implements DateParser, Serializable {
             final TimeZone tz = FastTimeZone.getGmtTimeZone(timeZone);
             if (tz != null) {
                 resetTimeZone(calendar, tz);
-            } else if (!setOwnTimeZone(parser, calendar, timeZone)) {
+            } else {
                 TzInfo tzInfo = tzNames.get(timeZone);
                 if (tzInfo == null) {
                     // match missing the optional trailing period
                     tzInfo = tzNames.get(timeZone + '.');
+                }
+                if (!setOwnTimeZone(parser, calendar, timeZone, tzInfo)) {
                     if (tzInfo == null) {
                         // Converted to a parse failure by PatternStrategy.parse instead of surfacing as an
                         // undeclared IllegalStateException; the message is bounded by the matched input
@@ -678,9 +680,9 @@ public class FastDateParser implements DateParser, Serializable {
                         throw new IllegalArgumentException(
                                 String.format("Can't find time zone '%s' (%d chars)", timeZone, timeZone.length()));
                     }
+                    calendar.set(Calendar.DST_OFFSET, tzInfo.dstOffset);
+                    calendar.set(Calendar.ZONE_OFFSET, tzInfo.zone.getRawOffset());
                 }
-                calendar.set(Calendar.DST_OFFSET, tzInfo.dstOffset);
-                calendar.set(Calendar.ZONE_OFFSET, tzInfo.zone.getRawOffset());
             }
         }
 
@@ -691,22 +693,29 @@ public class FastDateParser implements DateParser, Serializable {
          * Several time zones can share a name: "IST" is used in India, Ireland, and Israel, and "CST" in China, Cuba, and North America. Like in
          * {@link java.text.SimpleDateFormat}, the parser's own time zone comes first, so that a parser can read what the matching printer writes.
          * </p>
+         * <p>
+         * One case is ambiguous: the name is the daylight name of the parser's time zone, which has no daylight saving today, and the first time zone found with
+         * that name has. Then that time zone wins: for a parser in America/Phoenix, "MDT" is the time in Denver.
+         * </p>
          *
          * @param parser   The parser.
          * @param calendar The Calendar to set.
          * @param name     The parsed time zone name.
-         * @return Whether the name is a name of the parser's time zone.
+         * @param tzInfo   The first time zone found with that name, may be null.
+         * @return Whether the parser's time zone was set.
          */
-        private boolean setOwnTimeZone(final FastDateParser parser, final Calendar calendar, final String name) {
+        private boolean setOwnTimeZone(final FastDateParser parser, final Calendar calendar, final String name, final TzInfo tzInfo) {
             final TimeZone ownTimeZone = parser.timeZone;
+            final int dstSavings = ownTimeZone.getDSTSavings();
+            final boolean ownDaylight = dstSavings != 0 || tzInfo == null || tzInfo.dstOffset == 0;
             for (final int style : new int[] { TimeZone.SHORT, TimeZone.LONG }) {
                 final boolean standard = name.equalsIgnoreCase(FastDatePrinter.getTimeZoneDisplay(ownTimeZone, false, style, locale));
                 final boolean daylight = name.equalsIgnoreCase(FastDatePrinter.getTimeZoneDisplay(ownTimeZone, true, style, locale));
-                if (standard || daylight) {
+                if (standard || daylight && ownDaylight) {
                     // The time zone knows its offset at the parsed date, which can differ from today's.
                     resetTimeZone(calendar, parser.getTimeZone());
-                    final int dstOffset = daylight ? ownTimeZone.getDSTSavings() : 0;
-                    // Let the date decide if the name does not: standard and daylight time share it, or the time zone no longer observes daylight time.
+                    final int dstOffset = daylight ? dstSavings : 0;
+                    // Let the date decide if the name does not: standard and daylight time share it, or the time zone has no daylight saving today.
                     if (standard != daylight && (standard || dstOffset != 0)) {
                         calendar.set(Calendar.DST_OFFSET, dstOffset);
                     }
