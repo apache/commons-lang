@@ -439,7 +439,7 @@ public final class SystemProperties {
      * The System property name {@value}.
      *
      * @see <a href=
-     *      "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/channels/AsynchronousChannelGroup.html#java.nio.channels.DefaultThreadPool.initialSize">java.nio.channels.DefaultThreadPool.initialSize</a>
+     *      "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/channels/spi/AsynchronousChannelProvider.html#java.nio.channels.spi.AsynchronousChannelProvider">java.nio.channels.spi.AsynchronousChannelProvider</a>
      * @since 3.15.0
      */
     public static final String JAVA_NIO_CHANNELS_SPI_ASYNCHRONOUS_CHANNEL_PROVIDER = "java.nio.channels.spi.AsynchronousChannelProvider";
