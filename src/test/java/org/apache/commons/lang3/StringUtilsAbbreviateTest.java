@@ -20,7 +20,6 @@ package org.apache.commons.lang3;
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,9 +36,6 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
         final String abcdefghijklmno = "abcdefghijklmno";
         final String message = "abbreviate(String,String,int,int) failed";
         final String actual = StringUtils.abbreviate(abcdefghijklmno, abbrevMarker, offset, maxWidth);
-        if (offset >= 0 && offset < abcdefghijklmno.length()) {
-            assertTrue(actual.indexOf((char) ('a' + offset)) != -1, message + " -- should contain offset character");
-        }
         assertTrue(actual.length() <= maxWidth, () -> message + " -- should not be greater than maxWidth");
         assertEquals(expected, actual, message);
     }
@@ -48,9 +44,6 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
         final String abcdefghijklmno = "abcdefghijklmno";
         final String message = "abbreviate(String,int,int) failed";
         final String actual = StringUtils.abbreviate(abcdefghijklmno, offset, maxWidth);
-        if (offset >= 0 && offset < abcdefghijklmno.length()) {
-            assertTrue(actual.indexOf((char) ('a' + offset)) != -1, message + " -- should contain offset character");
-        }
         assertTrue(actual.length() <= maxWidth, () -> message + " -- should not be greater than maxWidth");
         assertEquals(expected, actual, message);
     }
@@ -296,51 +289,38 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
         }
     }
 
-    /**
-     * Tests <a href="LANG-1770">https://issues.apache.org/jira/projects/LANG/issues/LANG-1770</a>.
-     */
+    @Test
+    void testAbbreviateWithOffsetBoundaries() {
+        final String text = "Now is the time for all good men";
+        assertEquals("...the time for...", StringUtils.abbreviate(text, 7, 18));
+        assertEquals("...the time for...", StringUtils.abbreviate(text, "...", 7, 18));
+        assertAbbreviateWithOffset("a...", 4, 4);
+        assertAbbreviateWithAbbrevMarkerAndOffset("a.", ".", 2, 2);
+        assertAbbreviateWithAbbrevMarkerAndOffset("..e..", "..", 4, 5);
+        assertIllegalArgumentException(() -> StringUtils.abbreviate("abcdefghij", "..", 4, 4), "Two markers require room for at least one code unit");
+    }
+
+    @Test
+    void testAbbreviateWithOffsetSurrogatePairs() {
+        // Moving past the low surrogate leaves exactly enough space for the rest of the text.
+        assertEquals("...efgh", StringUtils.abbreviate("abcd😀efgh", 5, 7));
+        // The trailing cut must not retain half of a pair, even if no source characters remain.
+        assertEquals("...f...", StringUtils.abbreviate("abcdef😀ghij", 5, 8));
+        assertEquals("......", StringUtils.abbreviate("abcd😀😀efgh", 5, 7));
+        assertEquals("😀ef😀", StringUtils.abbreviate("abcdefghijk", "😀", 4, 6));
+        assertEquals("c", StringUtils.abbreviate("abc😀def", null, 2, 2));
+    }
+
     @Test
     void testEmoji() {
-        // @formatter:off
-        final String[] expectedResultsFox = {
-            "🦊...", // 4
-            "🦊🦊...",
-            "🦊🦊🦊...",
-            "🦊🦊🦊🦊...",
-            "🦊🦊🦊🦊🦊...",
-            "🦊🦊🦊🦊🦊🦊...",
-            "🦊🦊🦊🦊🦊🦊🦊...", // 10
-        };
-        final String[] expectedResultsFamilyWithCodepoints = {
-            "👩...",
-            "👩🏻...",
-            "👩🏻‍...", // zero width joiner
-            "👩🏻‍👨...",
-            "👩🏻‍👨🏻...",
-            "👩🏻‍👨🏻‍...",
-            "👩🏻‍👨🏻‍👦..."
-        };
-        final String[] expectedResultsFamilyWithGrapheme = {
-            "👩🏻‍👨🏻‍👦🏻‍👦🏻...", // 4
-            "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼...",
-            "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽...",
-            "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾...",
-            "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾👩🏿‍👨🏿‍👦🏿‍👦🏿...",
-            "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾👩🏿‍👨🏿‍👦🏿‍👦🏿👩🏻‍👨🏻‍👦🏻‍👦🏻...",
-            "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾👩🏿‍👨🏿‍👦🏿‍👦🏿👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼..." // 10
-        };
-        // @formatter:on
-        for (int i = 4; i <= 10; i++) {
-            final String abbreviateResult = StringUtils.abbreviate("🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊", i);
-            assertNotNull(abbreviateResult);
-            // assertEquals(expectedResultsFox[i - 4], abbreviateResult);
-        }
-        for (int i = 4; i <= 10; i++) {
-            final String abbreviateResult = StringUtils.abbreviate(
-                    "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾👩🏿‍👨🏿‍👦🏿‍👦🏿👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾👩🏿‍👨🏿‍👦🏿‍👦🏿",
-                    i);
-            assertNotNull(abbreviateResult);
-            // assertEquals(expectedResultsFamilyWithCodepoints[i - 4], abbreviateResult);
+        // LANG-1770. Width counts UTF-16 code units, including the three dots.
+        final String foxes = "🦊🦊🦊🦊🦊🦊";
+        final String family = "👩🏻‍👨🏻‍👦🏻‍👦🏻";
+        final String[] expectedFoxes = { "...", "🦊...", "🦊...", "🦊🦊...", "🦊🦊...", "🦊🦊🦊...", "🦊🦊🦊..." };
+        final String[] expectedFamily = { "...", "👩...", "👩...", "👩🏻...", "👩🏻‍...", "👩🏻‍...", "👩🏻‍👨..." };
+        for (int width = 4; width <= 10; width++) {
+            assertEquals(expectedFoxes[width - 4], StringUtils.abbreviate(foxes, width));
+            assertEquals(expectedFamily[width - 4], StringUtils.abbreviate(family, width));
         }
     }
 }

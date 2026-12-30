@@ -261,7 +261,7 @@ public class StringUtils {
     }
 
     /**
-     * Abbreviates a String using ellipses. This will convert "Now is the time for all good men" into "...is the time for...".
+     * Abbreviates a String using ellipses. With offset 7 and maximum width 18, "Now is the time for all good men" becomes "...the time for...".
      *
      * <p>
      * Works like {@link #abbreviate(String, int)}, but allows an offset to influence the portion of the source String that is retained.
@@ -348,8 +348,8 @@ public class StringUtils {
     }
 
     /**
-     * Abbreviates a String using a given replacement marker. This will convert "Now is the time for all good men" into "...is the time for..." when "..." is
-     * the replacement marker.
+     * Abbreviates a String using a given replacement marker. With marker "...", offset 7 and maximum width 18, "Now is the time for all good men"
+     * becomes "...the time for...".
      *
      * <p>
      * Works like {@link #abbreviate(String, String, int)}, but allows an offset to influence the portion of the source String that is retained.
@@ -398,8 +398,7 @@ public class StringUtils {
             abbrevMarker = EMPTY;
         }
         final int abbrevMarkerLength = abbrevMarker.length();
-        final int minAbbrevWidth = abbrevMarkerLength + 1;
-        final int minAbbrevWidthOffset = abbrevMarkerLength + abbrevMarkerLength + 1;
+        final long minAbbrevWidth = abbrevMarkerLength + 1L;
 
         if (maxWidth < minAbbrevWidth) {
             throw new IllegalArgumentException(String.format("Minimum abbreviation width is %d", minAbbrevWidth));
@@ -408,20 +407,22 @@ public class StringUtils {
         if (strLen <= maxWidth) {
             return str;
         }
-        if ((long) strLen - offset <= maxWidth - abbrevMarkerLength) {
-            int tailStart = strLen - (maxWidth - abbrevMarkerLength);
+        final int widthWithoutMarker = maxWidth - abbrevMarkerLength;
+        if ((long) strLen - offset <= widthWithoutMarker) {
+            int tailStart = strLen - widthWithoutMarker;
             if (splitsSurrogatePair(str, tailStart)) {
                 tailStart++;
             }
             return abbrevMarker + str.substring(tailStart);
         }
-        if (offset <= abbrevMarkerLength + 1) {
-            int headEnd = maxWidth - abbrevMarkerLength;
+        if (offset <= minAbbrevWidth) {
+            int headEnd = widthWithoutMarker;
             if (splitsSurrogatePair(str, headEnd)) {
                 headEnd--;
             }
             return str.substring(0, headEnd) + abbrevMarker;
         }
+        final long minAbbrevWidthOffset = 2L * abbrevMarkerLength + 1;
         if (maxWidth < minAbbrevWidthOffset) {
             throw new IllegalArgumentException(String.format("Minimum abbreviation width with offset is %d", minAbbrevWidthOffset));
         }
@@ -429,7 +430,16 @@ public class StringUtils {
         if (splitsSurrogatePair(str, from)) {
             from++;
         }
-        return abbrevMarker + abbreviate(str.substring(from), abbrevMarker, maxWidth - abbrevMarkerLength);
+        // Skipping a surrogate pair can make the remaining text fit without a trailing marker.
+        if (strLen - from <= widthWithoutMarker) {
+            return abbrevMarker + str.substring(from);
+        }
+        final int contentWidth = widthWithoutMarker - abbrevMarkerLength;
+        int to = from + contentWidth;
+        if (splitsSurrogatePair(str, to)) {
+            to--;
+        }
+        return abbrevMarker + str.substring(from, to) + abbrevMarker;
     }
 
     /**
