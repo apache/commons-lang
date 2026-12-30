@@ -285,12 +285,14 @@ public class CharSequenceUtils {
      * @return Whether the remaining characters match.
      */
     private static boolean matchesAfterPrefix(final CharSequence cs, final CharSequence search, final int length, final int start, final int prefixLength) {
-        for (int i = prefixLength, j = length - 1; i <= j; i++, j--) {
+        int i = prefixLength;
+        int j = length - 1;
+        for (; i < j; i++, j--) {
             if (cs.charAt(start + i) != search.charAt(i) || cs.charAt(start + j) != search.charAt(j)) {
                 return false;
             }
         }
-        return true;
+        return i != j || cs.charAt(start + i) == search.charAt(i);
     }
 
     /**

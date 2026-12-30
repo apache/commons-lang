@@ -416,6 +416,29 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         assertRegionMatchesParity("\uD801\uDC00", true, 0, "\uD801\uDC29", 0, 2);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "a", "ab", "abc", "abcd" })
+    void testSearchMatchesEachCharacterOnce(final String text) {
+        final CountingSequence input = new CountingSequence(text);
+        final CountingSequence search = new CountingSequence(text);
+        assertEquals(0, CharSequenceUtils.indexOf(input, search, 0));
+        assertEquals(text.length(), input.reads);
+        assertEquals(text.length(), search.reads);
+        input.reads = 0;
+        search.reads = 0;
+        assertEquals(0, CharSequenceUtils.lastIndexOf(input, search, 0));
+        assertEquals(text.length(), input.reads);
+        assertEquals(text.length(), search.reads);
+    }
+
+    @Test
+    void testSearchMatchesSingleCharacterAfterBoundedPrefix() {
+        final String text = StringUtils.repeat('a', CharSequenceUtils.TO_STRING_LIMIT) + "b";
+        final CountingSequence search = new CountingSequence(text);
+        assertEquals(1, CharSequenceUtils.indexOf("x" + text, search, 0));
+        assertEquals(text.length(), search.reads);
+    }
+
     @Test
     void testSearchOddLengthAfterPrefix() {
         // After matching 'a', the middle character of the remaining three must still be checked.
@@ -425,8 +448,6 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         input.reads = 0;
         assertEquals(-1, CharSequenceUtils.lastIndexOf(input, "abXd", 0));
         assertTrue(input.reads <= input.length());
-        assertEquals(0, CharSequenceUtils.indexOf(input, "abcd", 0));
-        assertEquals(0, CharSequenceUtils.lastIndexOf(input, "abcd", 0));
     }
 
     @Test
