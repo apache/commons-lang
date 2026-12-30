@@ -20,7 +20,6 @@ package org.apache.commons.lang3;
 import static org.apache.commons.lang3.StringUtils.INDEX_NOT_FOUND;
 
 import org.apache.commons.lang3.builder.AbstractSupplier;
-import org.apache.commons.lang3.function.ToBooleanBiFunction;
 
 /**
  * String operations where you choose case-sensitive {@link #CS} versus case-insensitive {@link #CI} through a singleton instance.
@@ -234,30 +233,6 @@ public abstract class Strings {
      */
     public static final Builder builder() {
         return new Builder();
-    }
-
-    /**
-     * Tests if the CharSequence contains any of the CharSequences in the given array.
-     *
-     * <p>
-     * A {@code null} {@code cs} CharSequence will return {@code false}. A {@code null} or zero length search array will return {@code false}.
-     * </p>
-     *
-     * @param cs                  The CharSequence to check, may be null
-     * @param searchCharSequences The array of CharSequences to search for, may be null. Individual CharSequences may be null as well.
-     * @return {@code true} if any of the search CharSequences are found, {@code false} otherwise
-     */
-    private static boolean containsAny(final ToBooleanBiFunction<CharSequence, CharSequence> test, final CharSequence cs,
-            final CharSequence... searchCharSequences) {
-        if (StringUtils.isEmpty(cs) || ArrayUtils.isEmpty(searchCharSequences)) {
-            return false;
-        }
-        for (final CharSequence searchCharSequence : searchCharSequences) {
-            if (test.applyAsBoolean(cs, searchCharSequence)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
@@ -511,7 +486,8 @@ public abstract class Strings {
      * Tests if the CharSequence contains any of the CharSequences in the given array.
      *
      * <p>
-     * A {@code null} {@code cs} CharSequence will return {@code false}. A {@code null} or zero length search array will return {@code false}.
+     * Returns {@code false} if the input or the search array is {@code null} or empty.
+     * Ignores {@code null} elements in the search array. An empty search sequence matches any non-empty input.
      * </p>
      *
      * <p>
@@ -521,6 +497,8 @@ public abstract class Strings {
      * <pre>
      * Strings.CS.containsAny(null, *)            = false
      * Strings.CS.containsAny("", *)              = false
+     * Strings.CS.containsAny("", "")             = false
+     * Strings.CS.containsAny("abc", "")          = true
      * Strings.CS.containsAny(*, null)            = false
      * Strings.CS.containsAny(*, [])              = false
      * Strings.CS.containsAny("abcd", "ab", null) = true
@@ -534,6 +512,8 @@ public abstract class Strings {
      * <pre>
      * Strings.CI.containsAny(null, *)            = false
      * Strings.CI.containsAny("", *)              = false
+     * Strings.CI.containsAny("", "")             = false
+     * Strings.CI.containsAny("abc", "")          = true
      * Strings.CI.containsAny(*, null)            = false
      * Strings.CI.containsAny(*, [])              = false
      * Strings.CI.containsAny("abcd", "ab", null) = true
@@ -544,11 +524,19 @@ public abstract class Strings {
      * </pre>
      *
      * @param cs                  The CharSequence to check, may be null
-     * @param searchCharSequences The array of CharSequences to search for, may be null. Individual CharSequences may be null as well.
-     * @return {@code true} if any of the search CharSequences are found, {@code false} otherwise
+     * @param searchCharSequences The array of search sequences, which may be null, empty or contain {@code null} elements.
+     * @return {@code true} if the input is non-empty and contains at least one search sequence, {@code false} otherwise.
      */
     public boolean containsAny(final CharSequence cs, final CharSequence... searchCharSequences) {
-        return containsAny(this::contains, cs, searchCharSequences);
+        if (StringUtils.isEmpty(cs) || ArrayUtils.isEmpty(searchCharSequences)) {
+            return false;
+        }
+        for (final CharSequence searchCharSequence : searchCharSequences) {
+            if (contains(cs, searchCharSequence)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

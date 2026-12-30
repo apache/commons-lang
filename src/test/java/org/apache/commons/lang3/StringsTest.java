@@ -170,6 +170,19 @@ class StringsTest extends AbstractLangTest {
 
     @ParameterizedTest
     @MethodSource("stringsFactory")
+    void testContainsAny(final Strings strings) {
+        assertFalse(strings.containsAny(null, ""));
+        assertFalse(strings.containsAny("", ""));
+        assertFalse(strings.containsAny("abc", (CharSequence[]) null));
+        assertFalse(strings.containsAny("abc"));
+        assertFalse(strings.containsAny("abc", (CharSequence) null));
+        assertTrue(strings.containsAny("abc", null, ""));
+        assertTrue(strings.containsAny("abc", "x", null, new StringBuilder("bc")));
+        assertEquals(!strings.isCaseSensitive(), strings.containsAny("abc", "x", "BC"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("stringsFactory")
     void testEqualsCharSequence(final Strings strings) {
         final CharSequence nullCharSequence = null;
         assertTrue(strings.equals(nullCharSequence, nullCharSequence));
