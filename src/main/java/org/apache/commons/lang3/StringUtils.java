@@ -1142,19 +1142,19 @@ public class StringUtils {
      * </p>
      *
      * <pre>
-     * StringUtils.containsAny(null, *)                  = false
-     * StringUtils.containsAny("", *)                    = false
-     * StringUtils.containsAny(*, null)                  = false
-     * StringUtils.containsAny(*, [])                    = false
-     * StringUtils.containsAny("zzabyycdxx", 'z', 'a')   = true
-     * StringUtils.containsAny("zzabyycdxx", 'b', 'y')   = true
-     * StringUtils.containsAny("zzabyycdxx", 'z', 'y')   = true
-     * StringUtils.containsAny("aba", 'z])               = false
+     * StringUtils.containsAny(null, 'a')              = false
+     * StringUtils.containsAny("", 'a')                = false
+     * StringUtils.containsAny("ab", (char[]) null)    = false
+     * StringUtils.containsAny("ab", new char[0])      = false
+     * StringUtils.containsAny("zzabyycdxx", 'z', 'a') = true
+     * StringUtils.containsAny("zzabyycdxx", 'b', 'y') = true
+     * StringUtils.containsAny("zzabyycdxx", 'z', 'y') = true
+     * StringUtils.containsAny("aba", 'z')             = false
      * </pre>
      *
      * @param cs          The CharSequence to check, may be null.
      * @param searchChars The chars to search for, may be null.
-     * @return The {@code true} if any of the chars are found, {@code false} if no match or null input.
+     * @return {@code true} if any of the search characters are found, {@code false} otherwise.
      * @since 2.4
      * @since 3.0 Changed signature from containsAny(String, char[]) to containsAny(CharSequence, char...)
      */
@@ -1291,15 +1291,14 @@ public class StringUtils {
      * Tests that the CharSequence does not contain certain characters.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code true}. A {@code null} invalid character array will return {@code true}. An empty CharSequence (length()=0)
-     * always returns true.
+     * Returns {@code true} if either input is {@code null} or empty.
      * </p>
      *
      * <pre>
-     * StringUtils.containsNone(null, *)               = true
-     * StringUtils.containsNone(*, null)               = true
-     * StringUtils.containsNone("", *)                 = true
-     * StringUtils.containsNone("ab", '')              = true
+     * StringUtils.containsNone(null, 'x')             = true
+     * StringUtils.containsNone("ab", (char[]) null)   = true
+     * StringUtils.containsNone("", 'x')               = true
+     * StringUtils.containsNone("ab", new char[0])     = true
      * StringUtils.containsNone("abab", 'x', 'y', 'z') = true
      * StringUtils.containsNone("ab1", 'x', 'y', 'z')  = true
      * StringUtils.containsNone("abz", 'x', 'y', 'z')  = false
@@ -1307,7 +1306,7 @@ public class StringUtils {
      *
      * @param cs          The CharSequence to check, may be null.
      * @param searchChars An array of invalid chars, may be null.
-     * @return true if it contains none of the invalid chars, or is null.
+     * @return {@code true} if either input is {@code null} or no invalid character is found, {@code false} otherwise.
      * @since 2.0
      * @since 3.0 Changed signature from containsNone(String, char[]) to containsNone(CharSequence, char...)
      */
@@ -1347,23 +1346,22 @@ public class StringUtils {
      * Tests if the CharSequence contains only certain characters.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code false}. A {@code null} valid character array will return {@code false}. An empty CharSequence (length()=0)
-     * always returns {@code true}.
+     * Returns {@code false} if either input is {@code null}. Otherwise, returns {@code true} if {@code cs} is empty.
      * </p>
      *
      * <pre>
-     * StringUtils.containsOnly(null, *)               = false
-     * StringUtils.containsOnly(*, null)               = false
-     * StringUtils.containsOnly("", *)                 = true
-     * StringUtils.containsOnly("ab", '')              = false
+     * StringUtils.containsOnly(null, 'a')             = false
+     * StringUtils.containsOnly("", (char[]) null)     = false
+     * StringUtils.containsOnly("", new char[0])       = true
+     * StringUtils.containsOnly("ab", new char[0])     = false
      * StringUtils.containsOnly("abab", 'a', 'b', 'c') = true
      * StringUtils.containsOnly("ab1", 'a', 'b', 'c')  = false
      * StringUtils.containsOnly("abz", 'a', 'b', 'c')  = false
      * </pre>
      *
-     * @param cs    The String to check, may be null.
+     * @param cs    The CharSequence to check, may be null.
      * @param valid An array of valid chars, may be null.
-     * @return true if it only contains valid chars and is non-null.
+     * @return {@code true} if both inputs are non-null and {@code cs} contains only valid characters, {@code false} otherwise.
      * @since 3.0 Changed signature from containsOnly(String, char[]) to containsOnly(CharSequence, char...)
      */
     public static boolean containsOnly(final CharSequence cs, final char... valid) {
@@ -1384,23 +1382,22 @@ public class StringUtils {
      * Tests if the CharSequence contains only certain characters.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code false}. A {@code null} valid character String will return {@code false}. An empty String (length()=0)
-     * always returns {@code true}.
+     * Returns {@code false} if either input is {@code null}. Otherwise, returns {@code true} if {@code cs} is empty.
      * </p>
      *
      * <pre>
-     * StringUtils.containsOnly(null, *)       = false
-     * StringUtils.containsOnly(*, null)       = false
-     * StringUtils.containsOnly("", *)         = true
-     * StringUtils.containsOnly("ab", "")      = false
-     * StringUtils.containsOnly("abab", "abc") = true
-     * StringUtils.containsOnly("ab1", "abc")  = false
-     * StringUtils.containsOnly("abz", "abc")  = false
+     * StringUtils.containsOnly(null, "a")         = false
+     * StringUtils.containsOnly("", (String) null) = false
+     * StringUtils.containsOnly("", "")            = true
+     * StringUtils.containsOnly("ab", "")          = false
+     * StringUtils.containsOnly("abab", "abc")     = true
+     * StringUtils.containsOnly("ab1", "abc")      = false
+     * StringUtils.containsOnly("abz", "abc")      = false
      * </pre>
      *
      * @param cs         The CharSequence to check, may be null.
      * @param validChars A String of valid chars, may be null.
-     * @return true if it only contains valid chars and is non-null.
+     * @return {@code true} if both inputs are non-null and {@code cs} contains only valid characters, {@code false} otherwise.
      * @since 2.0
      * @since 3.0 Changed signature from containsOnly(String, String) to containsOnly(CharSequence, String)
      */
@@ -2956,30 +2953,27 @@ public class StringUtils {
     }
 
     /**
-     * Searches a CharSequence for the first index of a character not in the given set of characters.
+     * Finds the index of the first Unicode code point in {@code cs} that is absent from {@code searchChars}.
      *
      * <p>
-     * Finds the smallest index {@code i} in {@code cs} such that
-     * (cs.codePointAt(i) ∉ { x ∈ codepoints(searchChars) }).
-     * </p>
-     *
-     * <p>
-     * A {@code null} CharSequence will return {@code -1}. A {@code null} or zero length search array will return {@code -1}.
+     * Surrogate pairs are compared as single code points. An unpaired surrogate matches only the same unpaired surrogate.
      * </p>
      *
      * <pre>
-     * StringUtils.indexOfAnyBut(null, *)                              = -1
-     * StringUtils.indexOfAnyBut("", *)                                = -1
-     * StringUtils.indexOfAnyBut(*, null)                              = -1
-     * StringUtils.indexOfAnyBut(*, [])                                = -1
-     * StringUtils.indexOfAnyBut("zzabyycdxx", new char[] {'z', 'a'} ) = 3
-     * StringUtils.indexOfAnyBut("aba", new char[] {'z'} )             = 0
-     * StringUtils.indexOfAnyBut("aba", new char[] {'a', 'b'} )        = -1
+     * StringUtils.indexOfAnyBut(null, 'a')                 = -1
+     * StringUtils.indexOfAnyBut("", 'a')                   = -1
+     * StringUtils.indexOfAnyBut("ab", (char[]) null)       = -1
+     * StringUtils.indexOfAnyBut("ab", new char[0])         = -1
+     * StringUtils.indexOfAnyBut("zzabyycdxx", 'z', 'a')    = 3
+     * StringUtils.indexOfAnyBut("aba", 'z')                = 0
+     * StringUtils.indexOfAnyBut("aba", 'a', 'b')           = -1
+     * StringUtils.indexOfAnyBut("😀x", "😀".toCharArray()) = 2
      * </pre>
      *
      * @param cs          The CharSequence to check, may be null.
      * @param searchChars The chars to search for, may be null.
-     * @return The index of any of the chars, -1 if no match or null input.
+     * @return The UTF-16 index of the first code point in {@code cs} absent from {@code searchChars}, or {@code -1} if there is no such code point or
+     *         either input is {@code null} or empty.
      * @since 2.0
      * @since 3.0 Changed signature from indexOfAnyBut(String, char[]) to indexOfAnyBut(CharSequence, char...)
      */
@@ -2991,30 +2985,26 @@ public class StringUtils {
     }
 
     /**
-     * Searches a CharSequence for the first index of a character not in the given set of characters.
+     * Finds the index of the first Unicode code point in {@code seq} that is absent from {@code searchChars}.
      *
      * <p>
-     * Finds the smallest index {@code i} in {@code seq} such that
-     * (seq.codePointAt(i) ∉ { x ∈ codepoints(searchChars) }).
-     * </p>
-     *
-     * <p>
-     * A {@code null} CharSequence will return {@code -1}. A {@code null} or empty search string will return {@code -1}.
+     * Surrogate pairs are compared as single code points. An unpaired surrogate matches only the same unpaired surrogate.
      * </p>
      *
      * <pre>
-     * StringUtils.indexOfAnyBut(null, *)            = -1
-     * StringUtils.indexOfAnyBut("", *)              = -1
-     * StringUtils.indexOfAnyBut(*, null)            = -1
-     * StringUtils.indexOfAnyBut(*, "")              = -1
-     * StringUtils.indexOfAnyBut("zzabyycdxx", "za") = 3
-     * StringUtils.indexOfAnyBut("zzabyycdxx", "")   = -1
-     * StringUtils.indexOfAnyBut("aba", "ab")        = -1
+     * StringUtils.indexOfAnyBut(null, "a")                 = -1
+     * StringUtils.indexOfAnyBut("", "a")                   = -1
+     * StringUtils.indexOfAnyBut("ab", (CharSequence) null) = -1
+     * StringUtils.indexOfAnyBut("ab", "")                  = -1
+     * StringUtils.indexOfAnyBut("zzabyycdxx", "za")        = 3
+     * StringUtils.indexOfAnyBut("aba", "ab")               = -1
+     * StringUtils.indexOfAnyBut("😀x", "😀")               = 2
      * </pre>
      *
      * @param seq         The CharSequence to check, may be null.
      * @param searchChars The chars to search for, may be null.
-     * @return The index of any of the chars, -1 if no match or null input.
+     * @return The UTF-16 index of the first code point in {@code seq} absent from {@code searchChars}, or {@code -1} if there is no such code point or
+     *         either input is {@code null} or empty.
      * @since 2.0
      * @since 3.0 Changed signature from indexOfAnyBut(String, String) to indexOfAnyBut(CharSequence, CharSequence)
      */
@@ -4520,26 +4510,28 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided {@link List} into a single String containing the provided list of elements.
+     * Joins the elements in the specified range of the list into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented by empty strings.
+     * The separator appears only between elements. Null elements and empty strings are represented by empty strings.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)               = null
-     * StringUtils.join([], *)                 = ""
-     * StringUtils.join([null], *)             = ""
-     * StringUtils.join(["a", "b", "c"], ';')  = "a;b;c"
-     * StringUtils.join(["a", "b", "c"], null) = "abc"
-     * StringUtils.join([null, "", "a"], ';')  = ";;a"
+     * StringUtils.join((List&lt;?&gt;) null, ';', 0, 0)                  = null
+     * StringUtils.join(Collections.emptyList(), ';', 0, 0)         = ""
+     * StringUtils.join(Collections.singletonList(null), ';', 0, 1) = ""
+     * StringUtils.join(Arrays.asList("a", "b", "c"), ';', 0, 3)    = "a;b;c"
+     * StringUtils.join(Arrays.asList("a", "b", "c"), ';', 1, 3)    = "b;c"
+     * StringUtils.join(Arrays.asList("a", "b", "c"), ';', 1, 2)    = "b"
+     * StringUtils.join(Arrays.asList("a", "b", "c"), ';', 2, 2)    = ""
+     * StringUtils.join(Arrays.asList(null, "", "a"), ';', 0, 3)    = ";;a"
      * </pre>
      *
      * @param list       The {@link List} of values to join together, may be null.
      * @param separator  The separator character to use.
-     * @param startIndex The first index to start joining from.
-     * @param endIndex   The index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null list input; or the empty string if {@code endIndex <= startIndex}.
+     * @param startIndex The start index, inclusive.
+     * @param endIndex   The end index, exclusive.
+     * @return The joined String, {@code null} if the list is {@code null}, or the empty String if {@code endIndex <= startIndex}.
      * @throws IndexOutOfBoundsException Thrown if the list is non-null, {@code endIndex > startIndex}, and
      *         either {@code startIndex < 0} or {@code endIndex > list.size()}.
      * @since 3.8
@@ -4556,26 +4548,31 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided {@link List} into a single String containing the provided list of elements.
+     * Joins the elements in the specified range of the list into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented by empty strings.
+     * The separator appears only between elements. Null elements and empty strings are represented by empty strings.
+     * A {@code null} separator is treated as an empty String.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)               = null
-     * StringUtils.join([], *)                 = ""
-     * StringUtils.join([null], *)             = ""
-     * StringUtils.join(["a", "b", "c"], ';')  = "a;b;c"
-     * StringUtils.join(["a", "b", "c"], null) = "abc"
-     * StringUtils.join([null, "", "a"], ';')  = ";;a"
+     * StringUtils.join((List&lt;?&gt;) null, "--", 0, 0)                  = null
+     * StringUtils.join(Collections.emptyList(), "--", 0, 0)         = ""
+     * StringUtils.join(Collections.singletonList(null), "--", 0, 1) = ""
+     * StringUtils.join(Arrays.asList("a", "b", "c"), "--", 0, 3)    = "a--b--c"
+     * StringUtils.join(Arrays.asList("a", "b", "c"), "--", 1, 3)    = "b--c"
+     * StringUtils.join(Arrays.asList("a", "b", "c"), "--", 1, 2)    = "b"
+     * StringUtils.join(Arrays.asList("a", "b", "c"), "--", 2, 2)    = ""
+     * StringUtils.join(Arrays.asList("a", "b", "c"), null, 0, 3)    = "abc"
+     * StringUtils.join(Arrays.asList("a", "b", "c"), "", 0, 3)      = "abc"
+     * StringUtils.join(Arrays.asList(null, "", "a"), ",", 0, 3)     = ",,a"
      * </pre>
      *
      * @param list       The {@link List} of values to join together, may be null.
-     * @param separator  The separator character to use.
-     * @param startIndex The first index to start joining from.
-     * @param endIndex   The index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null list input; or the empty string if {@code endIndex <= startIndex}.
+     * @param separator  The separator String, with {@code null} treated as an empty String.
+     * @param startIndex The start index, inclusive.
+     * @param endIndex   The end index, exclusive.
+     * @return The joined String, {@code null} if the list is {@code null}, or the empty String if {@code endIndex <= startIndex}.
      * @throws IndexOutOfBoundsException Thrown if the list is non-null, {@code endIndex > startIndex}, and
      *         either {@code startIndex < 0} or {@code endIndex > list.size()}.
      * @since 3.8
@@ -4667,19 +4664,18 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided array into a single String containing the provided list of elements.
+     * Joins the elements of the array into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented by empty strings.
+     * The delimiter appears only between elements. Null elements and empty strings are represented by empty strings.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)               = null
-     * StringUtils.join([], *)                 = ""
-     * StringUtils.join([null], *)             = ""
-     * StringUtils.join(["a", "b", "c"], ';')  = "a;b;c"
-     * StringUtils.join(["a", "b", "c"], null) = "abc"
-     * StringUtils.join([null, "", "a"], ';')  = ";;a"
+     * StringUtils.join((Object[]) null, ';')                = null
+     * StringUtils.join(new Object[0], ';')                  = ""
+     * StringUtils.join(new Object[] { null }, ';')          = ""
+     * StringUtils.join(new Object[] { "a", "b", "c" }, ';') = "a;b;c"
+     * StringUtils.join(new Object[] { null, "", "a" }, ';') = ";;a"
      * </pre>
      *
      * @param array     The array of values to join together, may be null.
@@ -4695,27 +4691,30 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided array into a single String containing the provided list of elements.
+     * Joins the elements in the specified range of the array into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented by empty strings.
+     * The delimiter appears only between elements. Null elements and empty strings are represented by empty strings.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)               = null
-     * StringUtils.join([], *)                 = ""
-     * StringUtils.join([null], *)             = ""
-     * StringUtils.join(["a", "b", "c"], ';')  = "a;b;c"
-     * StringUtils.join(["a", "b", "c"], null) = "abc"
-     * StringUtils.join([null, "", "a"], ';')  = ";;a"
+     * StringUtils.join((Object[]) null, ';', 0, 0)                = null
+     * StringUtils.join(new Object[0], ';', 0, 0)                  = ""
+     * StringUtils.join(new Object[] { null }, ';', 0, 1)          = ""
+     * StringUtils.join(new Object[] { "a", "b", "c" }, ';', 0, 3) = "a;b;c"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, ';', 1, 3) = "b;c"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, ';', 1, 2) = "b"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, ';', 2, 2) = ""
+     * StringUtils.join(new Object[] { "a", "b", "c" }, ';', 1, 5) = "b;c"
+     * StringUtils.join(new Object[] { null, "", "a" }, ';', 0, 3) = ";;a"
      * </pre>
      *
      * @param array      The array of values to join together, may be null.
      * @param delimiter  The separator character to use.
-     * @param startIndex The first index to start joining from.
-     * @param endIndex   The index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     *         Otherwise, at most {@code endIndex - startIndex} entries are joined, limited by the number of entries remaining in the array.
+     * @param startIndex The start index, inclusive.
+     * @param endIndex   The end index, exclusive.
+     * @return The joined String, {@code null} if the array is {@code null}, or the empty String if {@code startIndex >= 0} and {@code endIndex <= startIndex}.
+     *         If the end index exceeds the array length, only the remaining elements are joined.
      * @throws IllegalArgumentException Thrown if the array is non-null and {@code startIndex < 0}.
      * @since 2.0
      */
@@ -4724,25 +4723,25 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided array into a single String containing the provided list of elements.
+     * Joins the elements of the array into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. A {@code null} separator is the same as an empty String (""). Null objects or empty strings within the
-     * array are represented by empty strings.
+     * The delimiter appears only between elements. Null elements and empty strings are represented by empty strings.
+     * A {@code null} delimiter is treated as an empty String.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)                = null
-     * StringUtils.join([], *)                  = ""
-     * StringUtils.join([null], *)              = ""
-     * StringUtils.join(["a", "b", "c"], "--")  = "a--b--c"
-     * StringUtils.join(["a", "b", "c"], null)  = "abc"
-     * StringUtils.join(["a", "b", "c"], "")    = "abc"
-     * StringUtils.join([null, "", "a"], ',')   = ",,a"
+     * StringUtils.join((Object[]) null, "--")                = null
+     * StringUtils.join(new Object[0], "--")                  = ""
+     * StringUtils.join(new Object[] { null }, "--")          = ""
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "--") = "a--b--c"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, null) = "abc"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "")   = "abc"
+     * StringUtils.join(new Object[] { null, "", "a" }, ",")  = ",,a"
      * </pre>
      *
      * @param array     The array of values to join together, may be null.
-     * @param delimiter The separator character to use, null treated as "".
+     * @param delimiter The separator String, with {@code null} treated as an empty String.
      * @return The joined String, {@code null} if null array input.
      */
     public static String join(final Object[] array, final String delimiter) {
@@ -4750,32 +4749,33 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided array into a single String containing the provided list of elements.
+     * Joins the elements in the specified range of the array into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. A {@code null} separator is the same as an empty String (""). Null objects or empty strings within the
-     * array are represented by empty strings.
+     * The delimiter appears only between elements. Null elements and empty strings are represented by empty strings.
+     * A {@code null} delimiter is treated as an empty String.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *, *, *)                = null
-     * StringUtils.join([], *, *, *)                  = ""
-     * StringUtils.join([null], *, *, *)              = ""
-     * StringUtils.join(["a", "b", "c"], "--", 0, 3)  = "a--b--c"
-     * StringUtils.join(["a", "b", "c"], "--", 1, 3)  = "b--c"
-     * StringUtils.join(["a", "b", "c"], "--", 2, 3)  = "c"
-     * StringUtils.join(["a", "b", "c"], "--", 2, 2)  = ""
-     * StringUtils.join(["a", "b", "c"], null, 0, 3)  = "abc"
-     * StringUtils.join(["a", "b", "c"], "", 0, 3)    = "abc"
-     * StringUtils.join([null, "", "a"], ',', 0, 3)   = ",,a"
+     * StringUtils.join((Object[]) null, "--", 0, 0)                = null
+     * StringUtils.join(new Object[0], "--", 0, 0)                  = ""
+     * StringUtils.join(new Object[] { null }, "--", 0, 1)          = ""
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "--", 0, 3) = "a--b--c"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "--", 1, 3) = "b--c"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "--", 1, 2) = "b"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "--", 2, 2) = ""
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "--", 1, 5) = "b--c"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, null, 0, 3) = "abc"
+     * StringUtils.join(new Object[] { "a", "b", "c" }, "", 0, 3)   = "abc"
+     * StringUtils.join(new Object[] { null, "", "a" }, ",", 0, 3)  = ",,a"
      * </pre>
      *
      * @param array      The array of values to join together, may be null.
-     * @param delimiter  The separator character to use, null treated as "".
-     * @param startIndex The first index to start joining from.
-     * @param endIndex   The index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     *         Otherwise, at most {@code endIndex - startIndex} entries are joined, limited by the number of entries remaining in the array.
+     * @param delimiter  The separator String, with {@code null} treated as an empty String.
+     * @param startIndex The start index, inclusive.
+     * @param endIndex   The end index, exclusive.
+     * @return The joined String, {@code null} if the array is {@code null}, or the empty String if {@code startIndex >= 0} and {@code endIndex <= startIndex}.
+     *         If the end index exceeds the array length, only the remaining elements are joined.
      * @throws IllegalArgumentException Thrown if the array is non-null and {@code startIndex < 0}.
      */
     public static String join(final Object[] array, final String delimiter, final int startIndex, final int endIndex) {
