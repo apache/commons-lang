@@ -107,6 +107,10 @@ public class CharSequenceUtils {
                 if (matchesAfterPrefix(cs, searchChar, len2, i, TO_STRING_LIMIT)) {
                     return i;
                 }
+                if (i == max) {
+                    // No later prefix can leave room for the full search sequence.
+                    break;
+                }
             }
             return INDEX_NOT_FOUND;
         }

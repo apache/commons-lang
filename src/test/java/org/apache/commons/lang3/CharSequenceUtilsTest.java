@@ -254,6 +254,20 @@ class CharSequenceUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testIndexOfLastCandidateWithOverlappingPrefixes() {
+        final String prefix = StringUtils.repeat('a', CharSequenceUtils.TO_STRING_LIMIT);
+        final String tail = StringUtils.repeat('z', 1024);
+        final String text = "x" + prefix + "ab" + tail;
+        final StringBuilder match = new StringBuilder(prefix).append('b').append(tail);
+        final StringBuilder miss = new StringBuilder(prefix).append('c').append(tail);
+        for (final CharSequence input : new CharSequence[] { text, new StringBuilder(text), new StringBuffer(text) }) {
+            // The prefixes at indices 1 and 2 overlap. Only the second can match, and it is the last possible start.
+            assertEquals(2, CharSequenceUtils.indexOf(input, match, 1));
+            assertEquals(-1, CharSequenceUtils.indexOf(input, miss, 1));
+        }
+    }
+
+    @Test
     void testIndexOfSingleCandidate() {
         final String run = StringUtils.repeat('a', CharSequenceUtils.TO_STRING_LIMIT);
         final String text = "x" + run + "b";
