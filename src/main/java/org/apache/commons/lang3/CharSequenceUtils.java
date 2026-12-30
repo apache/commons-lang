@@ -203,8 +203,11 @@ public class CharSequenceUtils {
      * @return The index where the search sequence was found.
      */
     static int lastIndexOf(final CharSequence cs, final CharSequence searchChar, int start) {
-        if (searchChar == null || cs == null) {
+        if (searchChar == null || cs == null || start < 0) {
             return NOT_FOUND;
+        }
+        if (cs == searchChar) {
+            return 0;
         }
         if (searchChar instanceof String) {
             if (cs instanceof String) {
@@ -225,7 +228,7 @@ public class CharSequenceUtils {
             start = len1;
         }
 
-        if (start < 0 || len2 > len1) {
+        if (len2 > len1) {
             return NOT_FOUND;
         }
 

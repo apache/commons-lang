@@ -209,6 +209,17 @@ class StringsOverflowTest extends AbstractLangTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 1, CharSequenceUtils.TO_STRING_LIMIT + 1 })
+    void testLastIndexOfSelfDoesNotReadCharacters(final int length) {
+        final RepeatedCharSequence input = new RepeatedCharSequence(length);
+        assertEquals(-1, Strings.CS.lastIndexOf(input, input, -1));
+        assertEquals(0, Strings.CS.lastIndexOf(input, input, 0));
+        assertEquals(0, Strings.CS.lastIndexOf(input, input));
+        assertEquals(0, Strings.CS.lastIndexOf(input, input, Integer.MAX_VALUE));
+        assertEquals(0, input.charAtCalls);
+    }
+
     @Test
     void testSearchLongerThanMaximumLengthInput() {
         final CharSequence input = new RepeatedCharSequence(Integer.MAX_VALUE - 1);
