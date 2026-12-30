@@ -728,7 +728,10 @@ public class StringUtils {
         if (startIndex < 0) {
             throw new ArrayIndexOutOfBoundsException(startIndex);
         }
-        if (endIndex > length) {
+        // An empty range joins nothing, even if it lies past the end of the array,
+        // matching the Object[] overload and the documented empty-string result
+        // when endIndex <= startIndex.
+        if (endIndex > startIndex && endIndex > length) {
             throw new ArrayIndexOutOfBoundsException(endIndex);
         }
     }

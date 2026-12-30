@@ -1351,6 +1351,24 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("b--c", StringUtils.join(array, "--", 1, 3));
     }
 
+    @Test
+    void testJoinEmptyRangePastEndOfArray() {
+        // An empty range past the end of the array joins nothing, for every overload.
+        final String[] array = { "a", "b", "c" };
+        assertEquals("", StringUtils.join(array, "--", 5, 5));
+        assertEquals("", StringUtils.join(new boolean[] { true, false, true }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new byte[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new char[] { 'a', 'b', 'c' }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new double[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new float[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new int[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new long[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new short[] { 1, 2, 3 }, ';', 5, 5));
+        // A non-empty range past the end of the array is still rejected.
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> StringUtils.join(new int[] { 1, 2, 3 }, ';', 0, 5));
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> StringUtils.join(new int[] { 1, 2, 3 }, ';', -1, -1));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {",", ";", Supplementary.CharU20000, Supplementary.CharU20001})
     void testJoinWith(final String delimiter) {
