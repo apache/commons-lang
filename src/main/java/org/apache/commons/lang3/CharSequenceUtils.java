@@ -185,16 +185,9 @@ public class CharSequenceUtils {
         if (cs == searchChar) {
             return 0;
         }
-        if (searchChar instanceof String) {
-            if (cs instanceof String) {
-                return ((String) cs).lastIndexOf((String) searchChar, start);
-            }
-            if (cs instanceof StringBuilder) {
-                return ((StringBuilder) cs).lastIndexOf((String) searchChar, start);
-            }
-            if (cs instanceof StringBuffer) {
-                return ((StringBuffer) cs).lastIndexOf((String) searchChar, start);
-            }
+        final boolean supportsStringSearch = cs instanceof String || cs instanceof StringBuilder || cs instanceof StringBuffer;
+        if (supportsStringSearch && searchChar instanceof String) {
+            return lastIndexOfString(cs, (String) searchChar, start);
         }
 
         final int len1 = cs.length();
@@ -212,16 +205,8 @@ public class CharSequenceUtils {
             return start;
         }
 
-        if (len2 <= TO_STRING_LIMIT) {
-            if (cs instanceof String) {
-                return ((String) cs).lastIndexOf(searchChar.toString(), start);
-            }
-            if (cs instanceof StringBuilder) {
-                return ((StringBuilder) cs).lastIndexOf(searchChar.toString(), start);
-            }
-            if (cs instanceof StringBuffer) {
-                return ((StringBuffer) cs).lastIndexOf(searchChar.toString(), start);
-            }
+        if (supportsStringSearch && len2 <= TO_STRING_LIMIT) {
+            return lastIndexOfString(cs, searchChar.toString(), start);
         }
 
         final char char0 = searchChar.charAt(0);
@@ -272,6 +257,24 @@ public class CharSequenceUtils {
             }
         }
         return INDEX_NOT_FOUND;
+    }
+
+    /**
+     * Searches a String, StringBuilder, or StringBuffer using its {@code lastIndexOf} method.
+     *
+     * @param cs The sequence to search.
+     * @param search The string to find.
+     * @param from The last candidate index.
+     * @return The last matching index, or -1 if there is no match.
+     */
+    private static int lastIndexOfString(final CharSequence cs, final String search, final int from) {
+        if (cs instanceof String) {
+            return ((String) cs).lastIndexOf(search, from);
+        }
+        if (cs instanceof StringBuilder) {
+            return ((StringBuilder) cs).lastIndexOf(search, from);
+        }
+        return ((StringBuffer) cs).lastIndexOf(search, from);
     }
 
     /**

@@ -210,6 +210,29 @@ class StringsOverflowTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
+    @MethodSource("longSearchInputs")
+    void testLastIndexOfAtStringConversionLimit(final CharSequence input) {
+        final int limit = CharSequenceUtils.TO_STRING_LIMIT;
+        final String run = StringUtils.repeat('a', limit);
+        final StringBuilder shortSearch = new StringBuilder(run);
+        assertEquals(limit + 2, Strings.CS.lastIndexOf(input, run));
+        assertEquals(limit + 2, Strings.CS.lastIndexOf(input, shortSearch));
+        assertEquals(0, Strings.CS.lastIndexOf(input, shortSearch, limit));
+        final CharSequence longSearch = new RepeatedCharSequence(limit + 1);
+        assertEquals(limit + 1, Strings.CS.lastIndexOf(input, longSearch));
+        assertEquals(-1, Strings.CS.lastIndexOf(input, longSearch, limit));
+    }
+
+    @Test
+    void testLastIndexOfAvoidsUnnecessaryConversion() {
+        final CharSequence search = new RepeatedCharSequence(2);
+        assertEquals(1, Strings.CS.lastIndexOf(new RepeatedCharSequence(3), search));
+        assertEquals(-1, Strings.CS.lastIndexOf("a", search));
+        assertEquals(-1, Strings.CS.lastIndexOf("aaa", search, -1));
+        assertEquals(3, Strings.CS.lastIndexOf("aaa", new RepeatedCharSequence(0), Integer.MAX_VALUE));
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = { 0, 1, CharSequenceUtils.TO_STRING_LIMIT + 1 })
     void testLastIndexOfSelfDoesNotReadCharacters(final int length) {
         final RepeatedCharSequence input = new RepeatedCharSequence(length);
