@@ -154,6 +154,21 @@ class StringsTest extends AbstractLangTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+        "abc, abc, 0, 0",
+        "a, B, 1, -1",
+        "ab, ABC, 1, -1",
+        "abc, abcd, -1, -1",
+        "É, é, -1, 0"
+    })
+    void testCompare(final String left, final String right, final int caseSensitiveSign, final int ignoreCaseSign) {
+        assertEquals(caseSensitiveSign, Integer.signum(Strings.CS.compare(left, right)));
+        assertEquals(-caseSensitiveSign, Integer.signum(Strings.CS.compare(right, left)));
+        assertEquals(ignoreCaseSign, Integer.signum(Strings.CI.compare(left, right)));
+        assertEquals(-ignoreCaseSign, Integer.signum(Strings.CI.compare(right, left)));
+    }
+
+    @ParameterizedTest
     @MethodSource("stringsFactory")
     void testEqualsCharSequence(final Strings strings) {
         final CharSequence nullCharSequence = null;

@@ -95,21 +95,6 @@ public abstract class Strings {
         }
 
         @Override
-        public int compare(final String s1, final String s2) {
-            if (s1 == s2) {
-                // Both null or same object
-                return 0;
-            }
-            if (s1 == null) {
-                return isNullIsLess() ? -1 : 1;
-            }
-            if (s2 == null) {
-                return isNullIsLess() ? 1 : -1;
-            }
-            return s1.compareToIgnoreCase(s2);
-        }
-
-        @Override
         public boolean contains(final CharSequence str, final CharSequence searchStr) {
             return indexOf(str, searchStr, 0) >= 0;
         }
@@ -187,21 +172,6 @@ public abstract class Strings {
 
         private CsStrings(final boolean nullIsLess) {
             super(false, nullIsLess);
-        }
-
-        @Override
-        public int compare(final String s1, final String s2) {
-            if (s1 == s2) {
-                // Both null or same object
-                return 0;
-            }
-            if (s1 == null) {
-                return isNullIsLess() ? -1 : 1;
-            }
-            if (s2 == null) {
-                return isNullIsLess() ? 1 : -1;
-            }
-            return s1.compareTo(s2);
         }
 
         @Override
@@ -484,7 +454,18 @@ public abstract class Strings {
      * @return &lt; 0, 0, &gt; 0, if {@code str1} is respectively less, equal or greater than {@code str2}
      * @see String#compareTo(String)
      */
-    public abstract int compare(String str1, String str2);
+    public int compare(final String str1, final String str2) {
+        if (str1 == str2) {
+            return 0;
+        }
+        if (str1 == null) {
+            return nullIsLess ? -1 : 1;
+        }
+        if (str2 == null) {
+            return nullIsLess ? 1 : -1;
+        }
+        return ignoreCase ? str1.compareToIgnoreCase(str2) : str1.compareTo(str2);
+    }
 
     /**
      * Tests if CharSequence contains a search CharSequence, handling {@code null}. This method uses {@link String#indexOf(String)} if possible.
@@ -877,15 +858,6 @@ public abstract class Strings {
      */
     public boolean isCaseSensitive() {
         return !ignoreCase;
-    }
-
-    /**
-     * Tests whether null is less when comparing.
-     *
-     * @return whether null is less when comparing.
-     */
-    boolean isNullIsLess() {
-        return nullIsLess;
     }
 
     /**
