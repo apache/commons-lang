@@ -2796,12 +2796,11 @@ public class StringUtils {
     }
 
     /**
-     * Find the first index of any of a set of potential substrings.
+     * Finds the earliest index of any substring in a set of potential substrings.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code -1}. A {@code null} or zero length search array will return {@code -1}. A {@code null} search array entry
-     * will be ignored, but a search array containing "" will return {@code 0} if {@code str} is not null. This method uses {@link String#indexOf(String)} if
-     * possible.
+     * Returns {@code -1} if {@code str} is {@code null} or the search array is {@code null} or empty. Ignores {@code null} entries.
+     * The search stops at the first match at index zero. An empty substring always matches there.
      * </p>
      *
      * <pre>
@@ -2831,22 +2830,20 @@ public class StringUtils {
         if (str == null || searchStrs == null) {
             return INDEX_NOT_FOUND;
         }
-        // String's can't have a MAX_VALUEth index.
-        int ret = Integer.MAX_VALUE;
-        int tmp;
+        int earliest = Integer.MAX_VALUE;
         for (final CharSequence search : searchStrs) {
             if (search == null) {
                 continue;
             }
-            tmp = CharSequenceUtils.indexOf(str, search, 0);
-            if (tmp == INDEX_NOT_FOUND) {
-                continue;
+            final int index = CharSequenceUtils.indexOf(str, search, 0);
+            if (index == 0) {
+                return 0;
             }
-            if (tmp < ret) {
-                ret = tmp;
+            if (index != INDEX_NOT_FOUND) {
+                earliest = Math.min(earliest, index);
             }
         }
-        return ret == Integer.MAX_VALUE ? INDEX_NOT_FOUND : ret;
+        return earliest == Integer.MAX_VALUE ? INDEX_NOT_FOUND : earliest;
     }
 
     /**
@@ -5027,9 +5024,8 @@ public class StringUtils {
      * Finds the latest index of any substring in a set of potential substrings.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code -1}. A {@code null} search array will return {@code -1}. A {@code null} or zero length search array entry
-     * will be ignored, but a search array containing "" will return the length of {@code str} if {@code str} is not null. This method uses
-     * {@link String#indexOf(String)} if possible
+     * Returns {@code -1} if {@code str} is {@code null} or the search array is {@code null} or empty. Ignores {@code null} entries.
+     * An empty substring matches at {@code str.length()}, the latest possible index, so the search stops there.
      * </p>
      *
      * <pre>
@@ -5040,7 +5036,7 @@ public class StringUtils {
      * StringUtils.lastIndexOfAny("zzabyycdxx", ["ab", "cd"]) = 6
      * StringUtils.lastIndexOfAny("zzabyycdxx", ["cd", "ab"]) = 6
      * StringUtils.lastIndexOfAny("zzabyycdxx", ["mn", "op"]) = -1
-     * StringUtils.lastIndexOfAny("zzabyycdxx", ["mn", "op"]) = -1
+     * StringUtils.lastIndexOfAny("zzabyycdxx", ["", "cd"])   = 10
      * StringUtils.lastIndexOfAny("zzabyycdxx", ["mn", ""])   = 10
      * </pre>
      *
@@ -5053,18 +5049,19 @@ public class StringUtils {
         if (str == null || searchStrs == null) {
             return INDEX_NOT_FOUND;
         }
-        int ret = INDEX_NOT_FOUND;
-        int tmp;
+        int latest = INDEX_NOT_FOUND;
         for (final CharSequence search : searchStrs) {
             if (search == null) {
                 continue;
             }
-            tmp = CharSequenceUtils.lastIndexOf(str, search, str.length());
-            if (tmp > ret) {
-                ret = tmp;
+            final int length = str.length();
+            final int index = CharSequenceUtils.lastIndexOf(str, search, length);
+            if (index == length) {
+                return length;
             }
+            latest = Math.max(latest, index);
         }
-        return ret;
+        return latest;
     }
 
     /**

@@ -261,6 +261,20 @@ class StringsOverflowTest extends AbstractLangTest {
     }
 
     @Test
+    void testStringUtilsIndexOfAnyStopsAtZero() {
+        final RepeatedCharSequence laterSearch = new RepeatedCharSequence(1);
+        assertEquals(0, StringUtils.indexOfAny(new RepeatedCharSequence(3), "a", laterSearch));
+        assertEquals(0, laterSearch.charAtCalls);
+    }
+
+    @Test
+    void testStringUtilsLastIndexOfAnyStopsAtLength() {
+        final RepeatedCharSequence input = new RepeatedCharSequence(Integer.MAX_VALUE);
+        assertEquals(input.length(), StringUtils.lastIndexOfAny(input, "", "a"));
+        assertEquals(0, input.charAtCalls);
+    }
+
+    @Test
     void testStringUtilsSkipsInputForEmptySearchChars() {
         final RepeatedCharSequence input = new RepeatedCharSequence(3);
         assertFalse(StringUtils.containsAny(input, ArrayUtils.EMPTY_CHAR_ARRAY));

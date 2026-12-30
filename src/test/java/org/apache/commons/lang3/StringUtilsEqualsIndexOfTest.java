@@ -502,6 +502,7 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(-1, StringUtils.indexOfAny(null, FOOBAR_SUB_ARRAY));
         assertEquals(-1, StringUtils.indexOfAny(FOOBAR, (String[]) null));
         assertEquals(2, StringUtils.indexOfAny(FOOBAR, FOOBAR_SUB_ARRAY));
+        assertEquals(1, StringUtils.indexOfAny(FOOBAR, BAR, null, "oo", "missing"));
         assertEquals(-1, StringUtils.indexOfAny(FOOBAR, new String[0]));
         assertEquals(-1, StringUtils.indexOfAny(null, new String[0]));
         assertEquals(-1, StringUtils.indexOfAny("", new String[0]));
@@ -751,6 +752,8 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(-1, StringUtils.lastIndexOfAny(FOOBAR, (CharSequence[]) null)); // ... varargs invocation
         assertEquals(-1, StringUtils.lastIndexOfAny(FOOBAR)); // Missing vararg
         assertEquals(3, StringUtils.lastIndexOfAny(FOOBAR, FOOBAR_SUB_ARRAY));
+        assertEquals(3, StringUtils.lastIndexOfAny(FOOBAR, BAR, null, "oo", "missing"));
+        assertEquals(FOOBAR.length(), StringUtils.lastIndexOfAny(FOOBAR, "r", null, new StringBuilder()));
         assertEquals(-1, StringUtils.lastIndexOfAny(FOOBAR, new String[0]));
         assertEquals(-1, StringUtils.lastIndexOfAny(null, new String[0]));
         assertEquals(-1, StringUtils.lastIndexOfAny("", new String[0]));
