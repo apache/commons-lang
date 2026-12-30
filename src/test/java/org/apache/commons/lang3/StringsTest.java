@@ -20,6 +20,7 @@ package org.apache.commons.lang3;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.stream.Stream;
@@ -192,5 +193,21 @@ class StringsTest extends AbstractLangTest {
     @Test
     void testRemoveStartRepeatedPrefixIgnoreCase() {
         assertEquals("pre-name", Strings.CI.removeStart("PRE-pre-name", "pre-"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("stringsFactory")
+    void testReplaceEntireInput(final Strings strings) {
+        final String text = "Abc";
+        final String search = strings.isCaseSensitive() ? "Abc" : "ABC";
+        final String replacement = "replacement";
+        // A full match can reuse the replacement without allocating a builder or copying its contents.
+        assertSame(replacement, strings.replace(text, search, replacement));
+        assertSame(replacement, strings.replaceOnce(text, search, replacement));
+        assertSame("x", strings.replace(text, search, "x", 2));
+        assertEquals("", strings.remove(text, search));
+        assertEquals(text, strings.replace(text, search, replacement, 0));
+        assertEquals(text, strings.replace(text, search, null));
+        assertEquals(text, strings.replace(text, "Abd", replacement));
     }
 }

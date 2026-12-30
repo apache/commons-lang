@@ -232,6 +232,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Clarify the default value parameters and return values of SystemProperties.getJavaSpecificationVersion(String) and SystemProperties.getUserName(String) in the Javadoc.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Correct the Javadoc link for SystemProperties.JAVA_NIO_CHANNELS_SPI_ASYNCHRONOUS_CHANNEL_PROVIDER.</action>
     <action                   type="fix" dev="ggregory" due-to="baimocn, Gary Gregory">Return an empty string instead of throwing ArrayIndexOutOfBoundsException for empty ranges beyond the end of primitive arrays in StringUtils.join() (#1956).</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Avoid unnecessary StringBuilder allocation and possible OutOfMemoryError in Strings.replace(), Strings.replaceOnce(), and Strings.remove() when the search string matches the entire input.</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>

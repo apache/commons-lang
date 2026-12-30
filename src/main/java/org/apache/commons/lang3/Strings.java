@@ -1321,6 +1321,9 @@ public abstract class Strings {
             return text;
         }
         final int searchLen = searchString.length();
+        if (searchLen == text.length()) {
+            return replacement;
+        }
         final StringBuilder buf = new StringBuilder(initialCapacity(text.length(), searchLen, replacement.length(), max));
         while (end != INDEX_NOT_FOUND) {
             buf.append(text, start, end).append(replacement);
