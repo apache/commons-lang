@@ -36,6 +36,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -250,6 +251,37 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         assertTrue(Modifier.isPublic(cons[0].getModifiers()));
         assertTrue(Modifier.isPublic(CharSequenceUtils.class.getModifiers()));
         assertFalse(Modifier.isFinal(CharSequenceUtils.class.getModifiers()));
+    }
+
+    @Test
+    void testIndexOfSingleCandidate() {
+        final String run = StringUtils.repeat('a', CharSequenceUtils.TO_STRING_LIMIT);
+        final String text = "x" + run + "b";
+        for (final CharSequence input : new CharSequence[] { text, new StringBuilder(text) }) {
+            // Equal lengths leave only index zero, even when the start is negative.
+            final CountingSequence firstMismatch = new CountingSequence("y" + run + "b");
+            assertEquals(-1, CharSequenceUtils.indexOf(input, firstMismatch, -1));
+            assertEquals(1, firstMismatch.reads);
+
+            // At index one, the search sequence fits exactly in the remaining input.
+            final CountingSequence lastMismatch = new CountingSequence(run + "c");
+            assertEquals(-1, CharSequenceUtils.indexOf(input, lastMismatch, 1));
+            assertEquals(2, lastMismatch.reads);
+            assertEquals(1, CharSequenceUtils.indexOf(input, new StringBuilder(run).append('b'), 1));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "17, 16", "256, 16", "257, 1" })
+    void testIndexOfSingleCandidateStringBuffer(final int searchLength, final int expectedReads) {
+        final String run = StringUtils.repeat('a', searchLength - 1);
+        final StringBuffer input = new StringBuffer("x").append(run).append('b');
+        // The search length determines whether a first-character mismatch reads the bounded prefix or just one character.
+        final CountingSequence firstMismatch = new CountingSequence("x" + run);
+        assertEquals(-1, CharSequenceUtils.indexOf(input, firstMismatch, 1));
+        assertEquals(expectedReads, firstMismatch.reads);
+        assertEquals(-1, CharSequenceUtils.indexOf(input, new StringBuilder(run).append('c'), 1));
+        assertEquals(1, CharSequenceUtils.indexOf(input, new StringBuilder(run).append('b'), 1));
     }
 
     @ParameterizedTest

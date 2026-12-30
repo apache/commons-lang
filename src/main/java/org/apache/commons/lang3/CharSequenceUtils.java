@@ -28,6 +28,11 @@ import static org.apache.commons.lang3.StringUtils.INDEX_NOT_FOUND;
 public class CharSequenceUtils {
 
     /**
+     * Maximum search length for which a single candidate in a {@link StringBuffer} still uses a bounded prefix to reduce synchronized {@code charAt} calls.
+     */
+    private static final int STRING_BUFFER_PREFIX_LIMIT = 256;
+
+    /**
      * Whether the running JDK compares supplementary code points as a unit when ignoring case in
      * {@link String#regionMatches(boolean, int, String, int, int)}. The probe compares Deseret capital letter long I (U+10400)
      * with its lowercase form (U+10428) so other {@link CharSequence} implementations follow the same behavior.
@@ -52,10 +57,14 @@ public class CharSequenceUtils {
 
     /**
      * Finds the first occurrence of a search sequence at or after the start index.
+     *
      * <p>
      * For {@link String}, {@link StringBuilder}, and {@link StringBuffer} inputs, uses the JDK search methods to locate matches.
      * For a long non-String search sequence, copies only a bounded prefix and compares the rest in place at each prefix match.
+     * If only one starting position is possible, skips the prefix search and compares characters directly, except for {@link StringBuffer} inputs
+     * with search sequences of at most {@value #STRING_BUFFER_PREFIX_LIMIT} characters.
      * </p>
+     *
      * <p>
      * Scans other {@link CharSequence} inputs in place because calling {@code toString()} on a builder such as
      * {@code org.apache.commons.lang3.text.StrBuilder} copies the entire buffer. Callers such as {@code deleteAll} and {@code replaceAll}
@@ -88,6 +97,9 @@ public class CharSequenceUtils {
         if (cs instanceof String || cs instanceof StringBuilder || cs instanceof StringBuffer) {
             if (searchChar instanceof String || len2 <= TO_STRING_LIMIT) {
                 return indexOfString(cs, searchChar.toString(), from);
+            }
+            if (from == max && (!(cs instanceof StringBuffer) || len2 > STRING_BUFFER_PREFIX_LIMIT)) {
+                return matchesAfterPrefix(cs, searchChar, len2, from, 0) ? from : INDEX_NOT_FOUND;
             }
             final String prefix = new StringBuilder(TO_STRING_LIMIT).append(searchChar, 0, TO_STRING_LIMIT).toString();
             // Advance by one so overlapping prefixes remain candidates.
