@@ -242,6 +242,24 @@ class StringsTest extends AbstractLangTest {
         assertEquals("pre-name", Strings.CI.removeStart("PRE-pre-name", "pre-"));
     }
 
+    @Test
+    void testReplaceEqualSearchAndReplacement() {
+        final String text = "abc-abc-abc";
+        final String replacement = text.substring(0, 3);
+        assertSame(text, Strings.CS.replace(text, "abc", "abc"));
+        assertSame(text, Strings.CS.replace(text, "abc", replacement, 2));
+        assertSame(text, Strings.CS.replaceOnce(text, "abc", replacement));
+        assertEquals("ABC-ABC-ABC", Strings.CS.replace(text, "abc", "ABC"));
+    }
+
+    @Test
+    void testReplaceEqualSearchAndReplacementIgnoreCase() {
+        final String text = "ABC-Abc-aBc";
+        assertEquals("abc-abc-abc", Strings.CI.replace(text, "abc", "abc"));
+        assertEquals("abc-abc-aBc", Strings.CI.replace(text, "abc", "abc", 2));
+        assertEquals("abc-Abc-aBc", Strings.CI.replaceOnce(text, "abc", "abc"));
+    }
+
     @ParameterizedTest
     @MethodSource("stringsFactory")
     void testReplaceEntireInput(final Strings strings) {

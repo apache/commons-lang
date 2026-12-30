@@ -1274,7 +1274,9 @@ public abstract class Strings {
      * @return The text with any replacements processed, {@code null} if null String input
      */
     public String replace(final String text, final String searchString, final String replacement, int max) {
-        if (StringUtils.isEmpty(text) || StringUtils.isEmpty(searchString) || replacement == null || max == 0) {
+        // A case-insensitive match can still change the capitalization of the text.
+        if (StringUtils.isEmpty(text) || StringUtils.isEmpty(searchString) || replacement == null || max == 0
+                || !ignoreCase && searchString.equals(replacement)) {
             return text;
         }
         int start = 0;
