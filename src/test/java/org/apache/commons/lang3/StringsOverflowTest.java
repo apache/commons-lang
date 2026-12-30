@@ -19,6 +19,7 @@ package org.apache.commons.lang3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -36,6 +37,7 @@ class StringsOverflowTest extends AbstractLangTest {
 
     private static final class RepeatedCharSequence implements CharSequence {
 
+        private int charAtCalls;
         private final int length;
 
         private RepeatedCharSequence(final int length) {
@@ -47,6 +49,7 @@ class StringsOverflowTest extends AbstractLangTest {
             if (index < 0 || index >= length) {
                 throw new IndexOutOfBoundsException("Index: " + index + ", length: " + length);
             }
+            charAtCalls++;
             return 'a';
         }
 
@@ -73,6 +76,12 @@ class StringsOverflowTest extends AbstractLangTest {
         return Stream.of("abc", new StringBuilder("abc"), new StringBuffer("abc"));
     }
 
+    static Stream<CharSequence> longSearchInputs() {
+        final String run = StringUtils.repeat('a', CharSequenceUtils.TO_STRING_LIMIT);
+        final String text = run + "b" + run + "a!";
+        return Stream.of(text, new StringBuilder(text), new StringBuffer(text));
+    }
+
     @ParameterizedTest
     @MethodSource("indexOfInputs")
     void testCaseSensitiveIndexOfBounds(final CharSequence input) {
@@ -93,6 +102,57 @@ class StringsOverflowTest extends AbstractLangTest {
         assertFalse(Strings.CS.containsAny(input, oversized));
         assertEquals(-1, Strings.CS.indexOf(input, new RepeatedCharSequence(2), 2));
         assertEquals(-1, Strings.CS.indexOf(input, new RepeatedCharSequence(1), Integer.MAX_VALUE));
+    }
+
+    @ParameterizedTest
+    @MethodSource("longSearchInputs")
+    void testCaseSensitiveSearchDoesNotMaterializeLongSequence(final CharSequence input) {
+        final int length = CharSequenceUtils.TO_STRING_LIMIT + 1;
+        final CharSequence search = new RepeatedCharSequence(length);
+        assertEquals(length, Strings.CS.indexOf(input, search));
+        assertEquals(length, Strings.CS.indexOf(input, search, length));
+        assertEquals(-1, Strings.CS.indexOf(input, search, length + 1));
+        assertTrue(Strings.CS.contains(input, search));
+        assertTrue(Strings.CS.containsAny(input, "z", search));
+        assertFalse(Strings.CS.contains(input, new RepeatedCharSequence(length + 1)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("longSearchInputs")
+    void testCaseSensitiveSearchFirstCharacterMissingOrTooLate(final CharSequence input) {
+        final String tail = StringUtils.repeat('a', CharSequenceUtils.TO_STRING_LIMIT);
+        assertEquals(-1, Strings.CS.indexOf(input, new StringBuilder("z").append(tail)));
+        assertEquals(-1, Strings.CS.indexOf(input, new StringBuilder("!").append(tail)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("longSearchInputs")
+    void testCaseSensitiveSearchForSelf(final CharSequence input) {
+        assertEquals(0, Strings.CS.indexOf(input, input, Integer.MIN_VALUE));
+        assertEquals(0, Strings.CS.indexOf(input, input));
+        assertEquals(-1, Strings.CS.indexOf(input, input, 1));
+    }
+
+    @Test
+    void testCaseSensitiveSearchOverlappingPrefixes() {
+        final String run = StringUtils.repeat('a', CharSequenceUtils.TO_STRING_LIMIT);
+        final String text = "a" + run + "bc" + run;
+        final StringBuilder search = new StringBuilder(run).append("bc");
+        for (final CharSequence input : new CharSequence[] { text, new StringBuilder(text), new StringBuffer(text) }) {
+            // The prefix at zero fails, the overlapping one at one matches, and the final prefix has no room for the suffix.
+            assertEquals(1, Strings.CS.indexOf(input, search));
+            assertEquals(-1, Strings.CS.indexOf(input, search, 2));
+        }
+    }
+
+    @Test
+    void testCaseSensitiveSearchSkipsPartialPrefixes() {
+        final int limit = CharSequenceUtils.TO_STRING_LIMIT;
+        final StringBuffer input = new StringBuffer(StringUtils.repeat('a', limit) + "b" + StringUtils.repeat("ab", 4096));
+        final RepeatedCharSequence search = new RepeatedCharSequence(limit + 2);
+        assertEquals(-1, Strings.CS.indexOf(input, search));
+        // Only the first candidate has a complete prefix. Later single-character matches must not trigger repeated comparisons.
+        assertTrue(search.charAtCalls <= search.length(), "Search character reads: " + search.charAtCalls);
     }
 
     @ParameterizedTest

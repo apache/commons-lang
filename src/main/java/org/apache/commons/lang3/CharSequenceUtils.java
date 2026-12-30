@@ -39,15 +39,6 @@ public class CharSequenceUtils {
 
     static final int TO_STRING_LIMIT = 16;
 
-    private static boolean checkLaterThan1(final CharSequence cs, final CharSequence searchChar, final int len2, final int start1) {
-        for (int i = 1, j = len2 - 1; i <= j; i++, j--) {
-            if (cs.charAt(start1 + i) != searchChar.charAt(i) || cs.charAt(start1 + j) != searchChar.charAt(j)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     /**
      * Tests whether two code points are equal ignoring case, matching the folding used by {@link String#regionMatches(boolean, int, String, int, int)}.
      *
@@ -62,11 +53,15 @@ public class CharSequenceUtils {
     }
 
     /**
-     * Used by the indexOf(CharSequence methods) as a green implementation of indexOf.
+     * Finds the first occurrence of a search sequence at or after the start index.
      * <p>
-     * {@link CharSequence} types without a dedicated branch are scanned in place rather than materialized with {@code toString()}: for builder
-     * types (for example {@code org.apache.commons.lang3.text.StrBuilder}), {@code toString()} copies the whole buffer, and callers that invoke
-     * this method once per occurrence (such as {@code deleteAll}/{@code replaceAll}) would multiply that copy into allocation-quadratic churn.
+     * For {@link String}, {@link StringBuilder}, and {@link StringBuffer} inputs, uses the JDK search methods to locate matches.
+     * For a long non-String search sequence, copies only a bounded prefix and compares the rest in place at each prefix match.
+     * </p>
+     * <p>
+     * Scans other {@link CharSequence} inputs in place because calling {@code toString()} on a builder such as
+     * {@code org.apache.commons.lang3.text.StrBuilder} copies the entire buffer. Callers such as {@code deleteAll} and {@code replaceAll}
+     * search once per occurrence, so repeated copies can make the total allocation grow quadratically with the input length.
      * </p>
      *
      * @param cs         The {@link CharSequence} to be processed.
@@ -88,20 +83,27 @@ public class CharSequenceUtils {
         if (len2 > len1 - from) {
             return StringUtils.INDEX_NOT_FOUND;
         }
-        if (cs instanceof String) {
-            return ((String) cs).indexOf(searchChar.toString(), from);
+        if (cs == searchChar) {
+            return 0;
         }
-        if (cs instanceof StringBuilder) {
-            return ((StringBuilder) cs).indexOf(searchChar.toString(), from);
-        }
-        if (cs instanceof StringBuffer) {
-            return ((StringBuffer) cs).indexOf(searchChar.toString(), from);
+        final int max = len1 - len2;
+        if (cs instanceof String || cs instanceof StringBuilder || cs instanceof StringBuffer) {
+            if (searchChar instanceof String || len2 <= TO_STRING_LIMIT) {
+                return indexOfString(cs, searchChar.toString(), from);
+            }
+            final String prefix = new StringBuilder(TO_STRING_LIMIT).append(searchChar, 0, TO_STRING_LIMIT).toString();
+            // Advance by one so overlapping prefixes remain candidates.
+            for (int i = indexOfString(cs, prefix, from); i != NOT_FOUND && i <= max; i = indexOfString(cs, prefix, i + 1)) {
+                if (matchesAfterPrefix(cs, searchChar, len2, i, TO_STRING_LIMIT)) {
+                    return i;
+                }
+            }
+            return NOT_FOUND;
         }
         // Direct scan without copying cs; matches the semantics of String.indexOf(String, int).
         final char char0 = searchChar.charAt(0);
-        final int max = len1 - len2;
         for (int i = from; i <= max; i++) {
-            if (cs.charAt(i) == char0 && checkLaterThan1(cs, searchChar, len2, i)) {
+            if (cs.charAt(i) == char0 && matchesAfterPrefix(cs, searchChar, len2, i, 1)) {
                 return i;
             }
         }
@@ -175,6 +177,24 @@ public class CharSequenceUtils {
     }
 
     /**
+     * Searches a String, StringBuilder, or StringBuffer using its {@code indexOf} method.
+     *
+     * @param cs The sequence to search.
+     * @param search The string to find.
+     * @param from The first candidate index.
+     * @return The first matching index, or -1 if there is no match.
+     */
+    private static int indexOfString(final CharSequence cs, final String search, final int from) {
+        if (cs instanceof String) {
+            return ((String) cs).indexOf(search, from);
+        }
+        if (cs instanceof StringBuilder) {
+            return ((StringBuilder) cs).indexOf(search, from);
+        }
+        return ((StringBuffer) cs).indexOf(search, from);
+    }
+
+    /**
      * Used by the lastIndexOf(CharSequence methods) as a green implementation of lastIndexOf
      *
      * @param cs The {@link CharSequence} to be processed.
@@ -239,7 +259,7 @@ public class CharSequenceUtils {
                     return NOT_FOUND;
                 }
             }
-            if (checkLaterThan1(cs, searchChar, len2, i)) {
+            if (matchesAfterPrefix(cs, searchChar, len2, i, 1)) {
                 return i;
             }
             i--;
@@ -310,6 +330,25 @@ public class CharSequenceUtils {
             }
         }
         return NOT_FOUND;
+    }
+
+    /**
+     * Checks the rest of a candidate match from both ends after the prefix has matched.
+     *
+     * @param cs The sequence being searched.
+     * @param search The sequence to find.
+     * @param length The search sequence length.
+     * @param start The candidate index.
+     * @param prefixLength The number of characters already matched.
+     * @return Whether the remaining characters match.
+     */
+    private static boolean matchesAfterPrefix(final CharSequence cs, final CharSequence search, final int length, final int start, final int prefixLength) {
+        for (int i = prefixLength, j = length - 1; i <= j; i++, j--) {
+            if (cs.charAt(start + i) != search.charAt(i) || cs.charAt(start + j) != search.charAt(j)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
