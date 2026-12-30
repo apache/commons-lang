@@ -1224,7 +1224,7 @@ public abstract class Strings {
     }
 
     /**
-     * Replaces a String with another String inside a larger String, for the first {@code max} values of the search String.
+     * Replaces up to {@code max} occurrences of the search String in the text.
      *
      * <p>
      * A {@code null} reference passed to this method is a no-op.
@@ -1270,7 +1270,7 @@ public abstract class Strings {
      * @param text         text to search and replace in, may be null
      * @param searchString The String to search for, may be null
      * @param replacement  The String to replace it with, may be null
-     * @param max          maximum number of values to replace, or {@code -1} if no maximum
+     * @param max          The maximum number of replacements, zero for no replacements, or a negative value for unlimited replacements.
      * @return The text with any replacements processed, {@code null} if null String input
      */
     public String replace(final String text, final String searchString, final String replacement, int max) {
@@ -1290,7 +1290,7 @@ public abstract class Strings {
         while (end != INDEX_NOT_FOUND) {
             buf.append(text, start, end).append(replacement);
             start = end + searchLen;
-            if (--max == 0) {
+            if (max > 0 && --max == 0) {
                 break;
             }
             end = indexOf(text, searchString, start);

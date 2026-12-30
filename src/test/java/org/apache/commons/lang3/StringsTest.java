@@ -257,4 +257,19 @@ class StringsTest extends AbstractLangTest {
         assertEquals(text, strings.replace(text, search, null));
         assertEquals(text, strings.replace(text, "Abd", replacement));
     }
+
+    @ParameterizedTest
+    @CsvSource({
+        "-2147483648, xAxA, xxxx",
+        "-2, xAxA, xxxx",
+        "-1, xAxA, xxxx",
+        "0, aAaA, aAaA",
+        "1, xAaA, xAaA",
+        "2, xAxA, xxaA",
+        "2147483647, xAxA, xxxx"
+    })
+    void testReplaceMax(final int max, final String expectedCaseSensitive, final String expectedIgnoreCase) {
+        assertEquals(expectedCaseSensitive, Strings.CS.replace("aAaA", "a", "x", max));
+        assertEquals(expectedIgnoreCase, Strings.CI.replace("aAaA", "a", "x", max));
+    }
 }
