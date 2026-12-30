@@ -2607,6 +2607,38 @@ class StringUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testRotateExtremeShifts() {
+        assertEquals("BA😀", StringUtils.rotate("A😀B", Integer.MIN_VALUE));
+        assertEquals("😀BCA", StringUtils.rotate("A😀BC", Integer.MAX_VALUE));
+    }
+
+    @Test
+    void testRotateSupplementaryCharacters() {
+        assertEquals("😀A", StringUtils.rotate("A😀", 1));
+        assertEquals("AB😀", StringUtils.rotate("😀AB", -1));
+        assertEquals("😀😁A", StringUtils.rotate("A😀😁", 2));
+        assertEquals("A😀😁", StringUtils.rotate("😀😁A", -2));
+    }
+
+    @Test
+    void testRotateSupplementaryWrapAround() {
+        final String input = "A😀B";
+        assertSame(input, StringUtils.rotate(input, 3));
+        assertSame(input, StringUtils.rotate(input, -3));
+        assertEquals("BA😀", StringUtils.rotate(input, 4));
+        assertEquals("😀BA", StringUtils.rotate(input, -4));
+        assertSame("😀", StringUtils.rotate("😀", 1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
+    void testRotateUnpairedSurrogate(final String surrogate) {
+        final String pair = Supplementary.CharU20000;
+        assertEquals(pair + surrogate, StringUtils.rotate(surrogate + pair, 1));
+        assertEquals(surrogate + pair, StringUtils.rotate(pair + surrogate, -1));
+    }
+
+    @Test
     void testSplit_String() {
         assertNull(StringUtils.split(null));
         assertEquals(0, StringUtils.split("").length);

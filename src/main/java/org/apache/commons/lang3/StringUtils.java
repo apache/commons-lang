@@ -7235,11 +7235,16 @@ public class StringUtils {
     }
 
     /**
-     * Rotate (circular shift) a String of {@code shift} characters.
-     * <ul>
-     * <li>If {@code shift > 0}, right circular shift (ex : ABCDEF =&gt; FABCDE)</li>
-     * <li>If {@code shift < 0}, left circular shift (ex : ABCDEF =&gt; BCDEFA)</li>
-     * </ul>
+     * Rotates a String by moving Unicode code points from one end to the other.
+     *
+     * <p>
+     * A positive {@code shift} moves code points from the end to the beginning (a right circular shift). A negative {@code shift} moves code points from
+     * the beginning to the end (a left circular shift). In both cases, the moved code points retain their original order.
+     * </p>
+     *
+     * <p>
+     * Each surrogate pair or unpaired surrogate counts as one code point. Shifting by a multiple of the code point count leaves the String unchanged.
+     * </p>
      *
      * <pre>
      * StringUtils.rotate(null, *)        = null
@@ -7251,26 +7256,30 @@ public class StringUtils {
      * StringUtils.rotate("abcdefg", -7)  = "abcdefg"
      * StringUtils.rotate("abcdefg", 9)   = "fgabcde"
      * StringUtils.rotate("abcdefg", -9)  = "cdefgab"
+     * StringUtils.rotate("A😀", 1)       = "😀A"
+     * StringUtils.rotate("😀AB", -1)     = "AB😀"
+     * StringUtils.rotate("A😀B", 3)      = "A😀B"
      * </pre>
      *
-     * @param str   The String to rotate, may be null.
-     * @param shift number of time to shift (positive : right shift, negative : left shift).
-     * @return The rotated String, or the original String if {@code shift == 0}, or {@code null} if null String input.
+     * @param str   The String to rotate, may be {@code null}.
+     * @param shift The number of Unicode code points to shift. Positive values rotate to the right and negative values rotate to the left.
+     * @return The rotated String, the original String for an empty input or a whole number of turns, or {@code null} if the input is {@code null}.
      * @since 3.5
      */
     public static String rotate(final String str, final int shift) {
-        if (str == null) {
-            return null;
-        }
-        final int strLen = str.length();
-        if (shift == 0 || strLen == 0 || shift % strLen == 0) {
+        if (isEmpty(str) || shift == 0) {
             return str;
         }
-        final StringBuilder builder = new StringBuilder(strLen);
-        final int offset = -(shift % strLen);
-        builder.append(substring(str, offset));
-        builder.append(substring(str, 0, offset));
-        return builder.toString();
+        final int strLen = str.length();
+        final int codePointCount = str.codePointCount(0, strLen);
+        final int offset = -(shift % codePointCount);
+        if (offset == 0) {
+            return str;
+        }
+        // Count backward from the end for a right rotation and forward from the start for a left rotation.
+        final int start = offset < 0 ? strLen : 0;
+        final int split = codePointCount == strLen ? start + offset : str.offsetByCodePoints(start, offset);
+        return new StringBuilder(strLen).append(str, split, strLen).append(str, 0, split).toString();
     }
 
     /**
