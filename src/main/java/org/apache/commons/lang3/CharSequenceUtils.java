@@ -28,11 +28,9 @@ public class CharSequenceUtils {
     private static final int NOT_FOUND = -1;
 
     /**
-     * Whether the running JDK folds a supplementary code point split across a surrogate pair when comparing case insensitively in
-     * {@link String#regionMatches(boolean, int, String, int, int)}. JDKs up to and including Java 11 compare surrogate by surrogate and never match such a
-     * pair; later JDKs fold the whole code point. Probing what {@link String} actually does (rather than gating on a version constant) keeps every
-     * {@link CharSequence} type in step with {@link String} on whatever JDK is running. DESERET CAPITAL LETTER LONG I (U+10400) folds to its small form
-     * (U+10428).
+     * Whether the running JDK compares supplementary code points as a unit when ignoring case in
+     * {@link String#regionMatches(boolean, int, String, int, int)}. The probe compares Deseret capital letter long I (U+10400)
+     * with its lowercase form (U+10428) so other {@link CharSequence} implementations follow the same behavior.
      */
     private static final boolean STRING_FOLDS_SUPPLEMENTARY_CASE = new String(Character.toChars(0x10400)).regionMatches(true, 0,
             new String(Character.toChars(0x10428)), 0, 2);
@@ -111,39 +109,17 @@ public class CharSequenceUtils {
     }
 
     /**
-     * Returns the index within {@code cs} of the first occurrence of the specified character, starting the search at the specified index.
+     * Finds the first occurrence of a Unicode code point in {@code cs} at or after the start index.
      * <p>
-     * If a character with value {@code searchChar} occurs in the character sequence represented by the {@code cs} object at an index no smaller than
-     * {@code start}, then the index of the first such occurrence is returned. For values of {@code searchChar} in the range from 0 to 0xFFFF (inclusive), this
-     * is the smallest value <em>k</em> such that:
+     * Indices count UTF-16 code units. Values from {@code 0} through {@code 0xFFFF} match a single {@code char}.
+     * For a supplementary code point, the returned index is that of the high surrogate.
      * </p>
      *
-     * <pre>
-     * (this.charAt(<em>k</em>) == searchChar) &amp;&amp; (<em>k</em> &gt;= start)
-     * </pre>
-     * <p>
-     * is true. For other values of {@code searchChar}, it is the smallest value <em>k</em> such that:
-     * </p>
-     *
-     * <pre>
-     * (this.codePointAt(<em>k</em>) == searchChar) &amp;&amp; (<em>k</em> &gt;= start)
-     * </pre>
-     * <p>
-     * is true. In either case, if no such character occurs inm {@code cs} at or after position {@code start}, then {@code -1} is returned.
-     * </p>
-     * <p>
-     * There is no restriction on the value of {@code start}. If it is negative, it has the same effect as if it were zero: the entire {@link CharSequence} may
-     * be searched. If it is greater than the length of {@code cs}, it has the same effect as if it were equal to the length of {@code cs}: {@code -1} is
-     * returned.
-     * </p>
-     * <p>
-     * All indices are specified in {@code char} values (Unicode code units).
-     * </p>
-     *
-     * @param cs         The {@link CharSequence} to be processed, not null.
-     * @param searchChar The char to be searched for.
-     * @param start      The start index, negative starts at the string start.
-     * @return The index where the search char was found, -1 if not found.
+     * @param cs         The sequence to search, must not be {@code null}.
+     * @param searchChar The Unicode code point to find.
+     * @param start      The start index, inclusive. Negative values are treated as zero.
+     * @return The matching index, or {@code -1} if the code point is invalid or no match is found.
+     * @see String#indexOf(int, int)
      * @since 3.6 updated to behave more like {@link String}.
      */
     static int indexOf(final CharSequence cs, final int searchChar, int start) {
@@ -192,12 +168,15 @@ public class CharSequenceUtils {
     }
 
     /**
-     * Used by the lastIndexOf(CharSequence methods) as a green implementation of lastIndexOf
+     * Finds the last occurrence of a search sequence at or before the start index.
+     * <p>
+     * For a non-negative start index, an empty search sequence matches at {@code Math.min(start, cs.length())}.
+     * </p>
      *
-     * @param cs The {@link CharSequence} to be processed.
-     * @param searchChar The {@link CharSequence} to find.
-     * @param start The start index.
-     * @return The index where the search sequence was found.
+     * @param cs         The sequence to search, may be {@code null}.
+     * @param searchChar The sequence to find, may be {@code null}.
+     * @param start      The start index, inclusive.
+     * @return The last matching index, or {@code -1} if either sequence is {@code null}, the start index is negative, or no match is found.
      */
     static int lastIndexOf(final CharSequence cs, final CharSequence searchChar, int start) {
         if (searchChar == null || cs == null || start < 0) {
@@ -255,30 +234,17 @@ public class CharSequenceUtils {
     }
 
     /**
-     * Returns the index within {@code cs} of the last occurrence of the specified character, searching backward starting at the specified index. For values of
-     * {@code searchChar} in the range from 0 to 0xFFFF (inclusive), the index returned is the largest value <em>k</em> such that:
-     *
-     * <pre>
-     * (this.charAt(<em>k</em>) == searchChar) &amp;&amp; (<em>k</em> &lt;= start)
-     * </pre>
+     * Finds the last occurrence of a Unicode code point in {@code cs} at or before the start index.
      * <p>
-     * is true. For other values of {@code searchChar}, it is the largest value <em>k</em> such that:
-     * <p>
-     *
-     * <pre>
-     * (this.codePointAt(<em>k</em>) == searchChar) &amp;&amp; (<em>k</em> &lt;= start)
-     * </pre>
-     * <p>
-     * is true. In either case, if no such character occurs in {@code cs} at or before position {@code start}, then {@code -1} is returned.
-     * </p>
-     * <p>
-     * All indices are specified in {@code char} values (Unicode code units).
+     * Indices count UTF-16 code units. Values from {@code 0} through {@code 0xFFFF} match a single {@code char}.
+     * For a supplementary code point, the returned index is that of the high surrogate.
      * </p>
      *
-     * @param cs         The {@link CharSequence} to be processed.
-     * @param searchChar The char to be searched for.
-     * @param start      The start index, negative returns -1, beyond length starts at end.
-     * @return The index where the search char was found, -1 if not found.
+     * @param cs         The sequence to search, must not be {@code null}.
+     * @param searchChar The Unicode code point to find.
+     * @param start      The start index, inclusive. A negative value returns {@code -1}.
+     * @return The matching index, or {@code -1} if the code point is invalid or no match is found.
+     * @see String#lastIndexOf(int, int)
      * @since 3.6 updated to behave more like {@link String}.
      */
     static int lastIndexOf(final CharSequence cs, final int searchChar, final int start) {
@@ -407,30 +373,26 @@ public class CharSequenceUtils {
     }
 
     /**
-     * Returns a new {@link CharSequence} that is a subsequence of this
-     * sequence starting with the {@code char} value at the specified index.
-     *
+     * Returns the subsequence of {@code cs} from {@code start} to the end of the sequence.
      * <p>
-     * This provides the {@link CharSequence} equivalent to {@link String#substring(int)}.
-     * The length (in {@code char}) of the returned sequence is {@code length() - start},
-     * so if {@code start == end} then an empty sequence is returned.
+     * This is the {@link CharSequence} equivalent of {@link String#substring(int)}.
+     * If {@code start == cs.length()}, the result is an empty sequence.
      * </p>
      *
-     * @param cs  The specified subsequence, null returns null.
-     * @param start  The start index, inclusive, valid.
-     * @return A new subsequence, may be null.
-     * @throws IndexOutOfBoundsException Thrown if {@code start} is negative or if
-     *  {@code start} is greater than {@code length()}.
+     * @param cs    The source sequence, may be {@code null}.
+     * @param start The start index, inclusive.
+     * @return The subsequence, or {@code null} if {@code cs} is {@code null}, regardless of {@code start}.
+     * @throws IndexOutOfBoundsException if {@code cs} is non-null and {@code start} is negative or greater than {@code cs.length()}.
      */
     public static CharSequence subSequence(final CharSequence cs, final int start) {
         return cs == null ? null : cs.subSequence(start, cs.length());
     }
 
     /**
-     * Converts the given CharSequence to a char[].
+     * Converts a character sequence to a {@code char} array.
      *
-     * @param source The {@link CharSequence} to be processed.
-     * @return The resulting char array, never null.
+     * @param source The sequence to convert, may be {@code null}.
+     * @return The characters of the sequence, or an empty array if {@code source} is {@code null} or empty.
      * @since 3.11
      */
     public static char[] toCharArray(final CharSequence source) {

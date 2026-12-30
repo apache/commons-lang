@@ -388,11 +388,9 @@ class CharSequenceUtilsTest extends AbstractLangTest {
     }
 
     /**
-     * A supplementary code point split across a surrogate pair must fold the same way for every {@link CharSequence}
-     * type that it does for {@link String} on the running JDK. {@link String#regionMatches(boolean, int, String, int, int)}
-     * only folds such a code point from Java 9 on, so these rows are checked against {@link String} itself rather than a
-     * fixed result: {@link String}, {@link StringBuilder}, {@link StringBuffer} and {@link CharBuffer} all have to agree.
-     * Deseret CAPITAL LONG I (U+10400) folds to SMALL LONG I (U+10428).
+     * Checks that case-insensitive comparisons of supplementary code points agree with
+     * {@link String#regionMatches(boolean, int, String, int, int)} on the running JDK.
+     * The test compares Deseret capital letter long I (U+10400) with its lowercase form (U+10428).
      */
     @Test
     void testRegionMatchesSupplementaryCaseFold() {
