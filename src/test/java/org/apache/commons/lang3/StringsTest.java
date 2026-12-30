@@ -191,6 +191,18 @@ class StringsTest extends AbstractLangTest {
         assertTrue(strings.equals(nullCharSequence, nullCharSequence));
         assertFalse(strings.equals(nullCharSequence, ""));
         assertFalse(strings.equals("", nullCharSequence));
+        final StringBuilder builder = new StringBuilder("abc");
+        final CharSequence text = builder.toString();
+        assertTrue(strings.equals(text, "abc"));
+        assertFalse(strings.equals(text, "abd"));
+        assertEquals(!strings.isCaseSensitive(), strings.equals(text, "ABC"));
+        assertTrue(strings.equals(builder, builder));
+        assertTrue(strings.equals(new StringBuilder(), new StringBuffer()));
+        assertTrue(strings.equals(builder, new StringBuffer("abc")));
+        assertFalse(strings.equals(builder, "ab"));
+        assertFalse(strings.equals("abcd", builder));
+        assertFalse(strings.equals(builder, new StringBuffer("abd")));
+        assertEquals(!strings.isCaseSensitive(), strings.equals(builder, new StringBuffer("aBc")));
     }
 
     @ParameterizedTest
