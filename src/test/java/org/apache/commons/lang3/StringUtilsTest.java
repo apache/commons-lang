@@ -632,6 +632,37 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals(2, StringUtils.indexOfDifference(cp10400 + "X", cp10400 + "Y"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "", "x" })
+    void testDifferenceAtUnpairedHighSurrogate(final String suffix) {
+        final String prefix = Supplementary.CharU24000;
+        final CharSequence unpaired = new StringBuilder(prefix + Supplementary.CharUSuppCharHigh + suffix);
+        final CharSequence paired = CharBuffer.wrap(prefix + Supplementary.CharU20000);
+        assertEquals(prefix.length(), StringUtils.indexOfDifference(unpaired, paired));
+        assertEquals(prefix.length(), StringUtils.indexOfDifference(paired, unpaired));
+        assertEquals(prefix.length(), StringUtils.indexOfDifference(new CharSequence[] { unpaired, paired }));
+        assertEquals(prefix.length(), StringUtils.indexOfDifference(new CharSequence[] { paired, unpaired }));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
+    void testDifferenceSharedUnpairedSurrogate(final String surrogate) {
+        assertEquals(1, StringUtils.indexOfDifference(surrogate, surrogate + "x"));
+        assertEquals(1, StringUtils.indexOfDifference(surrogate + "x", surrogate + "y", surrogate));
+        assertEquals("x", StringUtils.difference(surrogate, surrogate + "x"));
+        assertEquals(surrogate, StringUtils.getCommonPrefix(surrogate + "x", surrogate + "y"));
+    }
+
+    @Test
+    void testDifferenceTrailingHighSurrogate() {
+        final String high = Supplementary.CharUSuppCharHigh;
+        final String pair = Supplementary.CharU20000;
+        assertEquals(pair, StringUtils.difference(high, pair));
+        assertEquals(high, StringUtils.difference(pair, high));
+        assertEquals("", StringUtils.getCommonPrefix(high, pair));
+        assertEquals("", StringUtils.getCommonPrefix(pair, high));
+    }
+
     /**
      * A sanity check for {@link StringUtils#EMPTY}.
      */
@@ -738,6 +769,15 @@ class StringUtilsTest extends AbstractLangTest {
         final String cp10401 = new String(Character.toChars(0x10401));
         assertEquals("", StringUtils.getCommonPrefix(cp10400, cp10401));
         assertEquals(cp10400, StringUtils.getCommonPrefix(cp10400 + "X", cp10400 + "Y"));
+    }
+
+    @Test
+    void testGetCommonPrefixSurrogatePairInLastString() {
+        final String unpaired = "a" + Supplementary.CharUSuppCharHigh;
+        final String paired = "a" + Supplementary.CharU20000;
+        assertEquals("a", StringUtils.getCommonPrefix(unpaired + "x", unpaired + "y", paired));
+        assertEquals("a", StringUtils.getCommonPrefix(unpaired, unpaired + "x", paired));
+        assertEquals("a", StringUtils.getCommonPrefix(paired, unpaired + "x", unpaired + "y"));
     }
 
     @Test

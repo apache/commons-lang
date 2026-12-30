@@ -1717,8 +1717,12 @@ public class StringUtils {
     }
 
     /**
-     * Compares two Strings, and returns the portion where they differ. More precisely, return the remainder of the second String, starting from where it's
-     * different from the first. This means that the difference between "abc" and "ab" is the empty String and not "c".
+     * Returns the remainder of the second String starting at the first Unicode code point where the two Strings differ.
+     *
+     * <p>
+     * The comparison keeps surrogate pairs intact. An unpaired surrogate matches only the same unpaired surrogate.
+     * If all code points in the second String match the start of the first, as in {@code difference("abc", "ab")}, the result is the empty String.
+     * </p>
      *
      * <p>
      * For example, {@code difference("i am a machine", "i am a robot") -> "robot"}.
@@ -1734,13 +1738,14 @@ public class StringUtils {
      * StringUtils.difference("ab", "abxyz")    = "xyz"
      * StringUtils.difference("abcde", "abxyz") = "xyz"
      * StringUtils.difference("abcde", "xyz")   = "xyz"
+     * StringUtils.difference("a😀", "a😁")     = "😁"
      * </pre>
      *
      * @param str1 The first String, may be null.
      * @param str2 The second String, may be null.
-     * @return The portion of str2 where it differs from str1; returns the empty String if they are equal.
-     * @see #indexOfDifference(CharSequence,CharSequence)
+     * @return The differing suffix of {@code str2}, the empty String if the Strings are equal, or the other String if either input is {@code null}.
      * @since 2.0
+     * @see #indexOfDifference(CharSequence, CharSequence)
      */
     public static String difference(final String str1, final String str2) {
         if (str1 == null) {
@@ -2048,7 +2053,11 @@ public class StringUtils {
     }
 
     /**
-     * Gets the initial sequence of characters common to all strings in the array.
+     * Gets the initial sequence of Unicode code points common to all Strings in the array.
+     *
+     * <p>
+     * The common prefix never splits a surrogate pair in any input. An unpaired surrogate matches only the same unpaired surrogate.
+     * </p>
      *
      * <p>
      * For example, {@code getCommonPrefix("i am a machine", "i am a robot") -&gt; "i am a "}
@@ -2071,6 +2080,7 @@ public class StringUtils {
      * StringUtils.getCommonPrefix(new String[] {"abcde", "abxyz"})  = "ab"
      * StringUtils.getCommonPrefix(new String[] {"abcde", "xyz"})    = ""
      * StringUtils.getCommonPrefix(new String[] {"xyz", "abcde"})    = ""
+     * StringUtils.getCommonPrefix(new String[] {"a😀", "a😁"})      = "a"
      * StringUtils.getCommonPrefix(new String[] {"i am a machine", "i am a robot"}) = "i am a "
      * </pre>
      *
@@ -3030,7 +3040,12 @@ public class StringUtils {
     }
 
     /**
-     * Compares all CharSequences in an array and returns the index at which the CharSequences begin to differ.
+     * Compares all CharSequences in an array and returns the index of the first differing Unicode code point.
+     *
+     * <p>
+     * The index is measured in UTF-16 {@code char} units and never falls inside a surrogate pair in any input.
+     * An unpaired surrogate matches only the same unpaired surrogate.
+     * </p>
      *
      * <p>
      * For example, {@code indexOfDifference(new String[] {"i am a machine", "i am a robot"}) -> 7}
@@ -3053,6 +3068,8 @@ public class StringUtils {
      * StringUtils.indexOfDifference(new String[] {"abcde", "abxyz"})  = 2
      * StringUtils.indexOfDifference(new String[] {"abcde", "xyz"})    = 0
      * StringUtils.indexOfDifference(new String[] {"xyz", "abcde"})    = 0
+     * StringUtils.indexOfDifference(new String[] {"a😀", "a😁"})      = 1
+     * StringUtils.indexOfDifference(new String[] {"😀x", "😀y"})      = 2
      * StringUtils.indexOfDifference(new String[] {"i am a machine", "i am a robot"}) = 7
      * </pre>
      *
@@ -3091,8 +3108,8 @@ public class StringUtils {
         if (shortestStrLen == 0) {
             return 0;
         }
-        // find the position with the first difference across all strings
-        int firstDiff = -1;
+        // Find the position with the first difference across all strings.
+        int firstDiff = INDEX_NOT_FOUND;
         for (int stringPos = 0; stringPos < shortestStrLen; stringPos++) {
             final char comparisonChar = css[0].charAt(stringPos);
             for (int arrayPos = 1; arrayPos < arrayLen; arrayPos++) {
@@ -3101,27 +3118,31 @@ public class StringUtils {
                     break;
                 }
             }
-            if (firstDiff != -1) {
+            if (firstDiff != INDEX_NOT_FOUND) {
                 break;
             }
         }
-        if (firstDiff > 0 && Character.isLowSurrogate(css[0].charAt(firstDiff))
-                && Character.isHighSurrogate(css[0].charAt(firstDiff - 1))) {
-            // the difference splits a surrogate pair whose high half is common; report the start of the
-            // pair so getCommonPrefix never slices it in half and leaves a stray high surrogate.
-            firstDiff--;
+        if (firstDiff == INDEX_NOT_FOUND && shortestStrLen != longestStrLen) {
+            firstDiff = shortestStrLen;
         }
-        if (firstDiff == -1 && shortestStrLen != longestStrLen) {
-            // we compared all of the characters up to the length of the
-            // shortest string and didn't find a match, but the string lengths
-            // vary, so return the length of the shortest string.
-            return shortestStrLen;
+        // Only a shared high surrogate can start a pair, but any input can supply the low surrogate.
+        if (firstDiff > 0 && Character.isHighSurrogate(css[0].charAt(firstDiff - 1))) {
+            for (final CharSequence cs : css) {
+                if (splitsSurrogatePair(cs, firstDiff)) {
+                    return firstDiff - 1;
+                }
+            }
         }
         return firstDiff;
     }
 
     /**
-     * Compares two CharSequences, and returns the index at which the CharSequences begin to differ.
+     * Compares two CharSequences and returns the index of the first differing Unicode code point.
+     *
+     * <p>
+     * The index is measured in UTF-16 {@code char} units and never falls inside a surrogate pair in either input.
+     * An unpaired surrogate matches only the same unpaired surrogate.
+     * </p>
      *
      * <p>
      * For example, {@code indexOfDifference("i am a machine", "i am a robot") -> 7}
@@ -3136,6 +3157,8 @@ public class StringUtils {
      * StringUtils.indexOfDifference("ab", "abxyz")    = 2
      * StringUtils.indexOfDifference("abcde", "abxyz") = 2
      * StringUtils.indexOfDifference("abcde", "xyz")   = 0
+     * StringUtils.indexOfDifference("a😀", "a😁")     = 1
+     * StringUtils.indexOfDifference("😀x", "😀y")     = 2
      * </pre>
      *
      * @param cs1 The first CharSequence, may be null.
@@ -3151,22 +3174,17 @@ public class StringUtils {
         if (cs1 == null || cs2 == null) {
             return 0;
         }
-        int i;
-        for (i = 0; i < cs1.length() && i < cs2.length(); ++i) {
-            if (cs1.charAt(i) != cs2.charAt(i)) {
-                break;
-            }
+        final int length1 = cs1.length();
+        final int length2 = cs2.length();
+        final int minLength = Math.min(length1, length2);
+        int i = 0;
+        while (i < minLength && cs1.charAt(i) == cs2.charAt(i)) {
+            i++;
         }
-        if (i > 0 && i < cs1.length() && i < cs2.length() && Character.isHighSurrogate(cs1.charAt(i - 1))
-                && (Character.isLowSurrogate(cs1.charAt(i)) || Character.isLowSurrogate(cs2.charAt(i)))) {
-            // the difference splits a surrogate pair whose high half is common; report the start of the
-            // pair so difference does not return a string that begins with a stray low surrogate.
-            i--;
+        if (i == length1 && i == length2) {
+            return INDEX_NOT_FOUND;
         }
-        if (i < cs2.length() || i < cs1.length()) {
-            return i;
-        }
-        return INDEX_NOT_FOUND;
+        return splitsSurrogatePair(cs1, i) || splitsSurrogatePair(cs2, i) ? i - 1 : i;
     }
 
     /**
@@ -7884,15 +7902,14 @@ public class StringUtils {
     }
 
     /**
-     * Tests whether a {@link String#substring} boundary at {@code index} would fall between the two halves of a surrogate pair, that is the char before
-     * {@code index} is a high surrogate and the char at {@code index} is its low surrogate. Slicing there leaves a lone surrogate in the result.
+     * Tests whether {@code index} falls between the high and low surrogates of a surrogate pair.
      *
-     * @param str   The String being sliced.
+     * @param cs    The character sequence being sliced.
      * @param index A candidate substring boundary, in {@code char} units.
      * @return whether slicing at {@code index} would split a surrogate pair.
      */
-    private static boolean splitsSurrogatePair(final String str, final int index) {
-        return index > 0 && index < str.length() && Character.isHighSurrogate(str.charAt(index - 1)) && Character.isLowSurrogate(str.charAt(index));
+    private static boolean splitsSurrogatePair(final CharSequence cs, final int index) {
+        return index > 0 && index < cs.length() && Character.isHighSurrogate(cs.charAt(index - 1)) && Character.isLowSurrogate(cs.charAt(index));
     }
 
     /**
