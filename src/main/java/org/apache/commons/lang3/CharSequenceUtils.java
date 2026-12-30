@@ -300,6 +300,10 @@ public class CharSequenceUtils {
 
     /**
      * Tests if two string regions are equal.
+     * <p>
+     * As in {@link String#regionMatches(boolean, int, String, int, int)}, a negative length matches without comparing characters
+     * if both start indices are non-negative and neither start index plus the length exceeds the corresponding sequence length.
+     * </p>
      *
      * @param cs         The {@link CharSequence} to be processed.
      * @param ignoreCase whether or not to be case-insensitive.
@@ -316,15 +320,11 @@ public class CharSequenceUtils {
         if (cs instanceof String && substring instanceof String) {
             return ((String) cs).regionMatches(ignoreCase, thisStart, (String) substring, start, length);
         }
-        // Extract these first so we detect NPEs the same as the java.lang.String version
-        final int srcLen = cs.length() - thisStart;
-        final int otherLen = substring.length() - start;
-        // Check for invalid parameters
-        if (thisStart < 0 || start < 0 || length < 0) {
-            return false;
-        }
-        // Check that the regions are long enough
-        if (srcLen < length || otherLen < length) {
+        // Read both lengths before checking offsets to preserve null handling.
+        final int srcLen = cs.length();
+        final int otherLen = substring.length();
+        // Subtract non-negative offsets to avoid overflow when checking the region ends.
+        if (thisStart < 0 || start < 0 || length > srcLen - thisStart || length > otherLen - start) {
             return false;
         }
         final int end1 = thisStart + length;

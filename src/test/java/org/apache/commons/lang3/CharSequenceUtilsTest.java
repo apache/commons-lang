@@ -189,6 +189,7 @@ class CharSequenceUtilsTest extends AbstractLangTest {
             assertEquals(expected, CharSequenceUtils.regionMatches(cs, ignoreCase, toffset, other, ooffset, len),
                     cs.getClass().getSimpleName() + " differs from String for " + source + " vs " + other);
         }
+        assertEquals(expected, CharSequenceUtils.regionMatches(source, ignoreCase, toffset, new StringBuffer(other), ooffset, len));
     }
 
     static Stream<Arguments> lastIndexWithStandardCharSequence() {
@@ -395,11 +396,14 @@ class CharSequenceUtilsTest extends AbstractLangTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void testRegionMatchesNegativeLength(final boolean ignoreCase) {
-        final String text = "abc";
-        // String pairs delegate to the JDK. The generic implementation rejects negative lengths.
-        assertEquals(text.regionMatches(ignoreCase, 1, text, 1, -1), CharSequenceUtils.regionMatches(text, ignoreCase, 1, text, 1, -1));
-        assertFalse(CharSequenceUtils.regionMatches(new StringBuilder(text), ignoreCase, 1, text, 1, -1));
-        assertFalse(CharSequenceUtils.regionMatches(text, ignoreCase, 1, new StringBuffer(text), 1, -1));
+        assertRegionMatchesParity("abc", ignoreCase, 1, "xy", 1, -1);
+        assertRegionMatchesParity("abc", ignoreCase, -1, "xy", 0, -1);
+        assertRegionMatchesParity("abc", ignoreCase, 0, "xy", -1, -1);
+        // With length -1, each offset can be one past the end of its sequence.
+        assertRegionMatchesParity("abc", ignoreCase, 4, "xy", 3, -1);
+        assertRegionMatchesParity("abc", ignoreCase, 5, "xy", 3, -1);
+        assertRegionMatchesParity("abc", ignoreCase, 4, "xy", 4, -1);
+        assertRegionMatchesParity("", ignoreCase, Integer.MAX_VALUE, "", Integer.MAX_VALUE, Integer.MIN_VALUE);
     }
 
     /**
