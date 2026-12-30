@@ -18,12 +18,15 @@
 package org.apache.commons.lang3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -64,6 +67,32 @@ class StringsOverflowTest extends AbstractLangTest {
         public String toString() {
             throw new AssertionError("The search must not materialize the virtual input");
         }
+    }
+
+    static Stream<CharSequence> indexOfInputs() {
+        return Stream.of("abc", new StringBuilder("abc"), new StringBuffer("abc"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("indexOfInputs")
+    void testCaseSensitiveIndexOfBounds(final CharSequence input) {
+        final CharSequence empty = new RepeatedCharSequence(0);
+        assertEquals(0, Strings.CS.indexOf(input, empty, Integer.MIN_VALUE));
+        assertEquals(2, Strings.CS.indexOf(input, empty, 2));
+        assertEquals(input.length(), Strings.CS.indexOf(input, empty, Integer.MAX_VALUE));
+        assertEquals(0, Strings.CS.indexOf(input, new StringBuilder("abc"), Integer.MIN_VALUE));
+        assertEquals(1, Strings.CS.indexOf(input, new StringBuilder("bc"), 1));
+    }
+
+    @ParameterizedTest
+    @MethodSource("indexOfInputs")
+    void testCaseSensitiveSearchDoesNotMaterializeImpossibleMatches(final CharSequence input) {
+        final CharSequence oversized = new RepeatedCharSequence(Integer.MAX_VALUE);
+        assertEquals(-1, Strings.CS.indexOf(input, oversized));
+        assertFalse(Strings.CS.contains(input, oversized));
+        assertFalse(Strings.CS.containsAny(input, oversized));
+        assertEquals(-1, Strings.CS.indexOf(input, new RepeatedCharSequence(2), 2));
+        assertEquals(-1, Strings.CS.indexOf(input, new RepeatedCharSequence(1), Integer.MAX_VALUE));
     }
 
     @ParameterizedTest

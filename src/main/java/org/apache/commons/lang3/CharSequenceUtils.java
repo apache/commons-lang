@@ -78,16 +78,7 @@ public class CharSequenceUtils {
         if (cs == null || searchChar == null) {
             return StringUtils.INDEX_NOT_FOUND;
         }
-        if (cs instanceof String) {
-            return ((String) cs).indexOf(searchChar.toString(), start);
-        }
-        if (cs instanceof StringBuilder) {
-            return ((StringBuilder) cs).indexOf(searchChar.toString(), start);
-        }
-        if (cs instanceof StringBuffer) {
-            return ((StringBuffer) cs).indexOf(searchChar.toString(), start);
-        }
-        // Direct scan without copying cs; matches the semantics of String.indexOf(String, int).
+        // Check the bounds before toString() can copy a search sequence that cannot fit.
         final int len1 = cs.length();
         final int len2 = searchChar.length();
         final int from = Math.max(start, 0);
@@ -97,6 +88,16 @@ public class CharSequenceUtils {
         if (len2 > len1 - from) {
             return StringUtils.INDEX_NOT_FOUND;
         }
+        if (cs instanceof String) {
+            return ((String) cs).indexOf(searchChar.toString(), from);
+        }
+        if (cs instanceof StringBuilder) {
+            return ((StringBuilder) cs).indexOf(searchChar.toString(), from);
+        }
+        if (cs instanceof StringBuffer) {
+            return ((StringBuffer) cs).indexOf(searchChar.toString(), from);
+        }
+        // Direct scan without copying cs; matches the semantics of String.indexOf(String, int).
         final char char0 = searchChar.charAt(0);
         final int max = len1 - len2;
         for (int i = from; i <= max; i++) {
