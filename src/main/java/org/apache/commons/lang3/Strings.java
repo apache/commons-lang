@@ -111,17 +111,7 @@ public abstract class Strings {
 
         @Override
         public boolean contains(final CharSequence str, final CharSequence searchStr) {
-            if (str == null || searchStr == null) {
-                return false;
-            }
-            final int len = searchStr.length();
-            final int max = str.length() - len;
-            for (int i = 0; i <= max; i++) {
-                if (CharSequenceUtils.regionMatches(str, true, i, searchStr, 0, len)) {
-                    return true;
-                }
-            }
-            return false;
+            return indexOf(str, searchStr, 0) >= 0;
         }
 
         @Override
