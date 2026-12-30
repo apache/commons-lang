@@ -78,21 +78,6 @@ class StringsTest extends AbstractLangTest {
         assertComparisonSettings(Strings.CI, true, true);
     }
 
-    @Test
-    void testCaseInsensitiveContains() {
-        assertFalse(Strings.CI.contains(null, null));
-        assertFalse(Strings.CI.contains(null, ""));
-        assertFalse(Strings.CI.contains("abc", null));
-        assertTrue(Strings.CI.contains("", ""));
-        assertTrue(Strings.CI.contains("abc", ""));
-        assertFalse(Strings.CI.contains("", "a"));
-        assertFalse(Strings.CI.contains("abc", "abcd"));
-        assertTrue(Strings.CI.contains("abc", "ABC"));
-        assertTrue(Strings.CI.contains("aBcD", "bC"));
-        assertTrue(Strings.CI.contains(new StringBuilder("abAbC"), new StringBuffer("ABC")));
-        assertFalse(Strings.CI.contains(new StringBuffer("abAbC"), new StringBuilder("abd")));
-    }
-
     /**
      * For an empty search the case-insensitive {@code indexOf} returned {@code startPos} unchanged once it reached
      * {@code str.length() + 1}, so a start position one past the end yielded an index beyond the string instead of
@@ -166,6 +151,24 @@ class StringsTest extends AbstractLangTest {
         assertEquals(-caseSensitiveSign, Integer.signum(Strings.CS.compare(right, left)));
         assertEquals(ignoreCaseSign, Integer.signum(Strings.CI.compare(left, right)));
         assertEquals(-ignoreCaseSign, Integer.signum(Strings.CI.compare(right, left)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("stringsFactory")
+    void testContains(final Strings strings) {
+        assertFalse(strings.contains(null, null));
+        assertFalse(strings.contains(null, ""));
+        assertFalse(strings.contains("abc", null));
+        assertTrue(strings.contains("", ""));
+        assertTrue(strings.contains("abc", ""));
+        assertFalse(strings.contains("", "a"));
+        assertFalse(strings.contains("abc", "abcd"));
+        assertTrue(strings.contains("abc", "a"));
+        assertTrue(strings.contains("abc", "bc"));
+        assertEquals(!strings.isCaseSensitive(), strings.contains("abc", "ABC"));
+        assertEquals(!strings.isCaseSensitive(), strings.contains("aBcD", "bC"));
+        assertEquals(!strings.isCaseSensitive(), strings.contains(new StringBuilder("abAbC"), new StringBuffer("ABC")));
+        assertFalse(strings.contains(new StringBuffer("abAbC"), new StringBuilder("abd")));
     }
 
     @ParameterizedTest

@@ -94,11 +94,6 @@ public abstract class Strings {
         }
 
         @Override
-        public boolean contains(final CharSequence str, final CharSequence searchStr) {
-            return indexOf(str, searchStr, 0) >= 0;
-        }
-
-        @Override
         public boolean equals(final CharSequence cs1, final CharSequence cs2) {
             if (cs1 == cs2) {
                 return true;
@@ -171,11 +166,6 @@ public abstract class Strings {
 
         private CsStrings(final boolean nullIsLess) {
             super(false, nullIsLess);
-        }
-
-        @Override
-        public boolean contains(final CharSequence seq, final CharSequence searchSeq) {
-            return CharSequenceUtils.indexOf(seq, searchSeq, 0) >= 0;
         }
 
         @Override
@@ -480,7 +470,9 @@ public abstract class Strings {
      * @param searchSeq The CharSequence to find, may be null
      * @return true if the CharSequence contains the search CharSequence, false if not or {@code null} string input
      */
-    public abstract boolean contains(CharSequence seq, CharSequence searchSeq);
+    public boolean contains(final CharSequence seq, final CharSequence searchSeq) {
+        return indexOf(seq, searchSeq, 0) >= 0;
+    }
 
     /**
      * Tests if the CharSequence contains any of the CharSequences in the given array.
