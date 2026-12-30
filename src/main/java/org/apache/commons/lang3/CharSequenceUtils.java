@@ -16,6 +16,8 @@
  */
 package org.apache.commons.lang3;
 
+import static org.apache.commons.lang3.StringUtils.INDEX_NOT_FOUND;
+
 /**
  * Operations on {@link CharSequence} that are
  * {@code null} safe.
@@ -24,8 +26,6 @@ package org.apache.commons.lang3;
  * @since 3.0
  */
 public class CharSequenceUtils {
-
-    private static final int NOT_FOUND = -1;
 
     /**
      * Whether the running JDK compares supplementary code points as a unit when ignoring case in
@@ -69,7 +69,7 @@ public class CharSequenceUtils {
      */
     static int indexOf(final CharSequence cs, final CharSequence searchChar, final int start) {
         if (cs == null || searchChar == null) {
-            return StringUtils.INDEX_NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         // Check the bounds before toString() can copy a search sequence that cannot fit.
         final int len1 = cs.length();
@@ -79,7 +79,7 @@ public class CharSequenceUtils {
             return Math.min(from, len1);
         }
         if (len2 > len1 - from) {
-            return StringUtils.INDEX_NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         if (cs == searchChar) {
             return 0;
@@ -91,12 +91,12 @@ public class CharSequenceUtils {
             }
             final String prefix = new StringBuilder(TO_STRING_LIMIT).append(searchChar, 0, TO_STRING_LIMIT).toString();
             // Advance by one so overlapping prefixes remain candidates.
-            for (int i = indexOfString(cs, prefix, from); i != NOT_FOUND && i <= max; i = indexOfString(cs, prefix, i + 1)) {
+            for (int i = indexOfString(cs, prefix, from); i != INDEX_NOT_FOUND && i <= max; i = indexOfString(cs, prefix, i + 1)) {
                 if (matchesAfterPrefix(cs, searchChar, len2, i, TO_STRING_LIMIT)) {
                     return i;
                 }
             }
-            return NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         // Direct scan without copying cs; matches the semantics of String.indexOf(String, int).
         final char char0 = searchChar.charAt(0);
@@ -105,7 +105,7 @@ public class CharSequenceUtils {
                 return i;
             }
         }
-        return StringUtils.INDEX_NOT_FOUND;
+        return INDEX_NOT_FOUND;
     }
 
     /**
@@ -127,7 +127,7 @@ public class CharSequenceUtils {
             return ((String) cs).indexOf(searchChar, start);
         }
         if (!Character.isValidCodePoint(searchChar)) {
-            return NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         final int sz = cs.length();
         start = Math.max(start, 0);
@@ -137,7 +137,7 @@ public class CharSequenceUtils {
                     return i;
                 }
             }
-            return NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         final char high = Character.highSurrogate(searchChar);
         final char low = Character.lowSurrogate(searchChar);
@@ -146,7 +146,7 @@ public class CharSequenceUtils {
                 return i;
             }
         }
-        return NOT_FOUND;
+        return INDEX_NOT_FOUND;
     }
 
     /**
@@ -180,7 +180,7 @@ public class CharSequenceUtils {
      */
     static int lastIndexOf(final CharSequence cs, final CharSequence searchChar, int start) {
         if (searchChar == null || cs == null || start < 0) {
-            return NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         if (cs == searchChar) {
             return 0;
@@ -205,7 +205,7 @@ public class CharSequenceUtils {
         }
 
         if (len2 > len1) {
-            return NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
 
         if (len2 == 0) {
@@ -230,7 +230,7 @@ public class CharSequenceUtils {
                 return i;
             }
         }
-        return NOT_FOUND;
+        return INDEX_NOT_FOUND;
     }
 
     /**
@@ -252,7 +252,7 @@ public class CharSequenceUtils {
             return ((String) cs).lastIndexOf(searchChar, start);
         }
         if (start < 0 || !Character.isValidCodePoint(searchChar)) {
-            return NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         final int sz = cs.length();
         if (searchChar < Character.MIN_SUPPLEMENTARY_CODE_POINT) {
@@ -261,7 +261,7 @@ public class CharSequenceUtils {
                     return i;
                 }
             }
-            return NOT_FOUND;
+            return INDEX_NOT_FOUND;
         }
         final char high = Character.highSurrogate(searchChar);
         final char low = Character.lowSurrogate(searchChar);
@@ -271,7 +271,7 @@ public class CharSequenceUtils {
                 return i;
             }
         }
-        return NOT_FOUND;
+        return INDEX_NOT_FOUND;
     }
 
     /**
