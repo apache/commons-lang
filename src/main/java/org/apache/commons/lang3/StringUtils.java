@@ -724,12 +724,24 @@ public class StringUtils {
         return rightPad(str, size, padStr);
     }
 
-    private static void checkFromToIndex(final int startIndex, final int endIndex, final int length) {
-        if (startIndex < 0) {
-            throw new ArrayIndexOutOfBoundsException(startIndex);
-        }
-        if (endIndex > length) {
-            throw new ArrayIndexOutOfBoundsException(endIndex);
+    /**
+     * Checks the range for joining a primitive array.
+     *
+     * <p>
+     * Unlike {@code Objects.checkFromToIndex(int, int, int)} in Java 9 and later, this method accepts reversed ranges and empty ranges beyond the end of the
+     * array when {@code startIndex >= 0}. In both cases, {@code join} returns the empty string without accessing any elements.
+     * </p>
+     *
+     * @param startIndex The first index to join, inclusive.
+     * @param endIndex The index at which to stop joining, exclusive.
+     * @param length The array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if {@code startIndex < 0} or {@code endIndex > startIndex && endIndex > length}.
+     */
+    private static void checkJoinRange(final int startIndex, final int endIndex, final int length) {
+        final boolean invalidStart = startIndex < 0;
+        final boolean invalidEnd = endIndex > startIndex && endIndex > length;
+        if (invalidStart || invalidEnd) {
+            throw new ArrayIndexOutOfBoundsException(invalidStart ? startIndex : endIndex);
         }
     }
 
@@ -3945,14 +3957,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)             = null
-     * StringUtils.join([], *)               = ""
-     * StringUtils.join([null], *)           = ""
-     * StringUtils.join([false, false], ';') = "false;false"
+     * StringUtils.join((boolean[]) null, ';')                    = null
+     * StringUtils.join(new boolean[0], ';')                      = ""
+     * StringUtils.join(new boolean[] { true, false, true }, ';') = "true;false;true"
      * </pre>
      *
      * @param array     The array of values to join together, may be null.
@@ -3971,15 +3982,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)                  = null
-     * StringUtils.join([], *)                    = ""
-     * StringUtils.join([null], *)                = ""
-     * StringUtils.join([true, false, true], ';') = "true;false;true"
+     * StringUtils.join((boolean[]) null, ';', 0, 0)                    = null
+     * StringUtils.join(new boolean[0], ';', 0, 0)                      = ""
+     * StringUtils.join(new boolean[] { true, false, true }, ';', 0, 3) = "true;false;true"
+     * StringUtils.join(new boolean[] { true, false, true }, ';', 1, 3) = "false;true"
+     * StringUtils.join(new boolean[] { true, false, true }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -3990,8 +4001,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.12.0
      */
     public static String join(final boolean[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -3999,7 +4012,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }
@@ -4017,16 +4030,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)         = null
-     * StringUtils.join([], *)           = ""
-     * StringUtils.join([null], *)       = ""
-     * StringUtils.join([1, 2, 3], ';')  = "1;2;3"
-     * StringUtils.join([1, 2, 3], null) = "123"
+     * StringUtils.join((byte[]) null, ';')          = null
+     * StringUtils.join(new byte[0], ';')            = ""
+     * StringUtils.join(new byte[] { 1, 2, 3 }, ';') = "1;2;3"
      * </pre>
      *
      * @param array
@@ -4047,16 +4057,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)         = null
-     * StringUtils.join([], *)           = ""
-     * StringUtils.join([null], *)       = ""
-     * StringUtils.join([1, 2, 3], ';')  = "1;2;3"
-     * StringUtils.join([1, 2, 3], null) = "123"
+     * StringUtils.join((byte[]) null, ';', 0, 0)          = null
+     * StringUtils.join(new byte[0], ';', 0, 0)            = ""
+     * StringUtils.join(new byte[] { 1, 2, 3 }, ';', 0, 3) = "1;2;3"
+     * StringUtils.join(new byte[] { 1, 2, 3 }, ';', 1, 3) = "2;3"
+     * StringUtils.join(new byte[] { 1, 2, 3 }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -4067,8 +4076,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.2
      */
     public static String join(final byte[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -4076,7 +4087,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }
@@ -4094,16 +4105,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)         = null
-     * StringUtils.join([], *)           = ""
-     * StringUtils.join([null], *)       = ""
-     * StringUtils.join([1, 2, 3], ';')  = "1;2;3"
-     * StringUtils.join([1, 2, 3], null) = "123"
+     * StringUtils.join((char[]) null, ';')                = null
+     * StringUtils.join(new char[0], ';')                  = ""
+     * StringUtils.join(new char[] { 'a', 'b', 'c' }, ';') = "a;b;c"
      * </pre>
      *
      * @param array
@@ -4124,16 +4132,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)         = null
-     * StringUtils.join([], *)           = ""
-     * StringUtils.join([null], *)       = ""
-     * StringUtils.join([1, 2, 3], ';')  = "1;2;3"
-     * StringUtils.join([1, 2, 3], null) = "123"
+     * StringUtils.join((char[]) null, ';', 0, 0)                = null
+     * StringUtils.join(new char[0], ';', 0, 0)                  = ""
+     * StringUtils.join(new char[] { 'a', 'b', 'c' }, ';', 0, 3) = "a;b;c"
+     * StringUtils.join(new char[] { 'a', 'b', 'c' }, ';', 1, 3) = "b;c"
+     * StringUtils.join(new char[] { 'a', 'b', 'c' }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -4144,8 +4151,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.2
      */
     public static String join(final char[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -4153,7 +4162,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }
@@ -4171,16 +4180,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((double[]) null, ';')                = null
+     * StringUtils.join(new double[0], ';')                  = ""
+     * StringUtils.join(new double[] { 1.0, 2.0, 3.0 }, ';') = "1.0;2.0;3.0"
      * </pre>
      *
      * @param array
@@ -4201,16 +4207,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((double[]) null, ';', 0, 0)                = null
+     * StringUtils.join(new double[0], ';', 0, 0)                  = ""
+     * StringUtils.join(new double[] { 1.0, 2.0, 3.0 }, ';', 0, 3) = "1.0;2.0;3.0"
+     * StringUtils.join(new double[] { 1.0, 2.0, 3.0 }, ';', 1, 3) = "2.0;3.0"
+     * StringUtils.join(new double[] { 1.0, 2.0, 3.0 }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -4221,8 +4226,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.2
      */
     public static String join(final double[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -4230,7 +4237,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }
@@ -4248,16 +4255,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((float[]) null, ';')                   = null
+     * StringUtils.join(new float[0], ';')                     = ""
+     * StringUtils.join(new float[] { 1.0f, 2.0f, 3.0f }, ';') = "1.0;2.0;3.0"
      * </pre>
      *
      * @param array
@@ -4278,16 +4282,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((float[]) null, ';', 0, 0)                   = null
+     * StringUtils.join(new float[0], ';', 0, 0)                     = ""
+     * StringUtils.join(new float[] { 1.0f, 2.0f, 3.0f }, ';', 0, 3) = "1.0;2.0;3.0"
+     * StringUtils.join(new float[] { 1.0f, 2.0f, 3.0f }, ';', 1, 3) = "2.0;3.0"
+     * StringUtils.join(new float[] { 1.0f, 2.0f, 3.0f }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -4298,8 +4301,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.2
      */
     public static String join(final float[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -4307,7 +4312,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }
@@ -4325,16 +4330,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((int[]) null, ';')          = null
+     * StringUtils.join(new int[0], ';')            = ""
+     * StringUtils.join(new int[] { 1, 2, 3 }, ';') = "1;2;3"
      * </pre>
      *
      * @param array
@@ -4355,16 +4357,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((int[]) null, ';', 0, 0)          = null
+     * StringUtils.join(new int[0], ';', 0, 0)            = ""
+     * StringUtils.join(new int[] { 1, 2, 3 }, ';', 0, 3) = "1;2;3"
+     * StringUtils.join(new int[] { 1, 2, 3 }, ';', 1, 3) = "2;3"
+     * StringUtils.join(new int[] { 1, 2, 3 }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -4375,8 +4376,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.2
      */
     public static String join(final int[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -4384,7 +4387,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }
@@ -4567,16 +4570,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)               = null
-     * StringUtils.join([], *)                 = ""
-     * StringUtils.join([null], *)             = ""
-     * StringUtils.join([1, 2, 3], ';')  = "1;2;3"
-     * StringUtils.join([1, 2, 3], null) = "123"
+     * StringUtils.join((long[]) null, ';')          = null
+     * StringUtils.join(new long[0], ';')            = ""
+     * StringUtils.join(new long[] { 1, 2, 3 }, ';') = "1;2;3"
      * </pre>
      *
      * @param array
@@ -4597,16 +4597,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)               = null
-     * StringUtils.join([], *)                 = ""
-     * StringUtils.join([null], *)             = ""
-     * StringUtils.join([1, 2, 3], ';')  = "1;2;3"
-     * StringUtils.join([1, 2, 3], null) = "123"
+     * StringUtils.join((long[]) null, ';', 0, 0)          = null
+     * StringUtils.join(new long[0], ';', 0, 0)            = ""
+     * StringUtils.join(new long[] { 1, 2, 3 }, ';', 0, 3) = "1;2;3"
+     * StringUtils.join(new long[] { 1, 2, 3 }, ';', 1, 3) = "2;3"
+     * StringUtils.join(new long[] { 1, 2, 3 }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -4617,8 +4616,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.2
      */
     public static String join(final long[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -4626,7 +4627,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }
@@ -4761,16 +4762,13 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((short[]) null, ';')          = null
+     * StringUtils.join(new short[0], ';')            = ""
+     * StringUtils.join(new short[] { 1, 2, 3 }, ';') = "1;2;3"
      * </pre>
      *
      * @param array
@@ -4791,16 +4789,15 @@ public class StringUtils {
      * Joins the elements of the provided array into a single String containing the provided list of elements.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the array are represented
-     * by empty strings.
+     * No delimiter is added before or after the list.
      * </p>
      *
      * <pre>
-     * StringUtils.join(null, *)          = null
-     * StringUtils.join([], *)            = ""
-     * StringUtils.join([null], *)        = ""
-     * StringUtils.join([1, 2, 3], ';')   = "1;2;3"
-     * StringUtils.join([1, 2, 3], null)  = "123"
+     * StringUtils.join((short[]) null, ';', 0, 0)          = null
+     * StringUtils.join(new short[0], ';', 0, 0)            = ""
+     * StringUtils.join(new short[] { 1, 2, 3 }, ';', 0, 3) = "1;2;3"
+     * StringUtils.join(new short[] { 1, 2, 3 }, ';', 1, 3) = "2;3"
+     * StringUtils.join(new short[] { 1, 2, 3 }, ';', 5, 5) = ""
      * </pre>
      *
      * @param array
@@ -4811,8 +4808,10 @@ public class StringUtils {
      *            the first index to start joining from.
      * @param endIndex
      *            the index to stop joining from (exclusive).
-     * @return The joined String, {@code null} if null array input; or the empty string if {@code endIndex <= startIndex}.
-     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or {@code endIndex > array.length}.
+     * @return The joined String, {@code null} if the array is null, or the empty string if {@code startIndex >= 0} and {@code endIndex <= startIndex},
+     *         even if both indexes exceed the array length.
+     * @throws ArrayIndexOutOfBoundsException Thrown if the array is non-null and either {@code startIndex < 0} or
+     *         {@code endIndex > startIndex && endIndex > array.length}.
      * @since 3.2
      */
     public static String join(final short[] array, final char delimiter, final int startIndex, final int endIndex) {
@@ -4820,7 +4819,7 @@ public class StringUtils {
         if (array == null) {
             return null;
         }
-        checkFromToIndex(startIndex, endIndex, array.length);
+        checkJoinRange(startIndex, endIndex, array.length);
         if (endIndex <= startIndex) {
             return EMPTY;
         }

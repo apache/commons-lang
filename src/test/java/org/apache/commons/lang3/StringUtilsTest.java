@@ -1323,6 +1323,31 @@ class StringUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testJoinEmptyRangePastEndOfArray() {
+        final String[] array = { "a", "b", "c" };
+        assertEquals("", StringUtils.join(array, "--", 5, 5));
+        assertEquals("", StringUtils.join(new boolean[] { true, false, true }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new byte[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new char[] { 'a', 'b', 'c' }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new double[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new float[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new int[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new long[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new short[] { 1, 2, 3 }, ';', 5, 5));
+        assertEquals("", StringUtils.join(new int[] { 1, 2, 3 }, ';', 5, 4));
+        assertEquals("", StringUtils.join(new int[0], ';', 1, 1));
+        assertEquals("", StringUtils.join(new int[0], ';', Integer.MAX_VALUE, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void testJoinInvalidPrimitiveArrayRange() {
+        final int[] array = { 1, 2, 3 };
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> StringUtils.join(array, ';', 0, 5));
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> StringUtils.join(array, ';', 5, 6));
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> StringUtils.join(array, ';', -1, -1));
+    }
+
+    @Test
     void testJoinListRangeExtremeStartIndexOverflow() {
         final List<String> list = Arrays.asList("a", "b", "c");
         assertThrows(IndexOutOfBoundsException.class, () -> StringUtils.join(list, ';', Integer.MIN_VALUE, 0));
