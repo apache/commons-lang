@@ -418,6 +418,22 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         assertRegionMatchesParity("\uD801\uDC28", true, 0, "\uD801\uDC00", 0, 2);
         assertRegionMatchesParity("x\uD801\uDC00", true, 1, "\uD801\uDC28", 0, 2);
         assertRegionMatchesParity("\uD801\uDC00", true, 0, "\uD801\uDC29", 0, 2);
+        assertRegionMatchesParity("\uD801\uDC00a", true, 0, "\uD801\uDC28B", 0, 3);
+        assertRegionMatchesParity("\uD801\uDC00", true, 1, "\uD801\uDC28", 1, 1);
+        assertRegionMatchesParity("\uD801\uDC00", true, 0, "\uD802\uDC00", 0, 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "\uD801\uDC28", "\uD802\uDC00" })
+    void testRegionMatchesSupplementaryCharacterReads(final String other) {
+        final String text = "\uD801\uDC00";
+        final CountingSequence left = new CountingSequence(text);
+        final CountingSequence right = new CountingSequence(other);
+        assertEquals(text.regionMatches(true, 0, other, 0, 2), CharSequenceUtils.regionMatches(left, true, 0, right, 0, 2));
+        // A mismatch on the low surrogate may require looking back at the matching high surrogate once.
+        final int maxReads = text.charAt(0) == other.charAt(0) ? 3 : 2;
+        assertTrue(left.reads <= maxReads, "Left reads: " + left.reads);
+        assertTrue(right.reads <= maxReads, "Right reads: " + right.reads);
     }
 
     @ParameterizedTest

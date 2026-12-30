@@ -346,26 +346,34 @@ public class CharSequenceUtils {
             if (!equalsIgnoreCase(c1, c2)) {
                 // Only fold a supplementary code point split across a surrogate pair where String itself does, so
                 // every CharSequence type gives the same result that String does on the running JDK (see field).
-                if (!STRING_FOLDS_SUPPLEMENTARY_CASE) {
+                if (!STRING_FOLDS_SUPPLEMENTARY_CASE || !Character.isSurrogate(c1) && !Character.isSurrogate(c2)) {
                     return false;
                 }
                 int cp1 = c1;
-                if (Character.isHighSurrogate(c1)) {
-                    if (index1 + 1 < end1 && Character.isLowSurrogate(cs.charAt(index1 + 1))) {
-                        cp1 = Character.toCodePoint(c1, cs.charAt(index1 + 1));
+                if (Character.isHighSurrogate(c1) && index1 + 1 < end1) {
+                    final char low = cs.charAt(index1 + 1);
+                    if (Character.isLowSurrogate(low)) {
+                        cp1 = Character.toCodePoint(c1, low);
                         index1++;
                     }
-                } else if (Character.isLowSurrogate(c1) && index1 > thisStart && Character.isHighSurrogate(cs.charAt(index1 - 1))) {
-                    cp1 = Character.toCodePoint(cs.charAt(index1 - 1), c1);
+                } else if (Character.isLowSurrogate(c1) && index1 > thisStart) {
+                    final char high = cs.charAt(index1 - 1);
+                    if (Character.isHighSurrogate(high)) {
+                        cp1 = Character.toCodePoint(high, c1);
+                    }
                 }
                 int cp2 = c2;
-                if (Character.isHighSurrogate(c2)) {
-                    if (index2 + 1 < end2 && Character.isLowSurrogate(substring.charAt(index2 + 1))) {
-                        cp2 = Character.toCodePoint(c2, substring.charAt(index2 + 1));
+                if (Character.isHighSurrogate(c2) && index2 + 1 < end2) {
+                    final char low = substring.charAt(index2 + 1);
+                    if (Character.isLowSurrogate(low)) {
+                        cp2 = Character.toCodePoint(c2, low);
                         index2++;
                     }
-                } else if (Character.isLowSurrogate(c2) && index2 > start && Character.isHighSurrogate(substring.charAt(index2 - 1))) {
-                    cp2 = Character.toCodePoint(substring.charAt(index2 - 1), c2);
+                } else if (Character.isLowSurrogate(c2) && index2 > start) {
+                    final char high = substring.charAt(index2 - 1);
+                    if (Character.isHighSurrogate(high)) {
+                        cp2 = Character.toCodePoint(high, c2);
+                    }
                 }
                 if (!equalsIgnoreCase(cp1, cp2)) {
                     return false;
