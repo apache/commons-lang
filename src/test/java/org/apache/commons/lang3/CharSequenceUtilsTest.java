@@ -320,9 +320,10 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         testNewLastIndexOfSingle("apache", "x");
         testNewLastIndexOfSingle("oraoraoraora", "r");
         testNewLastIndexOfSingle("mudamudamudamuda", "d");
-        // There is a route through checkLaterThan1#checkLaterThan1
-        // which only gets touched if there is a two letter (or more) partial match
-        // (in this case "st") earlier in the searched string.
+        // Skip the trailing partial match and find overlapping matches at indices 2 and 0 depending on the start index.
+        testNewLastIndexOfSingle("abababx", "aba");
+        // A partial match at index zero must terminate the search.
+        testNewLastIndexOfSingle("abx", "aba");
         testNewLastIndexOfSingle("junk-ststarting", "starting");
 
         final Random random = new Random();

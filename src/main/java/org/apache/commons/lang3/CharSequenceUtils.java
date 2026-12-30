@@ -245,28 +245,13 @@ public class CharSequenceUtils {
             }
         }
 
-        if (start > len1 - len2) {
-            start = len1 - len2;
-        }
-
         final char char0 = searchChar.charAt(0);
-
-        int i = start;
-        while (true) {
-            while (cs.charAt(i) != char0) {
-                i--;
-                if (i < 0) {
-                    return NOT_FOUND;
-                }
-            }
-            if (matchesAfterPrefix(cs, searchChar, len2, i, 1)) {
+        for (int i = Math.min(start, len1 - len2); i >= 0; i--) {
+            if (cs.charAt(i) == char0 && matchesAfterPrefix(cs, searchChar, len2, i, 1)) {
                 return i;
             }
-            i--;
-            if (i < 0) {
-                return NOT_FOUND;
-            }
         }
+        return NOT_FOUND;
     }
 
     /**
