@@ -404,19 +404,15 @@ public class CharSequenceUtils {
         if (source instanceof String) {
             return ((String) source).toCharArray();
         }
-        if (source instanceof StringBuilder) {
-            final char[] array = new char[len];
-            ((StringBuilder) source).getChars(0, len, array, 0);
-            return array;
-        }
-        if (source instanceof StringBuffer) {
-            final char[] array = new char[len];
-            ((StringBuffer) source).getChars(0, len, array, 0);
-            return array;
-        }
         final char[] array = new char[len];
-        for (int i = 0; i < len; i++) {
-            array[i] = source.charAt(i);
+        if (source instanceof StringBuilder) {
+            ((StringBuilder) source).getChars(0, len, array, 0);
+        } else if (source instanceof StringBuffer) {
+            ((StringBuffer) source).getChars(0, len, array, 0);
+        } else {
+            for (int i = 0; i < len; i++) {
+                array[i] = source.charAt(i);
+            }
         }
         return array;
     }

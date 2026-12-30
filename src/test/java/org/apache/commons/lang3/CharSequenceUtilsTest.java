@@ -205,6 +205,11 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         // @formatter:on
     }
 
+    static Stream<CharSequence> sequenceInputs() {
+        return Stream.of("abcdefg", "a\uD801\uDC00b").flatMap(text -> Stream.of(text, new StringBuilder(text), new StringBuffer(text),
+                CharBuffer.wrap("x" + text + "y", 1, 1 + text.length()), new WrapperString(text)));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { 0, 0xD800, 0xFFFF, Character.MIN_SUPPLEMENTARY_CODE_POINT, 0x10400, Character.MAX_CODE_POINT })
     void testCodePointSearch(final int codePoint) {
@@ -326,7 +331,7 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         testNewLastIndexOfSingle("abx", "aba");
         testNewLastIndexOfSingle("junk-ststarting", "starting");
 
-        final Random random = new Random();
+        final Random random = new Random(42);
         final StringBuilder seg = new StringBuilder();
         while (seg.length() <= CharSequenceUtils.TO_STRING_LIMIT) {
             seg.append(random.nextInt());
@@ -387,6 +392,16 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testRegionMatchesNegativeLength(final boolean ignoreCase) {
+        final String text = "abc";
+        // String pairs delegate to the JDK. The generic implementation rejects negative lengths.
+        assertEquals(text.regionMatches(ignoreCase, 1, text, 1, -1), CharSequenceUtils.regionMatches(text, ignoreCase, 1, text, 1, -1));
+        assertFalse(CharSequenceUtils.regionMatches(new StringBuilder(text), ignoreCase, 1, text, 1, -1));
+        assertFalse(CharSequenceUtils.regionMatches(text, ignoreCase, 1, new StringBuffer(text), 1, -1));
+    }
+
     /**
      * Checks that case-insensitive comparisons of supplementary code points agree with
      * {@link String#regionMatches(boolean, int, String, int, int)} on the running JDK.
@@ -402,13 +417,28 @@ class CharSequenceUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testSearchOddLengthAfterPrefix() {
+        // After matching 'a', the middle character of the remaining three must still be checked.
+        final CountingSequence input = new CountingSequence("abcd");
+        assertEquals(-1, CharSequenceUtils.indexOf(input, "abXd", 0));
+        assertTrue(input.reads <= input.length());
+        input.reads = 0;
+        assertEquals(-1, CharSequenceUtils.lastIndexOf(input, "abXd", 0));
+        assertTrue(input.reads <= input.length());
+        assertEquals(0, CharSequenceUtils.indexOf(input, "abcd", 0));
+        assertEquals(0, CharSequenceUtils.lastIndexOf(input, "abcd", 0));
+    }
+
+    @Test
     void testSubSequence() {
         //
         // null input
         //
+        assertNull(CharSequenceUtils.subSequence(null, Integer.MIN_VALUE));
         assertNull(CharSequenceUtils.subSequence(null, -1));
         assertNull(CharSequenceUtils.subSequence(null, 0));
         assertNull(CharSequenceUtils.subSequence(null, 1));
+        assertNull(CharSequenceUtils.subSequence(null, Integer.MAX_VALUE));
         //
         // non-null input
         //
@@ -429,12 +459,34 @@ class CharSequenceUtilsTest extends AbstractLangTest {
         assertIndexOutOfBoundsException(() -> CharSequenceUtils.subSequence(StringUtils.EMPTY, 1));
     }
 
+    @ParameterizedTest
+    @MethodSource("sequenceInputs")
+    void testSubSequenceWithDifferentCharSequences(final CharSequence input) {
+        final String text = input.toString();
+        for (int start = 0; start <= input.length(); start++) {
+            assertEquals(text.substring(start), CharSequenceUtils.subSequence(input, start).toString());
+        }
+        assertIndexOutOfBoundsException(() -> CharSequenceUtils.subSequence(input, -1));
+        assertIndexOutOfBoundsException(() -> CharSequenceUtils.subSequence(input, input.length() + 1));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sequenceInputs")
+    void testToCharArray(final CharSequence input) {
+        final String text = input.toString();
+        final char[] result = CharSequenceUtils.toCharArray(input);
+        assertArrayEquals(text.toCharArray(), result);
+        result[0] = 'z';
+        assertEquals(text, input.toString());
+    }
+
     @Test
-    void testToCharArray() {
-        final StringBuilder builder = new StringBuilder("abcdefg");
-        final char[] expected = builder.toString().toCharArray();
-        assertArrayEquals(expected, CharSequenceUtils.toCharArray(builder));
-        assertArrayEquals(expected, CharSequenceUtils.toCharArray(builder.toString()));
+    void testToCharArrayNullOrEmpty() {
         assertArrayEquals(ArrayUtils.EMPTY_CHAR_ARRAY, CharSequenceUtils.toCharArray(null));
+        assertArrayEquals(ArrayUtils.EMPTY_CHAR_ARRAY, CharSequenceUtils.toCharArray(""));
+        assertArrayEquals(ArrayUtils.EMPTY_CHAR_ARRAY, CharSequenceUtils.toCharArray(new StringBuilder()));
+        assertArrayEquals(ArrayUtils.EMPTY_CHAR_ARRAY, CharSequenceUtils.toCharArray(new StringBuffer()));
+        assertArrayEquals(ArrayUtils.EMPTY_CHAR_ARRAY, CharSequenceUtils.toCharArray(CharBuffer.allocate(0)));
+        assertArrayEquals(ArrayUtils.EMPTY_CHAR_ARRAY, CharSequenceUtils.toCharArray(new WrapperString("")));
     }
 }
