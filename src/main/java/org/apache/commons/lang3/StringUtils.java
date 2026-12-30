@@ -7303,7 +7303,12 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separatorChars splits on whitespace.
+     * Each Unicode code point in {@code separatorChars} is one delimiter, even when represented by a surrogate pair.
+     * An unpaired surrogate matches only the same unpaired surrogate.
+     * </p>
+     *
+     * <p>
+     * Returns {@code null} if {@code str} is {@code null}. If {@code separatorChars} is {@code null}, this method splits on whitespace.
      * </p>
      *
      * <pre>
@@ -7313,6 +7318,7 @@ public class StringUtils {
      * StringUtils.split("abc def", " ")  = ["abc", "def"]
      * StringUtils.split("abc  def", " ") = ["abc", "def"]
      * StringUtils.split("ab:cd:ef", ":") = ["ab", "cd", "ef"]
+     * StringUtils.split("a😁b😀c", "😀") = ["a😁b", "c"]
      * </pre>
      *
      * @param str            The String to parse, may be null.
@@ -7331,7 +7337,12 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separatorChars splits on whitespace.
+     * Each Unicode code point in {@code separatorChars} is one delimiter, even when represented by a surrogate pair.
+     * An unpaired surrogate matches only the same unpaired surrogate.
+     * </p>
+     *
+     * <p>
+     * Returns {@code null} if {@code str} is {@code null}. If {@code separatorChars} is {@code null}, this method splits on whitespace.
      * </p>
      *
      * <p>
@@ -7722,7 +7733,12 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separatorChars splits on whitespace.
+     * Each Unicode code point in {@code separatorChars} is one delimiter, even when represented by a surrogate pair.
+     * An unpaired surrogate matches only the same unpaired surrogate.
+     * </p>
+     *
+     * <p>
+     * Returns {@code null} if {@code str} is {@code null}. If {@code separatorChars} is {@code null}, this method splits on whitespace.
      * </p>
      *
      * <pre>
@@ -7738,6 +7754,7 @@ public class StringUtils {
      * StringUtils.splitPreserveAllTokens(":cd:ef", ":")     = ["", "cd", "ef"]
      * StringUtils.splitPreserveAllTokens("::cd:ef", ":")    = ["", "", "cd", "ef"]
      * StringUtils.splitPreserveAllTokens(":cd:ef:", ":")    = ["", "cd", "ef", ""]
+     * StringUtils.splitPreserveAllTokens("a😀😀b", "😀")     = ["a", "", "b"]
      * </pre>
      *
      * @param str            The String to parse, may be {@code null}.
@@ -7754,12 +7771,12 @@ public class StringUtils {
      * separators.
      *
      * <p>
-     * The separator is not included in the returned String array. Adjacent separators are treated as separators for empty tokens. Adjacent separators are
-     * treated as one separator.
+     * Each Unicode code point in {@code separatorChars} is one delimiter, even when represented by a surrogate pair.
+     * An unpaired surrogate matches only the same unpaired surrogate.
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separatorChars splits on whitespace.
+     * Returns {@code null} if {@code str} is {@code null}. If {@code separatorChars} is {@code null}, this method splits on whitespace.
      * </p>
      *
      * <p>
@@ -7787,6 +7804,38 @@ public class StringUtils {
      */
     public static String[] splitPreserveAllTokens(final String str, final String separatorChars, final int max) {
         return splitWorker(str, separatorChars, max, true);
+    }
+
+    /**
+     * Gets the length of the separator starting at the given index.
+     *
+     * @param str            The String to parse.
+     * @param index          The index to check, in {@code char} units.
+     * @param separatorChars The delimiter code points.
+     * @return The number of {@code char} units in the separator, or zero if none starts at {@code index}.
+     */
+    private static int splitSeparatorLength(final String str, final int index, final String separatorChars) {
+        final char ch = str.charAt(index);
+        int pos = separatorChars.indexOf(ch);
+        if (pos < 0) {
+            return 0;
+        }
+        if (!Character.isSurrogate(ch)) {
+            return 1;
+        }
+        // A pair can match only at its high surrogate.
+        if (splitsSurrogatePair(str, index)) {
+            return 0;
+        }
+        // Several separators can share the same high surrogate.
+        final int codePoint = str.codePointAt(index);
+        do {
+            if (!splitsSurrogatePair(separatorChars, pos) && separatorChars.codePointAt(pos) == codePoint) {
+                return Character.charCount(codePoint);
+            }
+            pos = separatorChars.indexOf(ch, pos + 1);
+        } while (pos >= 0);
+        return 0;
     }
 
     /**
@@ -7848,7 +7897,7 @@ public class StringUtils {
      * Performs the logic for the {@code split} and {@code splitPreserveAllTokens} methods that return a maximum array length.
      *
      * @param str               The String to parse, may be {@code null}.
-     * @param separatorChars    The separate character.
+     * @param separatorChars    The delimiter code points, or {@code null} for whitespace.
      * @param max               The maximum number of elements to include in the array. A zero or negative value implies no limit.
      * @param preserveAllTokens if {@code true}, adjacent separators are treated as empty token separators; if {@code false}, adjacent separators are treated as
      *                          one separator.
@@ -7891,8 +7940,8 @@ public class StringUtils {
                 match = true;
                 i++;
             }
-        } else if (separatorChars.length() == 1) {
-            // Optimize 1 character case
+        } else if (separatorChars.length() == 1 && !Character.isSurrogate(separatorChars.charAt(0))) {
+            // A single non-surrogate separator can be compared directly.
             final char sep = separatorChars.charAt(0);
             while (i < len) {
                 if (str.charAt(i) == sep) {
@@ -7913,19 +7962,21 @@ public class StringUtils {
                 i++;
             }
         } else {
-            // standard case
             while (i < len) {
-                if (separatorChars.indexOf(str.charAt(i)) >= 0) {
+                final int width = splitSeparatorLength(str, i, separatorChars);
+                if (width > 0) {
                     if (match || preserveAllTokens) {
                         lastMatch = true;
                         if (sizePlus1++ == max) {
+                            // Keep the remaining separators in the final token.
                             i = len;
-                            lastMatch = false;
+                            break;
                         }
                         list.add(str.substring(start, i));
                         match = false;
                     }
-                    start = ++i;
+                    i += width;
+                    start = i;
                     continue;
                 }
                 lastMatch = false;

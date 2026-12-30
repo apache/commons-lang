@@ -3142,6 +3142,45 @@ class StringUtilsTest extends AbstractLangTest {
 
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { Supplementary.CharU20001, Supplementary.CharU24000, Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
+    void testSplitRejectsPartialSurrogateMatches(final String other) {
+        final String input = "a" + other + "b";
+        assertArrayEquals(new String[] { input }, StringUtils.split(input, Supplementary.CharU20000));
+        assertArrayEquals(new String[] { input }, StringUtils.splitPreserveAllTokens(input, Supplementary.CharU20000));
+    }
+
+    @Test
+    void testSplitSupplementarySeparator() {
+        final String separator = Supplementary.CharU20000;
+        final String input = separator + "a" + separator + separator + "b" + separator;
+        assertArrayEquals(new String[] { "a", "b" }, StringUtils.split(input, separator));
+        assertArrayEquals(new String[] { "", "a", "", "b", "" }, StringUtils.splitPreserveAllTokens(input, separator));
+    }
+
+    @Test
+    void testSplitSupplementarySeparatorsWithMax() {
+        final String first = Supplementary.CharU20000;
+        final String second = Supplementary.CharU20001;
+        final String separators = first + ":" + second;
+        final String remainder = "b" + first + "c:d";
+        final String input = "a" + first + second + remainder;
+        assertArrayEquals(new String[] { "a", "b", "c", "d" }, StringUtils.split(input, separators, 0));
+        assertArrayEquals(new String[] { "a", "", "b", "c", "d" }, StringUtils.splitPreserveAllTokens(input, separators, 0));
+        assertArrayEquals(new String[] { "a", remainder }, StringUtils.split(input, separators, 2));
+        assertArrayEquals(new String[] { "a", second + remainder }, StringUtils.splitPreserveAllTokens(input, separators, 2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
+    void testSplitUnpairedSurrogateSeparator(final String separator) {
+        final String pair = Supplementary.CharU20000;
+        final String input = pair + separator + "b";
+        assertArrayEquals(new String[] { pair, "b" }, StringUtils.split(input, separator));
+        assertArrayEquals(new String[] { pair, "b" }, StringUtils.splitPreserveAllTokens(input, separator));
+        assertArrayEquals(new String[] { "a", "b" }, StringUtils.split("a" + separator + "b", pair + separator));
+    }
+
     // Methods on StringUtils that are immutable in spirit (such as calculating the length)
     // should take a CharSequence parameter. Methods that are mutable in spirit (such as capitalizing a string)
     // should take a String or String[] parameter and return String or String[].
