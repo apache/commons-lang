@@ -2272,6 +2272,67 @@ class StringUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testReplaceCharsOutOfOrderMappings() {
+        final String first = Supplementary.CharU20000;
+        final String second = Supplementary.CharU20001;
+        final String search = "ab" + first + "c";
+        final String input = "cba" + first + "c";
+        assertEquals("z" + second + "xyz", StringUtils.replaceChars(input, search, "x" + second + "yz"));
+        assertEquals("yx", StringUtils.replaceChars(input, search, "xy"));
+        assertEquals("zyyzx", StringUtils.replaceChars("cbbc" + first, first + "bc", "xyz"));
+        assertEquals("zyyz" + first, StringUtils.replaceChars("cbbca", "abc", first + "yz"));
+        assertEquals("yy" + first, StringUtils.replaceChars("cbbca", "abc", first + "y"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { Supplementary.CharU20001, Supplementary.CharU24000, Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
+    void testReplaceCharsRejectsPartialSurrogateMatches(final String other) {
+        final String input = "a" + other + "b";
+        assertSame(input, StringUtils.replaceChars(input, Supplementary.CharU20000, "x"));
+        assertEquals("x" + other + "b", StringUtils.replaceChars(input, "a" + Supplementary.CharU20000, "xy"));
+    }
+
+    @Test
+    void testReplaceCharsSupplementaryDeletion() {
+        final String first = Supplementary.CharU20000;
+        final String second = Supplementary.CharU20001;
+        final String input = first + "a" + second;
+        assertEquals("a" + second, StringUtils.replaceChars(input, first, null));
+        assertEquals("a" + second, StringUtils.replaceChars(input, first, ""));
+        assertEquals("xa", StringUtils.replaceChars(input, first + second, "x"));
+    }
+
+    @Test
+    void testReplaceCharsSupplementaryMapping() {
+        final String first = Supplementary.CharU20000;
+        final String second = Supplementary.CharU20001;
+        assertEquals("xyx", StringUtils.replaceChars(first + second + first, first + second, "xy"));
+        assertEquals("xy", StringUtils.replaceChars(first + "a", first + "a", "xy"));
+        assertEquals(second + "x", StringUtils.replaceChars(first + second, first + second + first, second + "xy"));
+        assertEquals("x-" + second + "y-x", StringUtils.replaceChars("a-" + second + first + "-a", "a" + first, "xy"));
+        // An unmatched supplementary character still occupies one mapping position.
+        assertEquals("x-z", StringUtils.replaceChars("a-c", "a" + first + "c", "xyz"));
+        assertEquals("x-z", StringUtils.replaceChars("a-d", "abcd", "x" + first + "yz"));
+    }
+
+    @Test
+    void testReplaceCharsSupplementaryReplacement() {
+        final String replacement = Supplementary.CharU20000;
+        assertEquals(replacement, StringUtils.replaceChars("x", "x", replacement));
+        assertEquals(replacement + "y" + replacement, StringUtils.replaceChars("aba", "ab", replacement + "yz"));
+        assertEquals(replacement, StringUtils.replaceChars("ab", "ab", replacement));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
+    void testReplaceCharsUnpairedSurrogate(final String surrogate) {
+        final String pair = Supplementary.CharU20000;
+        assertEquals(pair + "x", StringUtils.replaceChars(pair + surrogate, surrogate, "x"));
+        assertEquals("xy", StringUtils.replaceChars(pair + surrogate, pair + surrogate, "xy"));
+        assertEquals(surrogate, StringUtils.replaceChars(pair, pair, surrogate));
+    }
+
+    @Test
     void testReplaceEachDistantMatch() {
         assertEquals("xxxxxxY", StringUtils.replaceEach("aaaaaab", new String[] { "a", "b" }, new String[] { "x", "Y" }));
         assertEquals("Y", StringUtils.replaceEach("aaaaaab", new String[] { "a", "b" }, new String[] { "", "Y" }));

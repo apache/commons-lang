@@ -3012,6 +3012,24 @@ public class StringUtils {
     }
 
     /**
+     * Finds the first occurrence of a code point, matching an unpaired surrogate only against the same unpaired surrogate.
+     *
+     * @param str       The String to search.
+     * @param codePoint The code point to find.
+     * @return The index in {@code char} units, or {@code -1} if the code point is absent.
+     */
+    private static int indexOfCodePoint(final String str, final int codePoint) {
+        int index = str.indexOf(codePoint);
+        if (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE) {
+            // String.indexOf(int) can also find a surrogate inside a pair.
+            while (index >= 0 && (splitsSurrogatePair(str, index) || splitsSurrogatePair(str, index + 1))) {
+                index = str.indexOf(codePoint, index + 1);
+            }
+        }
+        return index;
+    }
+
+    /**
      * Compares all CharSequences in an array and returns the index at which the CharSequences begin to differ.
      *
      * <p>
@@ -6487,23 +6505,20 @@ public class StringUtils {
     }
 
     /**
-     * Replaces multiple characters in a String in one go. This method can also be used to delete characters.
+     * Replaces or deletes Unicode code points in a String.
      *
      * <p>
-     * For example:
-     * </p>
-     * <pre>
-     * replaceChars(&quot;hello&quot;, &quot;ho&quot;, &quot;jy&quot;) = jelly.
-     * </pre>
-     *
-     * <p>
-     * A {@code null} string input returns {@code null}. An empty ("") string input returns an empty string. A null or empty set of search characters returns
-     * the input string.
+     * Each code point in {@code searchChars} maps to the code point at the same position in {@code replaceChars}. A surrogate pair counts as one code point.
+     * An unpaired surrogate matches only the same unpaired surrogate. For duplicate search code points, the first position determines the replacement.
      * </p>
      *
      * <p>
-     * The length of the search characters should normally equal the length of the replace characters. If the search characters is longer, then the extra search
-     * characters are deleted. If the search characters is shorter, then the extra replace characters are ignored.
+     * A matching code point with no corresponding replacement is deleted. A {@code null} or empty {@code replaceChars} deletes all matches.
+     * Extra replacement code points are ignored. Replacements are not searched again.
+     * </p>
+     *
+     * <p>
+     * Returns {@code str} unchanged if {@code str} or {@code searchChars} is {@code null} or empty.
      * </p>
      *
      * <pre>
@@ -6516,12 +6531,15 @@ public class StringUtils {
      * StringUtils.replaceChars("abcba", "bc", "yz")  = "ayzya"
      * StringUtils.replaceChars("abcba", "bc", "y")   = "ayya"
      * StringUtils.replaceChars("abcba", "bc", "yzx") = "ayzya"
+     * StringUtils.replaceChars("hello", "ho", "jy")  = "jelly"
+     * StringUtils.replaceChars("ab", "ab", "😀x")    = "😀x"
+     * StringUtils.replaceChars("😀😁", "😀", "x")    = "x😁"
      * </pre>
      *
-     * @param str          String to replace characters in, may be null.
-     * @param searchChars  A set of characters to search for, may be null.
-     * @param replaceChars A set of characters to replace, may be null.
-     * @return modified String, {@code null} if null string input.
+     * @param str          The String to modify, may be {@code null}.
+     * @param searchChars  The code points to search for, may be {@code null}.
+     * @param replaceChars The replacement code points, may be {@code null}.
+     * @return The resulting String, or {@code null} if {@code str} is {@code null}.
      * @since 2.0
      */
     public static String replaceChars(final String str, final String searchChars, String replaceChars) {
@@ -6529,26 +6547,44 @@ public class StringUtils {
             return str;
         }
         replaceChars = ObjectUtils.toString(replaceChars);
-        boolean modified = false;
-        final int replaceCharsLength = replaceChars.length();
-        final int strLength = str.length();
-        final StringBuilder buf = new StringBuilder(strLength);
-        for (int i = 0; i < strLength; i++) {
-            final char ch = str.charAt(i);
-            final int index = searchChars.indexOf(ch);
+        final StringBuilder buf = new StringBuilder(str.length());
+        int alignedStart = 0;
+        int searchOffset = 0;
+        int replaceOffset = 0;
+        int start = 0;
+        for (int i = 0; i < str.length();) {
+            final int codePoint = str.codePointAt(i);
+            final int index = indexOfCodePoint(searchChars, codePoint);
+            final int next = i + Character.charCount(codePoint);
             if (index >= 0) {
-                modified = true;
-                if (index < replaceCharsLength) {
-                    buf.append(replaceChars.charAt(index));
+                buf.append(str, start, i);
+                // A match before the cached range may have a different offset in replaceChars.
+                if (index < alignedStart) {
+                    alignedStart = 0;
+                    searchOffset = 0;
+                    replaceOffset = 0;
                 }
-            } else {
-                buf.append(ch);
+                while (searchOffset < index && replaceOffset < replaceChars.length()) {
+                    final int searchWidth = Character.charCount(searchChars.codePointAt(searchOffset));
+                    final int replaceWidth = Character.charCount(replaceChars.codePointAt(replaceOffset));
+                    searchOffset += searchWidth;
+                    replaceOffset += replaceWidth;
+                    if (searchWidth != replaceWidth) {
+                        alignedStart = searchOffset;
+                    }
+                }
+                // From alignedStart through searchOffset, the distance back to a match is the same in both strings.
+                if (index <= searchOffset) {
+                    final int offset = replaceOffset - (searchOffset - index);
+                    if (offset < replaceChars.length()) {
+                        buf.appendCodePoint(replaceChars.codePointAt(offset));
+                    }
+                }
+                start = next;
             }
+            i = next;
         }
-        if (modified) {
-            return buf.toString();
-        }
-        return str;
+        return start == 0 ? str : buf.append(str, start, str.length()).toString();
     }
 
     /**
