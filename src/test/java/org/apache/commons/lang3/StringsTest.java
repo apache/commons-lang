@@ -36,29 +36,46 @@ import org.junitpioneer.jupiter.DefaultLocale;
  */
 class StringsTest extends AbstractLangTest {
 
+    private static void assertComparisonSettings(final Strings strings, final boolean ignoreCase, final boolean nullIsLess) {
+        assertEquals(!ignoreCase, strings.isCaseSensitive());
+        assertEquals(ignoreCase ? 0 : 1, Integer.signum(strings.compare("a", "A")));
+        assertTrue(strings.compare("a", "b") < 0);
+        assertEquals(0, strings.compare(null, null));
+        assertEquals(nullIsLess ? -1 : 1, Integer.signum(strings.compare(null, "a")));
+        assertEquals(nullIsLess ? 1 : -1, Integer.signum(strings.compare("a", null)));
+    }
+
     public static Stream<Strings> stringsFactory() {
         return Stream.of(Strings.CS, Strings.CI);
     }
 
-    @Test
-    void testBuilder() {
-        assertTrue(Strings.builder().setIgnoreCase(false).get().isCaseSensitive());
-        assertFalse(Strings.builder().setIgnoreCase(true).get().isCaseSensitive());
-        //
-        assertTrue(Strings.builder().setNullIsLess(false).get().isCaseSensitive());
-        assertTrue(Strings.builder().setNullIsLess(true).get().isCaseSensitive());
+    @ParameterizedTest
+    @CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+    void testBuilder(final boolean ignoreCase, final boolean nullIsLess) {
+        final Strings strings = Strings.builder().setIgnoreCase(ignoreCase).setNullIsLess(nullIsLess).get();
+        assertComparisonSettings(strings, ignoreCase, nullIsLess);
     }
 
     @Test
     void testBuilderDefaults() {
-        final Strings strings = Strings.builder().get();
-        assertTrue(strings.isCaseSensitive());
+        assertComparisonSettings(Strings.builder().get(), false, false);
+        assertComparisonSettings(Strings.builder().setIgnoreCase(true).get(), true, false);
+        assertComparisonSettings(Strings.builder().setNullIsLess(true).get(), false, true);
+    }
+
+    @Test
+    void testBuilderReuse() {
+        final Strings.Builder builder = Strings.builder().setIgnoreCase(true).setNullIsLess(true);
+        final Strings first = builder.get();
+        final Strings second = builder.setIgnoreCase(false).setNullIsLess(false).get();
+        assertComparisonSettings(first, true, true);
+        assertComparisonSettings(second, false, false);
     }
 
     @Test
     void testCaseInsensitiveConstant() {
         assertNotNull(Strings.CI);
-        assertFalse(Strings.CI.isCaseSensitive());
+        assertComparisonSettings(Strings.CI, true, true);
     }
 
     /**
@@ -118,7 +135,7 @@ class StringsTest extends AbstractLangTest {
     @Test
     void testCaseSensitiveConstant() {
         assertNotNull(Strings.CS);
-        assertTrue(Strings.CS.isCaseSensitive());
+        assertComparisonSettings(Strings.CS, false, true);
     }
 
     @ParameterizedTest
