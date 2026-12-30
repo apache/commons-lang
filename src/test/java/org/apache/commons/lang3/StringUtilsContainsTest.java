@@ -230,6 +230,15 @@ class StringUtilsContainsTest extends AbstractLangTest {
     }
 
     @Test
+    void testContainsAnyAndNoneWithUnpairedHighSurrogateInSearchSet() {
+        final String searchChars = CharUSuppCharHigh + "x";
+        assertTrue(StringUtils.containsAny(CharUSuppCharHigh, searchChars));
+        assertFalse(StringUtils.containsNone(CharUSuppCharHigh, searchChars));
+        assertTrue(StringUtils.containsAny(CharU20000, searchChars.toCharArray()));
+        assertFalse(StringUtils.containsNone(CharU20000, searchChars.toCharArray()));
+    }
+
+    @Test
     void testContainsAnyIgnoreCase_StringStringArray() {
         assertFalse(StringUtils.containsAnyIgnoreCase(null, (String[]) null));
         assertFalse(StringUtils.containsAnyIgnoreCase(null, new String[0]));

@@ -2878,7 +2878,7 @@ public class StringUtils {
      *
      * <p>
      * A surrogate pair in {@code searchChars} matches only at its high surrogate. If {@code csStart} points to the low surrogate of a pair in {@code cs},
-     * that pair cannot match. A low surrogate listed separately in {@code searchChars} can still match on its own.
+     * that pair cannot match. An unpaired high or low surrogate in {@code searchChars} matches the same {@code char} in {@code cs}, even within a pair.
      * </p>
      *
      * <pre>
@@ -2910,7 +2910,8 @@ public class StringUtils {
             final char ch = cs.charAt(i);
             for (int j = 0; j < searchLen; j++) {
                 if (searchChars[j] == ch) {
-                    if (Character.isHighSurrogate(ch) && j < searchLast && (i == csLast || searchChars[j + 1] != cs.charAt(i + 1))) {
+                    if (Character.isHighSurrogate(ch) && j < searchLast && Character.isLowSurrogate(searchChars[j + 1])
+                            && (i == csLast || searchChars[j + 1] != cs.charAt(i + 1))) {
                         continue;
                     }
                     // A pair in the search set is matched at its high surrogate, never at its low surrogate.

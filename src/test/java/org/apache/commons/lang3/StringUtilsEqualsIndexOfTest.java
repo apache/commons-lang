@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link StringUtils} - Equals/IndexOf methods
@@ -524,6 +525,14 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         assertEquals(2, StringUtils.indexOfAny(CharU20000 + CharU20001, CharU20001));
         assertEquals(0, StringUtils.indexOfAny(CharU20000, CharU20000));
         assertEquals(-1, StringUtils.indexOfAny(CharU20000, CharU20001));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { CharUSuppCharHigh + "x", "x" + CharUSuppCharHigh, CharUSuppCharHigh + CharU24000 })
+    void testIndexOfAny_UnpairedHighSurrogateInSearchSet(final String searchChars) {
+        assertEquals(0, StringUtils.indexOfAny(CharUSuppCharHigh, searchChars));
+        assertEquals(0, StringUtils.indexOfAny(CharUSuppCharHigh + "y", searchChars.toCharArray()));
+        assertEquals(1, StringUtils.indexOfAny("a" + CharU20000, 1, searchChars.toCharArray()));
     }
 
     @Test
