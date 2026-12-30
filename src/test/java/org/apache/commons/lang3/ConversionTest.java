@@ -1477,6 +1477,28 @@ class ConversionTest extends AbstractLangTest {
     }
 
     /**
+     * Each converter that shifts into a primitive destination must reject a negative {@code dstPos} instead of letting Java's shift operator mask the
+     * distance modulo 32 or 64 and corrupt high bits or silently drop the write.
+     */
+    @Test
+    void testNegativeDstPosThrowsIllegalArgumentException() {
+        assertIllegalArgumentException(() -> Conversion.binaryToByte(new boolean[] { true }, 0, (byte) 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.binaryToInt(new boolean[] { true }, 0, 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.binaryToLong(new boolean[] { true }, 0, 0L, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.binaryToShort(new boolean[] { true }, 0, (short) 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToInt(new byte[] { 1 }, 0, 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToLong(new byte[] { 1 }, 0, 0L, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToShort(new byte[] { 1 }, 0, (short) 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToByte("1", 0, (byte) 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToInt("1", 0, 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToLong("1", 0, 0L, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToShort("1", 0, (short) 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.intArrayToLong(new int[] { 1 }, 0, 0L, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToInt(new short[] { 1 }, 0, 0, -1, 1));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToLong(new short[] { 1 }, 0, 0L, -1, 1));
+    }
+
+    /**
      * Each converter documents an {@link IllegalArgumentException} when the requested count and position exceed the destination width, but the guard was
      * evaluated in {@code int} arithmetic and silently overflowed for a large count or position, so the documented exception never fired.
      */

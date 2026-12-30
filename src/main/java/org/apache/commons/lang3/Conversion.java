@@ -153,12 +153,15 @@ public class Conversion {
      * @param nBools  The number of booleans to convert.
      * @return A byte containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code nBools - 1 + dstPos >= 8}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code nBools - 1 + dstPos >= 8}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nBools > src.length}.
      */
     public static byte binaryToByte(final boolean[] src, final int srcPos, final byte dstInit, final int dstPos, final int nBools) {
         if (src.length == 0 && srcPos == 0 || 0 == nBools) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if ((long) nBools - 1 + dstPos >= Byte.SIZE) {
             throw new IllegalArgumentException("nBools - 1 + dstPos >= 8");
@@ -300,12 +303,15 @@ public class Conversion {
      * @param nBools  The number of booleans to convert.
      * @return An int containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code nBools - 1 + dstPos >= 32}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code nBools - 1 + dstPos >= 32}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nBools > src.length}.
      */
     public static int binaryToInt(final boolean[] src, final int srcPos, final int dstInit, final int dstPos, final int nBools) {
         if (src.length == 0 && srcPos == 0 || 0 == nBools) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if ((long) nBools - 1 + dstPos >= Integer.SIZE) {
             throw new IllegalArgumentException("nBools - 1 + dstPos >= 32");
@@ -330,12 +336,15 @@ public class Conversion {
      * @param nBools  The number of booleans to convert.
      * @return A long containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code nBools - 1 + dstPos >= 64}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code nBools - 1 + dstPos >= 64}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nBools > src.length}.
      */
     public static long binaryToLong(final boolean[] src, final int srcPos, final long dstInit, final int dstPos, final int nBools) {
         if (src.length == 0 && srcPos == 0 || 0 == nBools) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if ((long) nBools - 1 + dstPos >= Long.SIZE) {
             throw new IllegalArgumentException("nBools - 1 + dstPos >= 64");
@@ -360,12 +369,15 @@ public class Conversion {
      * @param nBools  The number of booleans to convert.
      * @return A short containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code nBools - 1 + dstPos >= 16}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code nBools - 1 + dstPos >= 16}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nBools > src.length}.
      */
     public static short binaryToShort(final boolean[] src, final int srcPos, final short dstInit, final int dstPos, final int nBools) {
         if (src.length == 0 && srcPos == 0 || 0 == nBools) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if ((long) nBools - 1 + dstPos >= Short.SIZE) {
             throw new IllegalArgumentException("nBools - 1 + dstPos >= 16");
@@ -390,12 +402,15 @@ public class Conversion {
      * @param nBytes  The number of bytes to convert.
      * @return An int containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code (nBytes - 1) * 8 + dstPos >= 32}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code (nBytes - 1) * 8 + dstPos >= 32}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nBytes > src.length}.
      */
     public static int byteArrayToInt(final byte[] src, final int srcPos, final int dstInit, final int dstPos, final int nBytes) {
         if (src.length == 0 && srcPos == 0 || 0 == nBytes) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nBytes - 1) * Byte.SIZE + dstPos >= Integer.SIZE) {
             throw new IllegalArgumentException("(nBytes - 1) * 8 + dstPos >= 32");
@@ -420,12 +435,15 @@ public class Conversion {
      * @param nBytes  The number of bytes to convert.
      * @return A long containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code (nBytes - 1) * 8 + dstPos >= 64}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code (nBytes - 1) * 8 + dstPos >= 64}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nBytes > src.length}.
      */
     public static long byteArrayToLong(final byte[] src, final int srcPos, final long dstInit, final int dstPos, final int nBytes) {
         if (src.length == 0 && srcPos == 0 || 0 == nBytes) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nBytes - 1) * Byte.SIZE + dstPos >= Long.SIZE) {
             throw new IllegalArgumentException("(nBytes - 1) * 8 + dstPos >= 64");
@@ -450,12 +468,15 @@ public class Conversion {
      * @param nBytes  The number of bytes to convert.
      * @return A short containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code (nBytes - 1) * 8 + dstPos >= 16}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code (nBytes - 1) * 8 + dstPos >= 16}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nBytes > src.length}.
      */
     public static short byteArrayToShort(final byte[] src, final int srcPos, final short dstInit, final int dstPos, final int nBytes) {
         if (src.length == 0 && srcPos == 0 || 0 == nBytes) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nBytes - 1) * Byte.SIZE + dstPos >= Short.SIZE) {
             throw new IllegalArgumentException("(nBytes - 1) * 8 + dstPos >= 16");
@@ -747,11 +768,14 @@ public class Conversion {
      * @param dstPos  The position of the LSB, in bits, in the result byte.
      * @param nHex    The number of Chars to convert.
      * @return A byte containing the selected bits.
-     * @throws IllegalArgumentException Thrown if {@code (nHex-1)*4+dstPos >= 8}.
+     * @throws IllegalArgumentException Thrown if {@code dstPos < 0} or {@code (nHex-1)*4+dstPos >= 8}.
      */
     public static byte hexToByte(final String src, final int srcPos, final byte dstInit, final int dstPos, final int nHex) {
         if (0 == nHex) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nHex - 1) * 4 + dstPos >= Byte.SIZE) {
             throw new IllegalArgumentException("(nHex - 1) * 4 + dstPos >= 8");
@@ -775,11 +799,14 @@ public class Conversion {
      * @param dstPos  The position of the LSB, in bits, in the result int.
      * @param nHex    The number of chars to convert.
      * @return An int containing the selected bits.
-     * @throws IllegalArgumentException Thrown if {@code (nHexs - 1) * 4 + dstPos >= 32}.
+     * @throws IllegalArgumentException Thrown if {@code dstPos < 0} or {@code (nHexs - 1) * 4 + dstPos >= 32}.
      */
     public static int hexToInt(final String src, final int srcPos, final int dstInit, final int dstPos, final int nHex) {
         if (0 == nHex) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nHex - 1) * 4 + dstPos >= Integer.SIZE) {
             throw new IllegalArgumentException("(nHexs - 1) * 4 + dstPos >= 32");
@@ -803,11 +830,14 @@ public class Conversion {
      * @param dstPos  The position of the LSB, in bits, in the result long.
      * @param nHex    The number of chars to convert.
      * @return A long containing the selected bits.
-     * @throws IllegalArgumentException Thrown if {@code (nHexs - 1) * 4 + dstPos >= 64}.
+     * @throws IllegalArgumentException Thrown if {@code dstPos < 0} or {@code (nHexs - 1) * 4 + dstPos >= 64}.
      */
     public static long hexToLong(final String src, final int srcPos, final long dstInit, final int dstPos, final int nHex) {
         if (0 == nHex) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nHex - 1) * 4 + dstPos >= Long.SIZE) {
             throw new IllegalArgumentException("(nHexs - 1) * 4 + dstPos >= 64");
@@ -831,11 +861,14 @@ public class Conversion {
      * @param dstPos  The position of the LSB, in bits, in the result short.
      * @param nHex    The number of chars to convert.
      * @return A short containing the selected bits.
-     * @throws IllegalArgumentException Thrown if {@code (nHexs - 1) * 4 + dstPos >= 16}.
+     * @throws IllegalArgumentException Thrown if {@code dstPos < 0} or {@code (nHexs - 1) * 4 + dstPos >= 16}.
      */
     public static short hexToShort(final String src, final int srcPos, final short dstInit, final int dstPos, final int nHex) {
         if (0 == nHex) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nHex - 1) * 4 + dstPos >= Short.SIZE) {
             throw new IllegalArgumentException("(nHexs - 1) * 4 + dstPos >= 16");
@@ -859,13 +892,16 @@ public class Conversion {
      * @param dstPos  The position of the LSB, in bits, in the result long.
      * @param nInts   The number of ints to convert.
      * @return A long containing the selected bits.
-     * @throws IllegalArgumentException       Thrown if {@code (nInts - 1) * 32 + dstPos >= 64}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code (nInts - 1) * 32 + dstPos >= 64}.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nInts > src.length}.
      */
     public static long intArrayToLong(final int[] src, final int srcPos, final long dstInit, final int dstPos, final int nInts) {
         if (src.length == 0 && srcPos == 0 || 0 == nInts) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nInts - 1) * Integer.SIZE + dstPos >= Long.SIZE) {
             throw new IllegalArgumentException("(nInts - 1) * 32 + dstPos >= 64");
@@ -1238,12 +1274,15 @@ public class Conversion {
      * @param nShorts The number of shorts to convert.
      * @return An int containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code (nShorts - 1) * 16 + dstPos >= 32}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code (nShorts - 1) * 16 + dstPos >= 32}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nShorts > src.length}.
      */
     public static int shortArrayToInt(final short[] src, final int srcPos, final int dstInit, final int dstPos, final int nShorts) {
         if (src.length == 0 && srcPos == 0 || 0 == nShorts) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nShorts - 1) * Short.SIZE + dstPos >= Integer.SIZE) {
             throw new IllegalArgumentException("(nShorts - 1) * 16 + dstPos >= 32");
@@ -1268,12 +1307,15 @@ public class Conversion {
      * @param nShorts The number of shorts to convert.
      * @return A long containing the selected bits.
      * @throws NullPointerException           Thrown if {@code src} is {@code null}.
-     * @throws IllegalArgumentException       Thrown if {@code (nShorts - 1) * 16 + dstPos >= 64}.
+     * @throws IllegalArgumentException       Thrown if {@code dstPos < 0} or {@code (nShorts - 1) * 16 + dstPos >= 64}.
      * @throws ArrayIndexOutOfBoundsException Thrown if {@code srcPos + nShorts > src.length}.
      */
     public static long shortArrayToLong(final short[] src, final int srcPos, final long dstInit, final int dstPos, final int nShorts) {
         if (src.length == 0 && srcPos == 0 || 0 == nShorts) {
             return dstInit;
+        }
+        if (dstPos < 0) {
+            throw new IllegalArgumentException("dstPos < 0: " + dstPos);
         }
         if (((long) nShorts - 1) * Short.SIZE + dstPos >= Long.SIZE) {
             throw new IllegalArgumentException("(nShorts - 1) * 16 + dstPos >= 64");
