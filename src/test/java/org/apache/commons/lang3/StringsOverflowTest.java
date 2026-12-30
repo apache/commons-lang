@@ -259,4 +259,14 @@ class StringsOverflowTest extends AbstractLangTest {
         assertFalse(StringUtils.containsAny(input, searchChars));
         assertEquals(0, searchChars.charAtCalls);
     }
+
+    @Test
+    void testStringUtilsSkipsInputForEmptySearchChars() {
+        final RepeatedCharSequence input = new RepeatedCharSequence(3);
+        assertFalse(StringUtils.containsAny(input, ArrayUtils.EMPTY_CHAR_ARRAY));
+        assertTrue(StringUtils.containsNone(input, ArrayUtils.EMPTY_CHAR_ARRAY));
+        assertTrue(StringUtils.containsNone(input, ""));
+        assertFalse(StringUtils.containsOnly(input, ""));
+        assertEquals(0, input.charAtCalls);
+    }
 }

@@ -484,6 +484,16 @@ class StringUtilsContainsTest extends AbstractLangTest {
     }
 
     @Test
+    void testContainsOnly_StringWithSupplementaryChars() {
+        final String valid = "a" + CharU20000;
+        assertTrue(StringUtils.containsOnly(CharU20000 + "a", valid));
+        assertFalse(StringUtils.containsOnly(CharU20001, valid));
+        assertFalse(StringUtils.containsOnly(CharU24000, valid));
+        assertFalse(StringUtils.containsOnly(CharUSuppCharLow, valid));
+        assertTrue(StringUtils.containsOnly(CharUSuppCharLow, CharUSuppCharLow));
+    }
+
+    @Test
     void testContainsWhitespace() {
         assertFalse(StringUtils.containsWhitespace(""));
         assertTrue(StringUtils.containsWhitespace(" "));

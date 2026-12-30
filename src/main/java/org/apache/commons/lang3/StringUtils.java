@@ -1159,26 +1159,7 @@ public class StringUtils {
      * @since 3.0 Changed signature from containsAny(String, char[]) to containsAny(CharSequence, char...)
      */
     public static boolean containsAny(final CharSequence cs, final char... searchChars) {
-        if (isEmpty(cs) || ArrayUtils.isEmpty(searchChars)) {
-            return false;
-        }
-        final int csLength = cs.length();
-        final int searchLength = searchChars.length;
-        final int csLast = csLength - 1;
-        final int searchLast = searchLength - 1;
-        for (int i = 0; i < csLength; i++) {
-            final char ch = cs.charAt(i);
-            for (int j = 0; j < searchLength; j++) {
-                if (searchChars[j] == ch) {
-                    if (Character.isHighSurrogate(ch)
-                            ? j == searchLast || i < csLast && searchChars[j + 1] == cs.charAt(i + 1)
-                            : j == 0 || !Character.isLowSurrogate(ch) || !Character.isHighSurrogate(searchChars[j - 1]) || i > 0 && searchChars[j - 1] == cs.charAt(i - 1)) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+        return indexOfAny(cs, searchChars) != INDEX_NOT_FOUND;
     }
 
     /**
@@ -1331,26 +1312,7 @@ public class StringUtils {
      * @since 3.0 Changed signature from containsNone(String, char[]) to containsNone(CharSequence, char...)
      */
     public static boolean containsNone(final CharSequence cs, final char... searchChars) {
-        if (cs == null || searchChars == null) {
-            return true;
-        }
-        final int csLen = cs.length();
-        final int csLast = csLen - 1;
-        final int searchLen = searchChars.length;
-        final int searchLast = searchLen - 1;
-        for (int i = 0; i < csLen; i++) {
-            final char ch = cs.charAt(i);
-            for (int j = 0; j < searchLen; j++) {
-                if (searchChars[j] == ch) {
-                    if (Character.isHighSurrogate(ch)
-                            ? j == searchLast || i < csLast && searchChars[j + 1] == cs.charAt(i + 1)
-                            : j == 0 || !Character.isLowSurrogate(ch) || !Character.isHighSurrogate(searchChars[j - 1]) || i > 0 && searchChars[j - 1] == cs.charAt(i - 1)) {
-                        return false;
-                    }
-                }
-            }
-        }
-        return true;
+        return indexOfAny(cs, searchChars) == INDEX_NOT_FOUND;
     }
 
     /**
@@ -1378,10 +1340,7 @@ public class StringUtils {
      * @since 3.0 Changed signature from containsNone(String, String) to containsNone(CharSequence, String)
      */
     public static boolean containsNone(final CharSequence cs, final String invalidChars) {
-        if (invalidChars == null) {
-            return true;
-        }
-        return containsNone(cs, invalidChars.toCharArray());
+        return indexOfAny(cs, invalidChars) == INDEX_NOT_FOUND;
     }
 
     /**
@@ -1449,7 +1408,10 @@ public class StringUtils {
         if (cs == null || validChars == null) {
             return false;
         }
-        return containsOnly(cs, validChars.toCharArray());
+        if (isEmpty(cs)) {
+            return true;
+        }
+        return !validChars.isEmpty() && indexOfAnyBut(cs, validChars) == INDEX_NOT_FOUND;
     }
 
     /**
@@ -2893,28 +2855,31 @@ public class StringUtils {
      * <p>
      * A {@code null} String will return {@code -1}. A {@code null} or zero length search array will return {@code -1}.
      * </p>
+     *
      * <p>
-     * The following is the same as {@code indexOfAny(cs, 0, searchChars)}.
+     * A surrogate pair in {@code searchChars} matches only at its high surrogate. If {@code csStart} points to the low surrogate of a pair in {@code cs},
+     * that pair cannot match. A low surrogate listed separately in {@code searchChars} can still match on its own.
      * </p>
+     *
      * <pre>
      * StringUtils.indexOfAny(null, 0, *)                  = -1
      * StringUtils.indexOfAny("", 0, *)                    = -1
      * StringUtils.indexOfAny(*, 0, null)                  = -1
      * StringUtils.indexOfAny(*, 0, [])                    = -1
-     * StringUtils.indexOfAny("zzabyycdxx", 0, ['z', 'a']) = 0
-     * StringUtils.indexOfAny("zzabyycdxx", 0, ['b', 'y']) = 3
-     * StringUtils.indexOfAny("aba", 0, ['z'])             = -1
+     * StringUtils.indexOfAny("zzabyycdxx", 0, 'z', 'a')   = 0
+     * StringUtils.indexOfAny("zzabyycdxx", 0, 'b', 'y')   = 3
+     * StringUtils.indexOfAny("aba", 0, 'z')               = -1
+     * StringUtils.indexOfAny("😀😀", 1, "😀".toCharArray()) = 2
      * </pre>
      *
      * @param cs          The CharSequence to check, may be null.
-     * @param csStart Start searching the input {@code cs} at this index.
+     * @param csStart     The start index, inclusive. Negative values are treated as zero.
      * @param searchChars The chars to search for, may be null.
      * @return The index of any of the chars, -1 if no match or null input.
-     * @since 2.0
-     * @since 3.0 Changed signature from indexOfAny(String, char[]) to indexOfAny(CharSequence, char...)
+     * @since 3.19.0
      */
     public static int indexOfAny(final CharSequence cs, final int csStart, final char... searchChars) {
-        if (isEmpty(cs) || ArrayUtils.isEmpty(searchChars)) {
+        if (cs == null || ArrayUtils.isEmpty(searchChars)) {
             return INDEX_NOT_FOUND;
         }
         final int csLen = cs.length();
@@ -2925,11 +2890,14 @@ public class StringUtils {
             final char ch = cs.charAt(i);
             for (int j = 0; j < searchLen; j++) {
                 if (searchChars[j] == ch) {
-                    if (Character.isHighSurrogate(ch)
-                            ? j == searchLast || i < csLast && searchChars[j + 1] == cs.charAt(i + 1)
-                            : j == 0 || !Character.isLowSurrogate(ch) || !Character.isHighSurrogate(searchChars[j - 1]) || i > 0 && searchChars[j - 1] == cs.charAt(i - 1)) {
-                        return i;
+                    if (Character.isHighSurrogate(ch) && j < searchLast && (i == csLast || searchChars[j + 1] != cs.charAt(i + 1))) {
+                        continue;
                     }
+                    // A pair in the search set is matched at its high surrogate, never at its low surrogate.
+                    if (Character.isLowSurrogate(ch) && j > 0 && Character.isHighSurrogate(searchChars[j - 1])) {
+                        continue;
+                    }
+                    return i;
                 }
             }
         }

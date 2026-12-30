@@ -468,6 +468,18 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
     }
 
     @Test
+    void testIndexOfAny_StringIntCharArrayWithSupplementaryChars() {
+        final char[] pair = CharU20000.toCharArray();
+        assertEquals(0, StringUtils.indexOfAny(CharU20000, -1, pair));
+        assertEquals(-1, StringUtils.indexOfAny(CharU20000, 1, pair));
+        assertEquals(2, StringUtils.indexOfAny(CharU20000 + CharU20000, 1, pair));
+        assertEquals(3, StringUtils.indexOfAny("x" + CharU20000 + "a", 2, (CharU20000 + "a").toCharArray()));
+        // A low surrogate explicitly listed on its own can still match at the start index.
+        assertEquals(1, StringUtils.indexOfAny(CharU20000, 1, CharUSuppCharLow.toCharArray()));
+        assertEquals(1, StringUtils.indexOfAny(CharU20000, 1, (CharU20000 + CharUSuppCharLow).toCharArray()));
+    }
+
+    @Test
     void testIndexOfAny_StringString() {
         assertEquals(-1, StringUtils.indexOfAny(null, (String) null));
         assertEquals(-1, StringUtils.indexOfAny(null, ""));
