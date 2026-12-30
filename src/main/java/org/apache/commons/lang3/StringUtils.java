@@ -2344,7 +2344,7 @@ public class StringUtils {
     }
 
     /**
-     * Gets the Levenshtein distance between two Strings.
+     * Gets the Levenshtein distance between two character sequences.
      *
      * <p>
      * This is the number of changes needed to change one String into another, where each change is a single character modification (deletion, insertion or
@@ -2352,6 +2352,7 @@ public class StringUtils {
      * </p>
      *
      * <p>
+     * Passing the same object for both inputs returns zero without allocating a cost array.
      * The implementation uses a single-dimensional array whose length is one greater than that of the shorter input. See
      * <a href="https://blog.softwx.net/2014/12/optimizing-levenshtein-algorithm-in-c.html">
      * https://blog.softwx.net/2014/12/optimizing-levenshtein-algorithm-in-c.html</a> for details.
@@ -2371,10 +2372,10 @@ public class StringUtils {
      * StringUtils.getLevenshteinDistance("hello", "hallo")    = 1
      * </pre>
      *
-     * @param s The first String, must not be null.
-     * @param t The second String, must not be null.
-     * @return result distance.
-     * @throws IllegalArgumentException Thrown if either String input {@code null}.
+     * @param s The first character sequence, must not be {@code null}.
+     * @param t The second character sequence, must not be {@code null}.
+     * @return The Levenshtein distance.
+     * @throws IllegalArgumentException Thrown if either input is {@code null} or if both inputs are distinct objects of length {@link Integer#MAX_VALUE}.
      * @since 3.0 Changed signature from getLevenshteinDistance(String, String) to getLevenshteinDistance(CharSequence, CharSequence)
      * @deprecated As of 3.6, use Apache Commons Text
      *             <a href="https://commons.apache.org/proper/commons-text/javadocs/api-release/org/apache/commons/text/similarity/LevenshteinDistance.html">
@@ -2384,6 +2385,9 @@ public class StringUtils {
     public static int getLevenshteinDistance(CharSequence s, CharSequence t) {
         if (s == null || t == null) {
             throw new IllegalArgumentException("Strings must not be null");
+        }
+        if (s == t) {
+            return 0;
         }
 
         int n = s.length();
@@ -2405,7 +2409,7 @@ public class StringUtils {
             m = t.length();
         }
 
-        final int[] p = new int[n + 1];
+        final int[] p = newLevenshteinRow(n);
         // indexes into strings s and t
         int i; // iterates through s
         int j; // iterates through t
@@ -2437,11 +2441,16 @@ public class StringUtils {
     }
 
     /**
-     * Gets the Levenshtein distance between two Strings if it's less than or equal to a given threshold.
+     * Gets the Levenshtein distance between two character sequences if the distance is less than or equal to a given threshold.
      *
      * <p>
      * This is the number of changes needed to change one String into another, where each change is a single character modification (deletion, insertion or
      * substitution).
+     * </p>
+     *
+     * <p>
+     * Passing the same object for both inputs with a non-negative threshold returns zero without allocating cost arrays.
+     * The implementation uses two arrays, each one element longer than the shorter input.
      * </p>
      *
      * <p>
@@ -2456,18 +2465,19 @@ public class StringUtils {
      * StringUtils.getLevenshteinDistance("", "", 0)              = 0
      * StringUtils.getLevenshteinDistance("aaapppp", "", 8)       = 7
      * StringUtils.getLevenshteinDistance("aaapppp", "", 7)       = 7
-     * StringUtils.getLevenshteinDistance("aaapppp", "", 6))      = -1
+     * StringUtils.getLevenshteinDistance("aaapppp", "", 6)       = -1
      * StringUtils.getLevenshteinDistance("elephant", "hippo", 7) = 7
      * StringUtils.getLevenshteinDistance("elephant", "hippo", 6) = -1
      * StringUtils.getLevenshteinDistance("hippo", "elephant", 7) = 7
      * StringUtils.getLevenshteinDistance("hippo", "elephant", 6) = -1
      * </pre>
      *
-     * @param s         The first String, must not be null.
-     * @param t         The second String, must not be null.
+     * @param s         The first character sequence, must not be {@code null}.
+     * @param t         The second character sequence, must not be {@code null}.
      * @param threshold The target threshold, must not be negative.
-     * @return result distance, or {@code -1} if the distance would be greater than the threshold.
-     * @throws IllegalArgumentException Thrown if either String input {@code null} or negative threshold.
+     * @return The Levenshtein distance, or {@code -1} if the distance exceeds the threshold.
+     * @throws IllegalArgumentException Thrown if either input is {@code null}, if the threshold is negative, or if both inputs are distinct objects of length
+     *         {@link Integer#MAX_VALUE}.
      * @deprecated As of 3.6, use Apache Commons Text
      *             <a href="https://commons.apache.org/proper/commons-text/javadocs/api-release/org/apache/commons/text/similarity/LevenshteinDistance.html">
      *             LevenshteinDistance</a> instead.
@@ -2479,6 +2489,9 @@ public class StringUtils {
         }
         if (threshold < 0) {
             throw new IllegalArgumentException("Threshold must not be negative");
+        }
+        if (s == t) {
+            return 0;
         }
 
         /*
@@ -2549,8 +2562,8 @@ public class StringUtils {
             m = t.length();
         }
 
-        int[] p = new int[n + 1]; // 'previous' cost array, horizontally
-        int[] d = new int[n + 1]; // cost array, horizontally
+        int[] p = newLevenshteinRow(n); // 'previous' cost array, horizontally
+        int[] d = new int[p.length]; // cost array, horizontally
         int[] tmp; // placeholder to assist in swapping p and d
 
         // fill in starting table values
@@ -5549,6 +5562,20 @@ public class StringUtils {
             end--;
         }
         return str.substring(start, Math.max(start, end));
+    }
+
+    /**
+     * Allocates a Levenshtein cost row with one extra entry for the empty prefix.
+     *
+     * @param shorterLength The length of the shorter input.
+     * @return A cost row.
+     * @throws IllegalArgumentException Thrown if the row length would exceed {@link Integer#MAX_VALUE}.
+     */
+    private static int[] newLevenshteinRow(final int shorterLength) {
+        if (shorterLength == Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Levenshtein distance row length exceeds Integer.MAX_VALUE");
+        }
+        return new int[shorterLength + 1];
     }
 
     /**

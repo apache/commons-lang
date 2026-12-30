@@ -18,13 +18,17 @@
 package org.apache.commons.lang3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -72,6 +76,11 @@ class StringUtilsLevenshteinDistanceTest extends AbstractLangTest {
         public String toString() {
             return StringUtils.repeat('a', length);
         }
+    }
+
+    private static void assertInvalidArguments(final Executable invocation) {
+        final InvocationTargetException exception = assertThrows(InvocationTargetException.class, invocation);
+        assertInstanceOf(IllegalArgumentException.class, exception.getCause());
     }
 
     // Invoke the legacy methods reflectively without introducing deprecated API usages.
@@ -129,6 +138,14 @@ class StringUtilsLevenshteinDistanceTest extends AbstractLangTest {
         }
     }
 
+    @Test
+    void testIdentityValidatesArguments() {
+        final CharSequence input = new RepeatedCharSequence(Integer.MAX_VALUE);
+        assertInvalidArguments(() -> distance(null, null));
+        assertInvalidArguments(() -> distance(null, null, 0));
+        assertInvalidArguments(() -> distance(input, input, -1));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { Integer.MAX_VALUE - 1, Integer.MAX_VALUE })
     void testMaximumLengthEmptyAndRejectedInputs(final int length) throws ReflectiveOperationException {
@@ -141,6 +158,23 @@ class StringUtilsLevenshteinDistanceTest extends AbstractLangTest {
         assertEquals(-1, distance(input, "", length - 1));
         assertEquals(-1, distance("a", input, length - 2));
         assertEquals(-1, distance(input, "a", length - 2));
+    }
+
+    @Test
+    void testMaximumLengthIdentity() throws ReflectiveOperationException {
+        final CharSequence input = new RepeatedCharSequence(Integer.MAX_VALUE);
+        assertEquals(0, distance(input, input));
+        assertEquals(0, distance(input, input, 0));
+        assertEquals(0, distance(input, input, Integer.MAX_VALUE));
+    }
+
+    @Test
+    void testMaximumLengthRowOverflow() {
+        final CharSequence left = new RepeatedCharSequence(Integer.MAX_VALUE);
+        final CharSequence right = new RepeatedCharSequence(Integer.MAX_VALUE);
+        assertInvalidArguments(() -> distance(left, right));
+        assertInvalidArguments(() -> distance(left, right, 0));
+        assertInvalidArguments(() -> distance(left, right, Integer.MAX_VALUE));
     }
 
     @ParameterizedTest
