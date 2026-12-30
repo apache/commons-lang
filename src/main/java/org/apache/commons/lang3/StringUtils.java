@@ -1208,7 +1208,7 @@ public class StringUtils {
      * @since 3.0 Changed signature from containsAny(String, String) to containsAny(CharSequence, CharSequence)
      */
     public static boolean containsAny(final CharSequence cs, final CharSequence searchChars) {
-        if (searchChars == null) {
+        if (searchChars == null || isEmpty(cs)) {
             return false;
         }
         return containsAny(cs, CharSequenceUtils.toCharArray(searchChars));

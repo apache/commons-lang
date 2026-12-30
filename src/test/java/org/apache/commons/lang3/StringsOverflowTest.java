@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -249,5 +250,13 @@ class StringsOverflowTest extends AbstractLangTest {
         final CharSequence search = new RepeatedCharSequence(Integer.MAX_VALUE);
         assertEquals(-1, Strings.CI.indexOf(input, search));
         assertEquals(-1, Strings.CS.lastIndexOf(input, search));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void testStringUtilsContainsAnySkipsSearchCharsForEmptyInput(final String input) {
+        final RepeatedCharSequence searchChars = new RepeatedCharSequence(3);
+        assertFalse(StringUtils.containsAny(input, searchChars));
+        assertEquals(0, searchChars.charAtCalls);
     }
 }
