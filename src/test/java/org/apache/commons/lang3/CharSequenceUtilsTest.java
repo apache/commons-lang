@@ -37,11 +37,26 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests CharSequenceUtils
  */
 class CharSequenceUtilsTest extends AbstractLangTest {
+
+    private static final class CountingSequence extends WrapperString {
+        private int reads;
+
+        private CountingSequence(final String text) {
+            super(text);
+        }
+
+        @Override
+        public char charAt(final int index) {
+            reads++;
+            return super.charAt(index);
+        }
+    }
 
     private abstract static class RunTest {
 
@@ -188,6 +203,37 @@ class CharSequenceUtilsTest extends AbstractLangTest {
             arguments(new StringBuilder("abc"), new StringBuffer("b"), 2, 1)
         );
         // @formatter:on
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 0, 0xD800, 0xFFFF, Character.MIN_SUPPLEMENTARY_CODE_POINT, 0x10400, Character.MAX_CODE_POINT })
+    void testCodePointSearch(final int codePoint) {
+        final String target = new String(Character.toChars(codePoint));
+        final String text = target + "\uD801\uDC01" + target;
+        final CharSequence input = new StringBuilder(text);
+        for (int start = -1; start <= text.length() + 1; start++) {
+            assertEquals(text.indexOf(codePoint, start), CharSequenceUtils.indexOf(input, codePoint, start));
+            assertEquals(text.lastIndexOf(codePoint, start), CharSequenceUtils.lastIndexOf(input, codePoint, start));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1, Character.MAX_CODE_POINT + 1, Integer.MAX_VALUE })
+    void testCodePointSearchInvalid(final int codePoint) {
+        final CountingSequence input = new CountingSequence("abc");
+        assertEquals(-1, CharSequenceUtils.indexOf(input, codePoint, 0));
+        assertEquals(-1, CharSequenceUtils.lastIndexOf(input, codePoint, input.length()));
+        assertEquals(0, input.reads);
+    }
+
+    @Test
+    void testCodePointSearchSkipsLowSurrogateOnMismatch() {
+        final CountingSequence input = new CountingSequence("abcdef");
+        assertEquals(-1, CharSequenceUtils.indexOf(input, 0x10400, 0));
+        assertEquals(input.length() - 1, input.reads);
+        input.reads = 0;
+        assertEquals(-1, CharSequenceUtils.lastIndexOf(input, 0x10400, input.length()));
+        assertEquals(input.length() - 1, input.reads);
     }
 
     @Test

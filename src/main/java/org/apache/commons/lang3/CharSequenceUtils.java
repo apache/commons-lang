@@ -150,10 +150,11 @@ public class CharSequenceUtils {
         if (cs instanceof String) {
             return ((String) cs).indexOf(searchChar, start);
         }
-        final int sz = cs.length();
-        if (start < 0) {
-            start = 0;
+        if (!Character.isValidCodePoint(searchChar)) {
+            return NOT_FOUND;
         }
+        final int sz = cs.length();
+        start = Math.max(start, 0);
         if (searchChar < Character.MIN_SUPPLEMENTARY_CODE_POINT) {
             for (int i = start; i < sz; i++) {
                 if (cs.charAt(i) == searchChar) {
@@ -162,15 +163,11 @@ public class CharSequenceUtils {
             }
             return NOT_FOUND;
         }
-        //supplementary characters (LANG1300)
-        if (searchChar <= Character.MAX_CODE_POINT) {
-            final char[] chars = Character.toChars(searchChar);
-            for (int i = start; i < sz - 1; i++) {
-                final char high = cs.charAt(i);
-                final char low = cs.charAt(i + 1);
-                if (high == chars[0] && low == chars[1]) {
-                    return i;
-                }
+        final char high = Character.highSurrogate(searchChar);
+        final char low = Character.lowSurrogate(searchChar);
+        for (int i = start; i < sz - 1; i++) {
+            if (cs.charAt(i) == high && cs.charAt(i + 1) == low) {
+                return i;
             }
         }
         return NOT_FOUND;
@@ -299,37 +296,28 @@ public class CharSequenceUtils {
      * @return The index where the search char was found, -1 if not found.
      * @since 3.6 updated to behave more like {@link String}.
      */
-    static int lastIndexOf(final CharSequence cs, final int searchChar, int start) {
+    static int lastIndexOf(final CharSequence cs, final int searchChar, final int start) {
         if (cs instanceof String) {
             return ((String) cs).lastIndexOf(searchChar, start);
         }
-        final int sz = cs.length();
-        if (start < 0) {
+        if (start < 0 || !Character.isValidCodePoint(searchChar)) {
             return NOT_FOUND;
         }
-        if (start >= sz) {
-            start = sz - 1;
-        }
+        final int sz = cs.length();
         if (searchChar < Character.MIN_SUPPLEMENTARY_CODE_POINT) {
-            for (int i = start; i >= 0; --i) {
+            for (int i = Math.min(start, sz - 1); i >= 0; --i) {
                 if (cs.charAt(i) == searchChar) {
                     return i;
                 }
             }
             return NOT_FOUND;
         }
-        //supplementary characters (LANG1300)
-        //NOTE - we must do a forward traversal for this to avoid duplicating code points
-        if (searchChar <= Character.MAX_CODE_POINT) {
-            final char[] chars = Character.toChars(searchChar);
-            // A supplementary code point spans two chars, so its high surrogate can start no later
-            // than sz - 2; clamp the search origin instead of bailing out when start is the last index.
-            for (int i = Math.min(start, sz - 2); i >= 0; i--) {
-                final char high = cs.charAt(i);
-                final char low = cs.charAt(i + 1);
-                if (chars[0] == high && chars[1] == low) {
-                    return i;
-                }
+        final char high = Character.highSurrogate(searchChar);
+        final char low = Character.lowSurrogate(searchChar);
+        // The last possible high surrogate is at sz - 2.
+        for (int i = Math.min(start, sz - 2); i >= 0; i--) {
+            if (cs.charAt(i) == high && cs.charAt(i + 1) == low) {
+                return i;
             }
         }
         return NOT_FOUND;
