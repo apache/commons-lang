@@ -422,10 +422,6 @@ public class StringUtils {
             }
             return str.substring(0, headEnd) + abbrevMarker;
         }
-        final long minAbbrevWidthOffset = 2L * abbrevMarkerLength + 1;
-        if (maxWidth < minAbbrevWidthOffset) {
-            throw new IllegalArgumentException(String.format("Minimum abbreviation width with offset is %d", minAbbrevWidthOffset));
-        }
         int from = offset;
         if (splitsSurrogatePair(str, from)) {
             from++;
@@ -433,6 +429,10 @@ public class StringUtils {
         // Skipping a surrogate pair can make the remaining text fit without a trailing marker.
         if (strLen - from <= widthWithoutMarker) {
             return abbrevMarker + str.substring(from);
+        }
+        final long minAbbrevWidthOffset = 2L * abbrevMarkerLength + 1;
+        if (maxWidth < minAbbrevWidthOffset) {
+            throw new IllegalArgumentException(String.format("Minimum abbreviation width with offset is %d", minAbbrevWidthOffset));
         }
         final int contentWidth = widthWithoutMarker - abbrevMarkerLength;
         int to = from + contentWidth;

@@ -304,6 +304,11 @@ class StringUtilsAbbreviateTest extends AbstractLangTest {
     void testAbbreviateWithOffsetSurrogatePairs() {
         // Moving past the low surrogate leaves exactly enough space for the rest of the text.
         assertEquals("...efgh", StringUtils.abbreviate("abcd😀efgh", 5, 7));
+        assertEquals("...efg", StringUtils.abbreviate("abcd😀efg", 5, 6));
+        assertEquals("..xy", StringUtils.abbreviate("abc😀xy", "..", 4, 4));
+        // One more character still requires a trailing marker.
+        assertIllegalArgumentException(() -> StringUtils.abbreviate("abcd😀efgh", 5, 6));
+        assertIllegalArgumentException(() -> StringUtils.abbreviate("abc😀xyz", "..", 4, 4));
         // The trailing cut must not retain half of a pair, even if no source characters remain.
         assertEquals("...f...", StringUtils.abbreviate("abcdef😀ghij", 5, 8));
         assertEquals("......", StringUtils.abbreviate("abcd😀😀efgh", 5, 7));
