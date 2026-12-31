@@ -463,6 +463,11 @@ class StringUtilsTest extends AbstractLangTest {
 
         final String[][] chopCases = {
                 {FOO_UNCAP + "\r\n", FOO_UNCAP},
+                {"a\r\n\r\n", "a\r\n"},
+                {"a\r\n\n", "a\r\n"},
+                {"a\r\r\n", "a\r"},
+                {"a\n\r", "a\n"},
+                {"a\rx", "a\r"},
                 {FOO_UNCAP + "\n", FOO_UNCAP},
                 {FOO_UNCAP + "\r", FOO_UNCAP},
                 {FOO_UNCAP + " \r", FOO_UNCAP + " "},
@@ -478,6 +483,11 @@ class StringUtilsTest extends AbstractLangTest {
                 {"\uD83D\uDE00", ""},
                 {"x\uD83D\uDE00", "x"},
                 {"\uD83D\uDE00x", "\uD83D\uDE00"},
+                {"\uD83D\uDE00\r\n", "\uD83D\uDE00"},
+                {"\r\n\uD83D\uDE00", "\r\n"},
+                {"x\uD800", "x"},
+                {"x\uDC00", "x"},
+                {"\uD800\r\n", "\uD800"},
         };
         for (final String[] chopCase : chopCases) {
             final String original = chopCase[0];

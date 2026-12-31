@@ -828,10 +828,10 @@ public class StringUtils {
     }
 
     /**
-     * Removes the last character from a String.
+     * Removes the last Unicode code point from a String.
      *
      * <p>
-     * If the String ends in {@code \r\n}, then remove both of them.
+     * If the String ends in {@code \r\n}, both characters are removed.
      * </p>
      *
      * <pre>
@@ -840,7 +840,9 @@ public class StringUtils {
      * StringUtils.chop("abc \r")      = "abc "
      * StringUtils.chop("abc\n")       = "abc"
      * StringUtils.chop("abc\r\n")     = "abc"
+     * StringUtils.chop("a\r\n\r\n")   = "a\r\n"
      * StringUtils.chop("abc")         = "ab"
+     * StringUtils.chop("a😀")         = "a"
      * StringUtils.chop("abc\nabc")    = "abc\nab"
      * StringUtils.chop("a")           = ""
      * StringUtils.chop("\r")          = ""
@@ -848,8 +850,8 @@ public class StringUtils {
      * StringUtils.chop("\r\n")        = ""
      * </pre>
      *
-     * @param str The String to chop last character from, may be null.
-     * @return String without last character, {@code null} if null String input.
+     * @param str The String to chop, may be {@code null}.
+     * @return The shortened String, or {@code null} if the input is {@code null}.
      */
     public static String chop(final String str) {
         if (str == null) {
@@ -859,17 +861,12 @@ public class StringUtils {
         if (strLen < 2) {
             return EMPTY;
         }
-        final int lastIdx = strLen - 1;
-        // keep the cut off the middle of a surrogate pair so the result is never left holding a lone surrogate
-        if (splitsSurrogatePair(str, lastIdx)) {
-            return str.substring(0, lastIdx - 1);
+        int end = strLen - 1;
+        final boolean endsWithCrLf = str.charAt(end) == CharUtils.LF && str.charAt(end - 1) == CharUtils.CR;
+        if (endsWithCrLf || splitsSurrogatePair(str, end)) {
+            end--;
         }
-        final String ret = str.substring(0, lastIdx);
-        final char last = str.charAt(lastIdx);
-        if (last == CharUtils.LF && ret.charAt(lastIdx - 1) == CharUtils.CR) {
-            return ret.substring(0, lastIdx - 1);
-        }
-        return ret;
+        return str.substring(0, end);
     }
 
     /**
