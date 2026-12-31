@@ -7845,7 +7845,6 @@ public class StringUtils {
      * StringUtils.splitPreserveAllTokens("a.b.c", '.')    = ["a", "b", "c"]
      * StringUtils.splitPreserveAllTokens("a..b.c", '.')   = ["a", "", "b", "c"]
      * StringUtils.splitPreserveAllTokens("a:b:c", '.')    = ["a:b:c"]
-     * StringUtils.splitPreserveAllTokens("a\tb\nc", null) = ["a", "b", "c"]
      * StringUtils.splitPreserveAllTokens("a b c", ' ')    = ["a", "b", "c"]
      * StringUtils.splitPreserveAllTokens("a b c ", ' ')   = ["a", "b", "c", ""]
      * StringUtils.splitPreserveAllTokens("a b c  ", ' ')  = ["a", "b", "c", "", ""]
@@ -7855,7 +7854,7 @@ public class StringUtils {
      * </pre>
      *
      * @param str           The String to parse, may be {@code null}.
-     * @param separatorChar The character used as the delimiter, {@code null} splits on whitespace.
+     * @param separatorChar The character used as the delimiter.
      * @return An array of parsed Strings, {@code null} if null String input.
      * @since 2.1
      */
