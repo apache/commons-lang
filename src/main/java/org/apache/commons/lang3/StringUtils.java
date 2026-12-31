@@ -5933,8 +5933,8 @@ public class StringUtils {
      * </pre>
      *
      * @param str    The source String to search, may be null.
-     * @param remove The char to search for and remove, may be null.
-     * @return The substring with the char removed if found, {@code null} if null String input.
+     * @param remove The character to remove.
+     * @return The String without occurrences of {@code remove}, or {@code null} if {@code str} is {@code null}.
      * @since 2.1
      */
     public static String remove(final String str, final char remove) {
@@ -6312,7 +6312,7 @@ public class StringUtils {
     }
 
     /**
-     * Repeats a String {@code repeat} times to form a new String.
+     * Repeats a String {@code count} times.
      *
      * <pre>
      * StringUtils.repeat(null, 2) = null
@@ -6324,8 +6324,9 @@ public class StringUtils {
      * </pre>
      *
      * @param repeat The String to repeat, may be null.
-     * @param count  number of times to repeat str, negative treated as zero.
-     * @return A new String consisting of the original String repeated, {@code null} if null String input.
+     * @param count  The number of repetitions. Negative values are treated as zero.
+     * @return The repeated String, or {@code null} if {@code repeat} is {@code null}.
+     * @throws IllegalArgumentException Thrown if the requested result length exceeds {@link Integer#MAX_VALUE}.
      */
     public static String repeat(final String repeat, final int count) {
         // Performance tuned for 2.0 (JDK1.4)
@@ -6383,7 +6384,7 @@ public class StringUtils {
      *
      * @param repeat    The String to repeat, may be null.
      * @param separator The String to inject, may be null.
-     * @param count     number of times to repeat str, negative treated as zero.
+     * @param count     The number of repetitions. Negative values are treated as zero.
      * @return A String consisting of the original String repeated with separators, {@code null} if null String input.
      * @throws IllegalArgumentException Thrown if the requested result length exceeds {@link Integer#MAX_VALUE}.
      * @since 2.5
@@ -6543,8 +6544,8 @@ public class StringUtils {
      * </pre>
      *
      * @param str         String to replace characters in, may be null.
-     * @param searchChar  The character to search for, may be null.
-     * @param replaceChar The character to replace, may be null.
+     * @param searchChar  The character to replace.
+     * @param replaceChar The replacement character.
      * @return modified String, {@code null} if null string input.
      * @since 2.0
      */
@@ -7569,7 +7570,7 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separator splits on whitespace.
+     * A {@code null} input returns {@code null}. A {@code null} or empty separator splits on whitespace as defined by {@link Character#isWhitespace(char)}.
      * </p>
      *
      * <pre>
@@ -7577,12 +7578,13 @@ public class StringUtils {
      * StringUtils.splitByWholeSeparator("", *)                 = []
      * StringUtils.splitByWholeSeparator("ab de fg", null)      = ["ab", "de", "fg"]
      * StringUtils.splitByWholeSeparator("ab   de fg", null)    = ["ab", "de", "fg"]
+     * StringUtils.splitByWholeSeparator("ab   de fg", "")      = ["ab", "de", "fg"]
      * StringUtils.splitByWholeSeparator("ab:cd:ef", ":")       = ["ab", "cd", "ef"]
      * StringUtils.splitByWholeSeparator("ab-!-cd-!-ef", "-!-") = ["ab", "cd", "ef"]
      * </pre>
      *
      * @param str       The String to parse, may be null.
-     * @param separator String containing the String to be used as a delimiter, {@code null} splits on whitespace.
+     * @param separator The delimiter. Use {@code null} or an empty String to split on whitespace.
      * @return An array of parsed Strings, {@code null} if null String was input.
      */
     public static String[] splitByWholeSeparator(final String str, final String separator) {
@@ -7593,11 +7595,12 @@ public class StringUtils {
      * Splits the provided text into an array, separator string specified. Returns a maximum of {@code max} substrings.
      *
      * <p>
-     * The separator(s) will not be included in the returned String array. Adjacent separators are treated as one separator.
+     * Adjacent separators are treated as one separator. When the result reaches the limit of {@code max} tokens, the last token contains the rest of the
+     * input, including any remaining separators.
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separator splits on whitespace.
+     * A {@code null} input returns {@code null}. A {@code null} or empty separator splits on whitespace as defined by {@link Character#isWhitespace(char)}.
      * </p>
      *
      * <pre>
@@ -7605,13 +7608,14 @@ public class StringUtils {
      * StringUtils.splitByWholeSeparator("", *, *)                 = []
      * StringUtils.splitByWholeSeparator("ab de fg", null, 0)      = ["ab", "de", "fg"]
      * StringUtils.splitByWholeSeparator("ab   de fg", null, 0)    = ["ab", "de", "fg"]
+     * StringUtils.splitByWholeSeparator("ab   de fg", "", 2)      = ["ab", "de fg"]
      * StringUtils.splitByWholeSeparator("ab:cd:ef", ":", 2)       = ["ab", "cd:ef"]
      * StringUtils.splitByWholeSeparator("ab-!-cd-!-ef", "-!-", 5) = ["ab", "cd", "ef"]
      * StringUtils.splitByWholeSeparator("ab-!-cd-!-ef", "-!-", 2) = ["ab", "cd-!-ef"]
      * </pre>
      *
      * @param str       The String to parse, may be null.
-     * @param separator String containing the String to be used as a delimiter, {@code null} splits on whitespace.
+     * @param separator The delimiter. Use {@code null} or an empty String to split on whitespace.
      * @param max       The maximum number of elements to include in the returned array. A zero or negative value implies no limit.
      * @return An array of parsed Strings, {@code null} if null String was input.
      */
@@ -7628,7 +7632,7 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separator splits on whitespace.
+     * A {@code null} input returns {@code null}. A {@code null} or empty separator splits on whitespace as defined by {@link Character#isWhitespace(char)}.
      * </p>
      *
      * <pre>
@@ -7636,12 +7640,13 @@ public class StringUtils {
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("", *)                 = []
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab de fg", null)      = ["ab", "de", "fg"]
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab   de fg", null)    = ["ab", "", "", "de", "fg"]
+     * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab   de fg", "")      = ["ab", "", "", "de", "fg"]
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab:cd:ef", ":")       = ["ab", "cd", "ef"]
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab-!-cd-!-ef", "-!-") = ["ab", "cd", "ef"]
      * </pre>
      *
      * @param str       The String to parse, may be null.
-     * @param separator String containing the String to be used as a delimiter, {@code null} splits on whitespace.
+     * @param separator The delimiter. Use {@code null} or an empty String to split on whitespace.
      * @return An array of parsed Strings, {@code null} if null String was input.
      * @since 2.4
      */
@@ -7653,12 +7658,12 @@ public class StringUtils {
      * Splits the provided text into an array, separator string specified. Returns a maximum of {@code max} substrings.
      *
      * <p>
-     * The separator is not included in the returned String array. Adjacent separators are treated as separators for empty tokens. For more control over the
-     * split use the StrTokenizer class.
+     * Adjacent separators produce empty tokens. When the result reaches the limit of {@code max} tokens, the last token contains the rest of the input,
+     * including any remaining separators.
      * </p>
      *
      * <p>
-     * A {@code null} input String returns {@code null}. A {@code null} separator splits on whitespace.
+     * A {@code null} input returns {@code null}. A {@code null} or empty separator splits on whitespace as defined by {@link Character#isWhitespace(char)}.
      * </p>
      *
      * <pre>
@@ -7666,13 +7671,14 @@ public class StringUtils {
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("", *, *)                 = []
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab de fg", null, 0)      = ["ab", "de", "fg"]
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab   de fg", null, 0)    = ["ab", "", "", "de", "fg"]
+     * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab   de fg", "", 2)      = ["ab", "  de fg"]
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab:cd:ef", ":", 2)       = ["ab", "cd:ef"]
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab-!-cd-!-ef", "-!-", 5) = ["ab", "cd", "ef"]
      * StringUtils.splitByWholeSeparatorPreserveAllTokens("ab-!-cd-!-ef", "-!-", 2) = ["ab", "cd-!-ef"]
      * </pre>
      *
      * @param str       The String to parse, may be null.
-     * @param separator String containing the String to be used as a delimiter, {@code null} splits on whitespace.
+     * @param separator The delimiter. Use {@code null} or an empty String to split on whitespace.
      * @param max       The maximum number of elements to include in the returned array. A zero or negative value implies no limit.
      * @return An array of parsed Strings, {@code null} if null String was input.
      * @since 2.4
@@ -7682,10 +7688,10 @@ public class StringUtils {
     }
 
     /**
-     * Performs the logic for the {@code splitByWholeSeparatorPreserveAllTokens} methods.
+     * Performs the logic for the {@code splitByWholeSeparator} and {@code splitByWholeSeparatorPreserveAllTokens} methods.
      *
      * @param str               The String to parse, may be {@code null}.
-     * @param separator         String containing the String to be used as a delimiter, {@code null} splits on whitespace.
+     * @param separator         The delimiter. Use {@code null} or an empty String to split on whitespace.
      * @param max               The maximum number of elements to include in the returned array. A zero or negative value implies no limit.
      * @param preserveAllTokens if {@code true}, adjacent separators are treated as empty token separators; if {@code false}, adjacent separators are treated as
      *                          one separator.
