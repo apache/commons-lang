@@ -845,6 +845,7 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("1000", StringUtils.getDigits("1000$"));
         assertEquals("12345", StringUtils.getDigits("123password45"));
         assertEquals("5417543010", StringUtils.getDigits("(541) 754-3010"));
+        assertEquals("0123456789", StringUtils.getDigits("0123456789"));
         assertEquals("\u0967\u0968\u0969", StringUtils.getDigits("\u0967\u0968\u0969"));
     }
 
@@ -853,12 +854,30 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("0123456789", StringUtils.getDigits("0️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣9️⃣#️⃣"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "-", "\u00B2", "\uD83D\uDE00", "\uD835x\uDFCF" })
+    void testGetDigitsNonDigits(final String nonDigits) {
+        assertEquals(StringUtils.EMPTY, StringUtils.getDigits(nonDigits));
+        assertEquals("1", StringUtils.getDigits("1" + nonDigits));
+        assertEquals("2", StringUtils.getDigits(nonDigits + "2"));
+        assertEquals("123", StringUtils.getDigits("1" + nonDigits + "2" + nonDigits + "3"));
+    }
+
     @Test
     void testGetDigitsSupplementary() {
-        // U+1D7CF MATHEMATICAL BOLD DIGIT ONE: Character.isDigit is true but it is a surrogate pair
+        // U+1D7CF MATHEMATICAL BOLD DIGIT ONE occupies two UTF-16 code units.
         final String mathOne = new String(Character.toChars(0x1D7CF));
         assertEquals(mathOne, StringUtils.getDigits(mathOne));
+        final String digits = mathOne + "3\u0968";
+        assertEquals(digits, StringUtils.getDigits(digits));
+        assertEquals(digits, StringUtils.getDigits(digits + "x"));
+        assertEquals(mathOne, StringUtils.getDigits("x" + mathOne));
         assertEquals(mathOne + "9", StringUtils.getDigits("a" + mathOne + "9"));
+        assertEquals(mathOne + mathOne + "9", StringUtils.getDigits(mathOne + "😀" + mathOne + "-9"));
+        assertEquals("1" + mathOne, StringUtils.getDigits("1-" + mathOne));
+        assertEquals("12" + mathOne, StringUtils.getDigits("1-2" + mathOne));
+        assertEquals(digits + digits, StringUtils.getDigits(digits + "😀" + digits));
+        assertEquals(digits + mathOne, StringUtils.getDigits("a" + digits + "\uD835-" + mathOne + "\uDFCF"));
     }
 
     @Test

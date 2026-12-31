@@ -2101,7 +2101,7 @@ public class StringUtils {
      * Gets the Unicode digits in {@code str}, concatenated in their original order.
      *
      * <p>
-     * An empty ("") String will be returned if no digits are found in {@code str}.
+     * Digits are identified by {@link Character#isDigit(int)}, including those represented by surrogate pairs.
      * </p>
      *
      * <pre>
@@ -2111,11 +2111,12 @@ public class StringUtils {
      * StringUtils.getDigits("1000$")              = "1000"
      * StringUtils.getDigits("1123~45")            = "112345"
      * StringUtils.getDigits("(541) 754-3010")     = "5417543010"
-     * StringUtils.getDigits("\u0967\u0968\u0969") = "\u0967\u0968\u0969"
+     * StringUtils.getDigits("१२३")                = "१२३"
+     * StringUtils.getDigits("1a𝟏")                = "1𝟏"
      * </pre>
      *
      * @param str The String to extract digits from, may be null.
-     * @return String with only digits, or an empty ("") String if no digits are found, or {@code null} String if {@code str} is null.
+     * @return The extracted digits, the empty String if no digits are found, or {@code null} if {@code str} is {@code null}.
      * @since 3.6
      */
     public static String getDigits(final String str) {
