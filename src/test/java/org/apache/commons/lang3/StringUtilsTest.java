@@ -47,7 +47,6 @@ import java.util.stream.Stream;
 import org.apache.commons.lang3.function.Suppliers;
 import org.apache.commons.lang3.function.TriFunction;
 import org.apache.commons.lang3.mutable.MutableInt;
-import org.apache.commons.lang3.text.WordUtils;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -3452,8 +3451,9 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("", StringUtils.swapCase(""));
         assertEquals("  ", StringUtils.swapCase("  "));
 
-        assertEquals("i", WordUtils.swapCase("I"));
-        assertEquals("I", WordUtils.swapCase("i"));
+        assertEquals("i", StringUtils.swapCase("I"));
+        assertEquals("I", StringUtils.swapCase("i"));
+        assertEquals("\u0178\u00FF", StringUtils.swapCase("\u00FF\u0178"));
         assertEquals("I AM HERE 123", StringUtils.swapCase("i am here 123"));
         assertEquals("i aM hERE 123", StringUtils.swapCase("I Am Here 123"));
         assertEquals("I AM here 123", StringUtils.swapCase("i am HERE 123"));
@@ -3461,8 +3461,81 @@ class StringUtilsTest extends AbstractLangTest {
 
         final String test = "This String contains a TitleCase character: \u01C8";
         final String expect = "tHIS sTRING CONTAINS A tITLEcASE CHARACTER: \u01C9";
-        assertEquals(expect, WordUtils.swapCase(test));
         assertEquals(expect, StringUtils.swapCase(test));
+    }
+
+    @Test
+    void testSwapCaseLatin1() {
+        final StringBuilder input = new StringBuilder();
+        final StringBuilder expected = new StringBuilder();
+        for (char ch = 0; ch <= '\u00FF'; ch++) {
+            input.append(ch);
+            expected.append(Character.isUpperCase(ch) ? Character.toLowerCase(ch) : Character.toUpperCase(ch));
+        }
+        assertEquals(expected.toString(), StringUtils.swapCase(input.toString()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "ĄČĘĖĮŠŲŪŽ, ąčęėįšųūž",
+        "Élèves déjà âgés, éLÈVES DÉJÀ ÂGÉS",
+        "ÉÉééaAßß, ééÉÉAaßß",
+        "Straße für Grüße, sTRAßE FÜR gRÜßE",
+        "Καλημέρα κόσμε, κΑΛΗΜΈΡΑ ΚΌΣΜΕ",
+        "Привет друзья, пРИВЕТ ДРУЗЬЯ",
+        "春A夏\u0100秋\u0400冬\u2160, 春a夏\u0101秋\u0450冬\u2170",
+        "\u0100\u0400\u0101\u0450, \u0101\u0450\u0100\u0400",
+        "\u01C7\u01C8\u01C9, \u01C9\u01C9\u01C7",
+        "\u00B5\u00FF\u0100, \u039C\u0178\u0101",
+        "\u0100\u0400\uD801\uDC00\uD83D\uDE00, \u0101\u0450\uD801\uDC28\uD83D\uDE00"
+    })
+    void testSwapCaseMultilingual(final String input, final String expected) {
+        assertEquals(expected, StringUtils.swapCase(input));
+    }
+
+    @Test
+    void testSwapCaseOtherUnicodeCategories() {
+        // Roman numerals, circled letters and a combining mark have case mappings outside the usual letter categories.
+        assertEquals("\u2170\u2160", StringUtils.swapCase("\u2160\u2170"));
+        assertEquals("\u24D0\u24B6", StringUtils.swapCase("\u24B6\u24D0"));
+        assertEquals("A\u0399", StringUtils.swapCase("a\u0345"));
+    }
+
+    @Test
+    void testSwapCaseSupplementary() {
+        final String upper = "\uD801\uDC00";
+        final String lower = "\uD801\uDC28";
+        assertEquals(lower + lower + upper + upper, StringUtils.swapCase(upper + upper + lower + lower));
+        assertEquals(lower + upper + "\uD801\uDC29", StringUtils.swapCase(upper + lower + "\uD801\uDC01"));
+        assertEquals(upper + "é" + lower + "\u0178", StringUtils.swapCase(lower + "É" + upper + "ÿ"));
+        assertEquals(lower + "A" + upper, StringUtils.swapCase(upper + "a" + lower));
+        assertEquals("123" + upper + "b" + lower, StringUtils.swapCase("123" + lower + "B" + upper));
+    }
+
+    @Test
+    void testSwapCaseSupplementarySurrogates() {
+        // The Deseret letter and the rat emoji share the same low surrogate. The last pair uses the maximum low surrogate.
+        final String input = "a\uD801\uDC00\uD83D\uDC00\uD801\uDFFF";
+        final String expected = "A\uD801\uDC28\uD83D\uDC00\uD801\uDFFF";
+        assertEquals(expected, StringUtils.swapCase(input));
+        assertEquals(input, StringUtils.swapCase(expected));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "123 !", "春夏秋冬", "\u00DF", "\u02B0", "\uD83D\uDE00", "\uD800!\uDC00" })
+    void testSwapCaseUnchanged(final String unchanged) {
+        assertSame(unchanged, StringUtils.swapCase(unchanged));
+        assertEquals(unchanged + "A", StringUtils.swapCase(unchanged + "a"));
+        assertEquals("a" + unchanged + "B", StringUtils.swapCase("A" + unchanged + "b"));
+    }
+
+    @Test
+    void testSwapCaseUnicodeBlockBoundaries() {
+        // U+03FF and U+0400 straddle a block boundary. U+0400, U+2000 and U+10400 have the same offset in different blocks.
+        final String input = "a\u03FF\u0400\u2000\uD801\uDC00\uDBFF\uDFFF";
+        final String expected = "A\u037D\u0450\u2000\uD801\uDC28\uDBFF\uDFFF";
+        assertEquals(expected, StringUtils.swapCase(input));
+        assertEquals(input, StringUtils.swapCase(expected));
     }
 
     @Test

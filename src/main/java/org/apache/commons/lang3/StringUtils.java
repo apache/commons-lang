@@ -9036,16 +9036,17 @@ public class StringUtils {
     }
 
     /**
-     * Swaps the case of a String changing upper and title case to lower case, and lower case to upper case.
+     * Swaps the case of each Unicode code point in a String.
      *
      * <ul>
-     * <li>Upper case character converts to Lower case</li>
-     * <li>Title case character converts to Lower case</li>
-     * <li>Lower case character converts to Upper case</li>
+     * <li>Uppercase code points map to lowercase.</li>
+     * <li>Titlecase code points map to lowercase.</li>
+     * <li>Lowercase code points map to uppercase.</li>
      * </ul>
      *
      * <p>
-     * For a word based algorithm, see {@link org.apache.commons.text.WordUtils#swapCase(String)}. A {@code null} input String returns {@code null}.
+     * These conversions use the single-code-point mappings of {@link Character#toLowerCase(int)} and {@link Character#toUpperCase(int)}.
+     * The method preserves unpaired surrogates and code points without an applicable mapping.
      * </p>
      *
      * <pre>
@@ -9055,34 +9056,46 @@ public class StringUtils {
      * </pre>
      *
      * <p>
-     * NOTE: This method changed in Lang version 2.0. It no longer performs a word based algorithm. If you only use ASCII, you will notice no change. That
-     * functionality is available in org.apache.commons.lang3.text.WordUtils.
+     * Before Lang 2.0, this method used a word-based algorithm. For a word-based alternative, see {@link org.apache.commons.text.WordUtils#swapCase(String)}.
      * </p>
      *
      * @param str The String to swap case, may be null.
-     * @return The changed String, {@code null} if null String input.
+     * @return The String with case swapped, the original String if unchanged, or {@code null} if the input is {@code null}.
      */
     public static String swapCase(final String str) {
-        if (isEmpty(str)) {
-            return str;
-        }
-        final int strLen = str.length();
-        final int[] newCodePoints = new int[strLen]; // cannot be longer than the char array
-        int outOffset = 0;
-        for (int i = 0; i < strLen;) {
-            final int oldCodepoint = str.codePointAt(i);
-            final int newCodePoint;
-            if (Character.isUpperCase(oldCodepoint) || Character.isTitleCase(oldCodepoint)) {
-                newCodePoint = Character.toLowerCase(oldCodepoint);
-            } else if (Character.isLowerCase(oldCodepoint)) {
-                newCodePoint = Character.toUpperCase(oldCodepoint);
-            } else {
-                newCodePoint = oldCodepoint;
+        final int length = length(str);
+        for (int i = 0; i < length;) {
+            final int codePoint = str.codePointAt(i);
+            final int mapped = swapCaseCodePoint(codePoint);
+            final int width = Character.charCount(codePoint);
+            if (mapped != codePoint) {
+                // Copy the unchanged prefix once and write subsequent code points directly into the same buffer.
+                final char[] chars = new char[length];
+                str.getChars(0, i, chars, 0);
+                int count = i + Character.toChars(mapped, chars, i);
+                for (int j = i + width; j < length;) {
+                    final int next = str.codePointAt(j);
+                    count += Character.toChars(swapCaseCodePoint(next), chars, count);
+                    j += Character.charCount(next);
+                }
+                return new String(chars, 0, count);
             }
-            newCodePoints[outOffset++] = newCodePoint;
-            i += Character.charCount(newCodePoint);
+            i += width;
         }
-        return new String(newCodePoints, 0, outOffset);
+        return str;
+    }
+
+    /**
+     * Swaps the case of one Unicode code point.
+     *
+     * @param codePoint The input code point.
+     * @return The mapped code point, or the input if its case is unchanged.
+     */
+    private static int swapCaseCodePoint(final int codePoint) {
+        if (Character.isUpperCase(codePoint) || Character.isTitleCase(codePoint)) {
+            return Character.toLowerCase(codePoint);
+        }
+        return Character.isLowerCase(codePoint) ? Character.toUpperCase(codePoint) : codePoint;
     }
 
     /**

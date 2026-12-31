@@ -249,6 +249,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Avoid allocating output buffers in StringUtils.deleteWhitespace(String) and StringUtils.replaceChars(String, String, String) when no characters match.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Avoid creating an intermediate substring in StringUtils.chop(String) when removing a trailing CRLF sequence.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Clarify in the StringUtils Javadoc how lastIndexOf() handles negative start positions and empty searches, and correct the return description for lastIndexOfIgnoreCase(). Preserve Unicode escapes in the isAsciiPrintable() and trimAsciiControl() examples.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Reduce memory allocation in StringUtils.swapCase(String) by avoiding an intermediate array of code points and returning the original String when no code points change case.</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>
