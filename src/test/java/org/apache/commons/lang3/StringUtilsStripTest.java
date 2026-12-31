@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link StringUtils} strip methods.
@@ -308,5 +310,20 @@ class StringUtilsStripTest extends AbstractLangTest {
         assertEquals("ab c", StringUtils.stripToNull("  ab c  "));
         assertEquals(StringUtilsTest.NON_WHITESPACE,
                 StringUtils.stripToNull(StringUtilsTest.WHITESPACE + StringUtilsTest.NON_WHITESPACE + StringUtilsTest.WHITESPACE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
+    void testStripUnpairedSurrogate(final String surrogate) {
+        final String pair = Supplementary.CharU20000;
+        final String text = surrogate + "abc" + surrogate;
+        assertEquals(text, StringUtils.stripStart(pair + text, pair));
+        assertEquals(text, StringUtils.stripEnd(text + pair, pair));
+        assertEquals(text, StringUtils.strip(text, pair));
+        assertEquals(pair, StringUtils.strip(pair, surrogate));
+        assertArrayEquals(new String[] { surrogate, "" }, StringUtils.stripAll(new String[] { surrogate, pair }, pair));
+
+        // A separate occurrence of the surrogate after the pair still matches.
+        assertEquals("abc", StringUtils.strip(text, pair + surrogate));
     }
 }

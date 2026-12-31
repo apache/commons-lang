@@ -8202,8 +8202,8 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * If the stripChars String is {@code null}, whitespace is stripped as defined by {@link Character#isWhitespace(char)}. Alternatively use
-     * {@link #strip(String)}.
+     * Surrogate pairs are compared as single code points. An unpaired surrogate matches only the same unpaired surrogate.
+     * If {@code stripChars} is {@code null}, this method strips whitespace as defined by {@link Character#isWhitespace(char)}, like {@link #strip(String)}.
      * </p>
      *
      * <pre>
@@ -8290,8 +8290,9 @@ public class StringUtils {
 
     /**
      * Strips any of a set of characters from the start and end of every String in an array.
+     *
      * <p>
-     * Whitespace is defined by {@link Character#isWhitespace(char)}.
+     * Each String is stripped using {@link #strip(String, String)}.
      * </p>
      *
      * <p>
@@ -8328,7 +8329,8 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * If the stripChars String is {@code null}, whitespace is stripped as defined by {@link Character#isWhitespace(char)}.
+     * Surrogate pairs are compared as single code points. An unpaired surrogate matches only the same unpaired surrogate.
+     * If {@code stripChars} is {@code null}, whitespace is stripped as defined by {@link Character#isWhitespace(char)}.
      * </p>
      *
      * <p>
@@ -8367,7 +8369,7 @@ public class StringUtils {
         } else {
             while (end != 0) {
                 final int codePoint = str.codePointBefore(end);
-                if (stripChars.indexOf(codePoint) == INDEX_NOT_FOUND) {
+                if (indexOfCodePoint(stripChars, codePoint) == INDEX_NOT_FOUND) {
                     break;
                 }
                 end -= Character.charCount(codePoint);
@@ -8384,7 +8386,8 @@ public class StringUtils {
      * </p>
      *
      * <p>
-     * If the stripChars String is {@code null}, whitespace is stripped as defined by {@link Character#isWhitespace(char)}.
+     * Surrogate pairs are compared as single code points. An unpaired surrogate matches only the same unpaired surrogate.
+     * If {@code stripChars} is {@code null}, whitespace is stripped as defined by {@link Character#isWhitespace(char)}.
      * </p>
      *
      * <pre>
@@ -8417,7 +8420,7 @@ public class StringUtils {
         } else {
             while (start != strLen) {
                 final int codePoint = str.codePointAt(start);
-                if (stripChars.indexOf(codePoint) == INDEX_NOT_FOUND) {
+                if (indexOfCodePoint(stripChars, codePoint) == INDEX_NOT_FOUND) {
                     break;
                 }
                 start += Character.charCount(codePoint);
