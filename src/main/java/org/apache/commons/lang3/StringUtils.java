@@ -6841,8 +6841,7 @@ public class StringUtils {
             }
             result = next;
         }
-        throw new IllegalStateException("Aborting to protect against StackOverflowError - " +
-            "output of one loop is the input of another");
+        throw new IllegalStateException("Replacement iteration limit exceeded");
     }
 
     /**

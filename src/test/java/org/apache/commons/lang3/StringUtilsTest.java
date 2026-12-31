@@ -2152,9 +2152,10 @@ class StringUtilsTest extends AbstractLangTest {
                 new String[]{"aa"}, new String[]{"a"}));
 
         // Test default TTL exceeded. 33 characters reduced to 17, then 9, 5, 3, 2 (still found).
-        assertThrows(IllegalStateException.class,
-                () -> StringUtils.replaceEachRepeatedly("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", new String[] { "aa" }, new String[] { "a" }),
-                "Cannot be resolved within the default time-to-live limit");
+        final IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> StringUtils.replaceEachRepeatedly("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", new String[] { "aa" }, new String[] { "a" }));
+        assertEquals("Replacement iteration limit exceeded", exception.getMessage());
+
         // The iteration budget is a fixed constant (no longer derived from the search-list size, which let the
         // input choose the recursion depth): a 61-step replacement chain exceeds the budget and aborts.
         assertThrows(IllegalStateException.class, () -> StringUtils.replaceEachRepeatedly("aA0aA0aA0",
