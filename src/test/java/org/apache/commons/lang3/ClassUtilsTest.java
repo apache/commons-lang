@@ -1341,6 +1341,17 @@ class ClassUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testGetClassInnerRespectsClassLoader() throws ClassNotFoundException {
+        final String name = Inner.DeeplyNested.class.getCanonicalName();
+        final ClassLoader isolated = new ClassLoader(null) { };
+        // The isolated loader can resolve nested bootstrap classes, but cannot see the test classes.
+        assertSame(Map.Entry.class, ClassUtils.getClass(isolated, Map.Entry.class.getCanonicalName(), false));
+        assertSame(Inner.DeeplyNested.class, ClassUtils.getClass(getClass().getClassLoader(), name, false));
+        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClass(isolated, name, false));
+        assertThrows(ClassNotFoundException.class, () -> ClassUtils.getClassStrict(isolated, name, false));
+    }
+
+    @Test
     void testGetClassInvalidArguments() throws Exception {
         assertGetClassThrowsNullPointerException(null);
         assertGetClassThrowsClassNotFound("[][][]");
