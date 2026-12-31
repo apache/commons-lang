@@ -242,6 +242,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Correct StringUtils Javadoc examples and return descriptions for containsAny(), containsNone(), containsOnly(), and join(). Clarify that indexOfAnyBut() compares Unicode code points and returns a UTF-16 index.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Avoid creating an intermediate String in StringUtils.toCodePoints(CharSequence) for StringBuilder and custom CharSequence inputs.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix StringUtils.strip(), StringUtils.stripStart(), StringUtils.stripEnd(), and StringUtils.stripAll() so an unpaired surrogate is removed only when it also occurs unpaired in stripChars.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Correct the Javadoc for StringUtils.getJaroWinklerDistance() to clarify that it returns a similarity score and recommend JaroWinklerSimilarity in Apache Commons Text.</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>

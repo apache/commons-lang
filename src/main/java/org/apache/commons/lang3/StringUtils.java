@@ -2284,16 +2284,16 @@ public class StringUtils {
     }
 
     /**
-     * Gets the Jaro Winkler Distance which indicates the similarity score between two Strings.
+     * Gets the Jaro-Winkler similarity score between two character sequences.
      *
      * <p>
-     * The Jaro measure is the weighted sum of percentage of matched characters from each file and transposed characters. Winkler increased this measure for
-     * matching initial characters.
+     * Higher scores indicate greater similarity. Identical non-empty sequences score {@code 1.0}. If either sequence is empty, the score is {@code 0.0},
+     * even when both are empty.
      * </p>
      *
      * <p>
-     * This implementation is based on the Jaro Winkler similarity algorithm from
-     * <a href="https://en.wikipedia.org/wiki/Jaro%E2%80%93Winkler_distance">https://en.wikipedia.org/wiki/Jaro%E2%80%93Winkler_distance</a>.
+     * The <a href="https://en.wikipedia.org/wiki/Jaro%E2%80%93Winkler_distance">Jaro-Winkler algorithm</a> computes the Jaro score from matching characters
+     * and transpositions. If this score is at least {@code 0.7}, this method adjusts it using the full length of the common prefix.
      * </p>
      *
      * <pre>
@@ -2313,14 +2313,15 @@ public class StringUtils {
      * StringUtils.getJaroWinklerDistance("PENNSYLVANIA", "PENNCISYLVNIA") = 0.88
      * </pre>
      *
-     * @param first  The first String, must not be null.
-     * @param second The second String, must not be null.
-     * @return result distance.
-     * @throws IllegalArgumentException Thrown if either String input {@code null}.
+     * @param first  The first character sequence, must not be {@code null}.
+     * @param second The second character sequence, must not be {@code null}.
+     * @return The similarity score from {@code 0.0} to {@code 1.0} inclusive, rounded to two decimal places.
+     * @throws IllegalArgumentException Thrown if either input is {@code null}.
      * @since 3.3
      * @deprecated As of 3.6, use Apache Commons Text
-     *             <a href="https://commons.apache.org/proper/commons-text/javadocs/api-release/org/apache/commons/text/similarity/JaroWinklerDistance.html">
-     *             JaroWinklerDistance</a> instead.
+     *             <a href="https://commons.apache.org/proper/commons-text/apidocs/org/apache/commons/text/similarity/JaroWinklerSimilarity.html">
+     *             JaroWinklerSimilarity</a>. It returns {@code 1.0} for two empty strings, leaves scores unrounded, and uses at most four characters of the
+     *             common prefix. Since Commons Text 1.10.0, {@code JaroWinklerDistance} returns one minus the similarity score.
      */
     @Deprecated
     public static double getJaroWinklerDistance(final CharSequence first, final CharSequence second) {
