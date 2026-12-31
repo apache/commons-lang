@@ -6119,11 +6119,11 @@ public class StringUtils {
      * @see java.util.regex.Pattern
      * @see java.util.regex.Pattern#DOTALL
      * @since 3.5
-     * @deprecated Use {@link RegExUtils#replaceFirst(String, String, String) RegExUtils.replaceFirst(String, String, EMPTY)}.
+     * @deprecated Use {@link RegExUtils#removeFirst(String, String)}.
      */
     @Deprecated
     public static String removeFirst(final String text, final String regex) {
-        return replaceFirst(text, regex, EMPTY);
+        return RegExUtils.removeFirst(text, regex);
     }
 
     /**
@@ -6188,7 +6188,7 @@ public class StringUtils {
      */
     @Deprecated
     public static String removePattern(final String source, final String regex) {
-        return RegExUtils.removePattern(source, regex);
+        return RegExUtils.removePattern((CharSequence) source, regex);
     }
 
     /**
@@ -7105,7 +7105,7 @@ public class StringUtils {
      */
     @Deprecated
     public static String replacePattern(final String source, final String regex, final String replacement) {
-        return RegExUtils.replacePattern(source, regex, replacement);
+        return RegExUtils.replacePattern((CharSequence) source, regex, replacement);
     }
 
     /**
