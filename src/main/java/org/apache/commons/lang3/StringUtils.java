@@ -3624,10 +3624,10 @@ public class StringUtils {
      * StringUtils.isAsciiPrintable("Ceki")   = true
      * StringUtils.isAsciiPrintable("ab2c")   = true
      * StringUtils.isAsciiPrintable("!ab-c~") = true
-     * StringUtils.isAsciiPrintable("\u0020") = true
-     * StringUtils.isAsciiPrintable("\u0021") = true
-     * StringUtils.isAsciiPrintable("\u007e") = true
-     * StringUtils.isAsciiPrintable("\u007f") = false
+     * StringUtils.isAsciiPrintable("&#92;u0020") = true
+     * StringUtils.isAsciiPrintable("&#92;u0021") = true
+     * StringUtils.isAsciiPrintable("&#92;u007e") = true
+     * StringUtils.isAsciiPrintable("&#92;u007f") = false
      * StringUtils.isAsciiPrintable("Ceki G\u00fclc\u00fc") = false
      * </pre>
      *
@@ -4937,12 +4937,13 @@ public class StringUtils {
     }
 
     /**
-     * Finds the last index within a CharSequence, handling {@code null}. This method uses {@link String#lastIndexOf(String, int)} if possible.
+     * Finds the last occurrence of {@code searchSeq} in {@code seq} that starts at or before {@code startPos}.
+     * This method uses {@link String#lastIndexOf(String, int)} if possible.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code -1}. A negative start position returns {@code -1}. An empty ("") search CharSequence always matches unless
-     * the start position is negative. A start position greater than the string length searches the whole string. The search starts at the startPos and works
-     * backwards; matches starting after the start position are ignored.
+     * Returns {@code -1} if either input is {@code null} or the start position is negative.
+     * A start position beyond the end of {@code seq} is treated as {@code seq.length()}.
+     * An empty search sequence matches at the resulting start position.
      * </p>
      *
      * <pre>
@@ -4952,18 +4953,19 @@ public class StringUtils {
      * StringUtils.lastIndexOf("aabaabaa", "b", 8)  = 5
      * StringUtils.lastIndexOf("aabaabaa", "ab", 8) = 4
      * StringUtils.lastIndexOf("aabaabaa", "b", 9)  = 5
-     * StringUtils.lastIndexOf("aabaabaa", "b", -1) = -1
+     * StringUtils.lastIndexOf("aabaabaa", "", 9)   = 8
+     * StringUtils.lastIndexOf("aabaabaa", "a", -1) = -1
      * StringUtils.lastIndexOf("aabaabaa", "a", 0)  = 0
      * StringUtils.lastIndexOf("aabaabaa", "b", 0)  = -1
      * StringUtils.lastIndexOf("aabaabaa", "b", 1)  = -1
      * StringUtils.lastIndexOf("aabaabaa", "b", 2)  = 2
-     * StringUtils.lastIndexOf("aabaabaa", "ba", 2)  = 2
+     * StringUtils.lastIndexOf("aabaabaa", "ba", 2) = 2
      * </pre>
      *
      * @param seq       The CharSequence to check, may be null.
      * @param searchSeq The CharSequence to find, may be null.
-     * @param startPos  The start position, negative treated as zero.
-     * @return The last index of the search CharSequence (always &le; startPos), -1 if no match or {@code null} string input.
+     * @param startPos  The inclusive start position for the backward search. A negative value returns {@code -1}.
+     * @return The last matching index at or before {@code startPos}, or {@code -1} if there is no match or either input is {@code null}.
      * @since 2.0
      * @since 3.0 Changed signature from lastIndexOf(String, String, int) to lastIndexOf(CharSequence, CharSequence, int)
      * @deprecated Use {@link Strings#lastIndexOf(CharSequence, CharSequence, int) Strings.CS.lastIndexOf(CharSequence, CharSequence, int)}.
@@ -5111,16 +5113,16 @@ public class StringUtils {
     }
 
     /**
-     * Case insensitive find of the last index within a CharSequence.
+     * Finds the last occurrence of {@code searchStr} in {@code str}, ignoring case.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code -1}. A negative start position returns {@code -1}. An empty ("") search CharSequence always matches unless
-     * the start position is negative. A start position greater than the string length searches the whole string.
+     * Returns {@code -1} if either input is {@code null}. An empty search sequence matches at {@code str.length()}.
      * </p>
      *
      * <pre>
      * StringUtils.lastIndexOfIgnoreCase(null, *)          = -1
      * StringUtils.lastIndexOfIgnoreCase(*, null)          = -1
+     * StringUtils.lastIndexOfIgnoreCase("aabaabaa", "")   = 8
      * StringUtils.lastIndexOfIgnoreCase("aabaabaa", "A")  = 7
      * StringUtils.lastIndexOfIgnoreCase("aabaabaa", "B")  = 5
      * StringUtils.lastIndexOfIgnoreCase("aabaabaa", "AB") = 4
@@ -5128,7 +5130,7 @@ public class StringUtils {
      *
      * @param str       The CharSequence to check, may be null.
      * @param searchStr The CharSequence to find, may be null.
-     * @return The first index of the search CharSequence, -1 if no match or {@code null} string input.
+     * @return The last matching index, or {@code -1} if there is no match or either input is {@code null}.
      * @since 2.5
      * @since 3.0 Changed signature from lastIndexOfIgnoreCase(String, String) to lastIndexOfIgnoreCase(CharSequence, CharSequence)
      * @deprecated Use {@link Strings#lastIndexOf(CharSequence, CharSequence) Strings.CI.lastIndexOf(CharSequence, CharSequence)}.
@@ -9214,13 +9216,13 @@ public class StringUtils {
      * To trim your choice of characters, use the {@link #strip(String, String)} methods.
      * </p>
      *
-     * <pre>{@code
+     * <pre>
      * StringUtils.trimAsciiControl(null)          = null
      * StringUtils.trimAsciiControl("")            = ""
-     * StringUtils.trimAsciiControl("abc\u0000")   = "abc"
+     * StringUtils.trimAsciiControl("abc&#92;u0000") = "abc"
      * StringUtils.trimAsciiControl("abc")         = "abc"
      * StringUtils.trimAsciiControl(" abc ")       = " abc "
-     * }</pre>
+     * </pre>
      *
      * @param str The String to be trimmed, may be null.
      * @return The trimmed string, {@code null} if null String input.
