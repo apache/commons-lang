@@ -4413,19 +4413,19 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided {@link Iterable} into a single String containing the provided elements.
+     * Joins the elements of an {@link Iterable} into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the iteration are represented by empty strings.
+     * The separator appears only between elements. Null elements and empty strings are represented by empty strings.
      * </p>
      *
      * <p>
-     * See the examples here: {@link #join(Object[],char)}.
+     * For examples, see {@link #join(Object[], char)}.
      * </p>
      *
      * @param iterable  The {@link Iterable} providing the values to join together, may be null.
      * @param separator The separator character to use.
-     * @return The joined String, {@code null} if null iterator input.
+     * @return The joined String, {@code null} if the iterable is {@code null}, or the empty String if it has no elements.
      * @since 2.3
      */
     public static String join(final Iterable<?> iterable, final char separator) {
@@ -4433,19 +4433,20 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided {@link Iterable} into a single String containing the provided elements.
+     * Joins the elements of an {@link Iterable} into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. A {@code null} separator is the same as an empty String ("").
+     * The separator appears only between elements. Null elements and empty strings are represented by empty strings.
+     * A {@code null} separator is treated as an empty String.
      * </p>
      *
      * <p>
-     * See the examples here: {@link #join(Object[],String)}.
+     * For examples, see {@link #join(Object[], String)}.
      * </p>
      *
      * @param iterable  The {@link Iterable} providing the values to join together, may be null.
-     * @param separator The separator character to use, null treated as "".
-     * @return The joined String, {@code null} if null iterator input.
+     * @param separator The separator String, with {@code null} treated as an empty String.
+     * @return The joined String, {@code null} if the iterable is {@code null}, or the empty String if it has no elements.
      * @since 2.3
      */
     public static String join(final Iterable<?> iterable, final String separator) {
@@ -4453,19 +4454,19 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided {@link Iterator} into a single String containing the provided elements.
+     * Joins the remaining elements of an {@link Iterator} into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. Null objects or empty strings within the iteration are represented by empty strings.
+     * The separator appears only between elements. Null elements and empty strings are represented by empty strings.
      * </p>
      *
      * <p>
-     * See the examples here: {@link #join(Object[],char)}.
+     * For examples, see {@link #join(Object[], char)}.
      * </p>
      *
      * @param iterator  The {@link Iterator} of values to join together, may be null.
      * @param separator The separator character to use.
-     * @return The joined String, {@code null} if null iterator input.
+     * @return The joined String, {@code null} if the iterator is {@code null}, or the empty String if it has no remaining elements.
      * @since 2.0
      */
     public static String join(final Iterator<?> iterator, final char separator) {
@@ -4480,19 +4481,20 @@ public class StringUtils {
     }
 
     /**
-     * Joins the elements of the provided {@link Iterator} into a single String containing the provided elements.
+     * Joins the remaining elements of an {@link Iterator} into a single String.
      *
      * <p>
-     * No delimiter is added before or after the list. A {@code null} separator is the same as an empty String ("").
+     * The separator appears only between elements. Null elements and empty strings are represented by empty strings.
+     * A {@code null} separator is treated as an empty String.
      * </p>
      *
      * <p>
-     * See the examples here: {@link #join(Object[],String)}.
+     * For examples, see {@link #join(Object[], String)}.
      * </p>
      *
      * @param iterator  The {@link Iterator} of values to join together, may be null.
-     * @param separator The separator character to use, null treated as "".
-     * @return The joined String, {@code null} if null iterator input.
+     * @param separator The separator String, with {@code null} treated as an empty String.
+     * @return The joined String, {@code null} if the iterator is {@code null}, or the empty String if it has no remaining elements.
      */
     public static String join(final Iterator<?> iterator, final String separator) {
         // handle null, zero and one elements before building a buffer
@@ -6662,11 +6664,15 @@ public class StringUtils {
     }
 
     /**
-     * Replaces all occurrences of Strings within another String.
+     * Replaces matching substrings in a single pass over the original String.
      *
      * <p>
-     * A {@code null} reference passed to this method is a no-op, or if any "search string" or "string to replace" is null, that replace will be ignored. This
-     * will not repeat. For repeating replaces, call the overloaded method.
+     * If any argument is {@code null}, this method returns {@code text} unchanged. It ignores pairs with a {@code null} or empty search string or a
+     * {@code null} replacement. An empty replacement deletes the match.
+     * </p>
+     *
+     * <p>
+     * To search the result of each pass for further matches, use {@link #replaceEachRepeatedly(String, String[], String[])}.
      * </p>
      *
      * <pre>
@@ -6687,7 +6693,7 @@ public class StringUtils {
      * @param searchList      The Strings to search for, no-op if null.
      * @param replacementList The Strings to replace them with, no-op if null.
      * @return The text with any replacements processed, {@code null} if null String input.
-     * @throws IllegalArgumentException Thrown if the lengths of the arrays are not the same (null is ok, and/or size 0).
+     * @throws IllegalArgumentException Thrown if the text and both arrays are nonempty and the arrays have different lengths.
      * @since 2.4
      */
     public static String replaceEach(final String text, final String[] searchList, final String[] replacementList) {
@@ -8276,32 +8282,45 @@ public class StringUtils {
     }
 
     /**
-     * Removes diacritics (~= accents) from a string. The case will not be altered.
+     * Removes common diacritics from a String, for example by converting '&agrave;' to 'a'.
+     *
      * <p>
-     * For instance, '&agrave;' will be replaced by 'a'.
+     * This method uses Unicode compatibility decomposition ({@link Normalizer.Form#NFKD NFKD}) to separate accents from base letters and expand some
+     * ligatures and digraphs, as shown in the KD column of the <a href="https://www.unicode.org/charts/normalization/">Unicode Normalization Chart</a>.
      * </p>
+     *
      * <p>
-     * Decomposes ligatures and digraphs per the KD column in the <a href = "https://www.unicode.org/charts/normalization/">Unicode Normalization Chart.</a>
+     * It then maps selected letters to ASCII letters, removes characters in the
+     * {@link Character.UnicodeBlock#COMBINING_DIACRITICAL_MARKS Combining Diacritical Marks} block, and recomposes the result using
+     * {@link Normalizer.Form#NFC NFC}. Marks outside this block can remain, such as the Japanese dakuten.
      * </p>
+     *
+     * <p>
+     * Some mappings change case. For example, the lowercase letters U+1D7B and U+1D7E map to {@code I} and {@code U}, respectively.
+     * </p>
+     *
      * <p>
      * Be aware that this NFKD compatibility decomposition can map non-letter compatibility forms (fullwidth, small-form, math-symbol variants of {@code <},
      * {@code >}, {@code /}, and so on) to their ASCII counterparts.
      * </p>
      *
      * <pre>
-     * StringUtils.stripAccents(null)         = null
-     * StringUtils.stripAccents("")           = ""
-     * StringUtils.stripAccents("control")    = "control"
-     * StringUtils.stripAccents("&eacute;clair")     = "eclair"
-     * StringUtils.stripAccents("\u1d43\u1d47\u1d9c\u00b9\u00b2\u00b3")     = "abc123"
-     * StringUtils.stripAccents("\u00BC \u00BD \u00BE")      = "1⁄4 1⁄2 3⁄4"
+     * StringUtils.stripAccents(null)             = null
+     * StringUtils.stripAccents("")               = ""
+     * StringUtils.stripAccents("control")        = "control"
+     * StringUtils.stripAccents("&eacute;clair")         = "eclair"
+     * StringUtils.stripAccents("&#92;u1D7B&#92;u1D7E")   = "IU"
+     * StringUtils.stripAccents("&#92;u30AB&#92;u3099")   = "&#92;u30AC"
+     * StringUtils.stripAccents("\u1d43\u1d47\u1d9c\u00b9\u00b2\u00b3")         = "abc123"
+     * StringUtils.stripAccents("\u00BC \u00BD \u00BE")          = "1⁄4 1⁄2 3⁄4"
      * </pre>
+     *
      * <p>
      * See also <a href="https://www.unicode.org/unicode/reports/tr15/tr15-23.html">Unicode Standard Annex #15 Unicode Normalization Forms</a>.
      * </p>
      *
-     * @param input String to be stripped.
-     * @return input text with diacritics removed.
+     * @param input The String to process, may be {@code null}.
+     * @return The String with common diacritics removed, or {@code null} if the input is {@code null}.
      * @since 3.0
      */
     // See also Lucene's ASCIIFoldingFilter (Lucene 2.9) that replaces accented characters by their unaccented equivalent (and uncommitted bug fix:
