@@ -2650,11 +2650,11 @@ public class StringUtils {
     }
 
     /**
-     * Finds the first index within a CharSequence, handling {@code null}. This method uses {@link String#indexOf(String, int)} if possible.
+     * Finds the first occurrence of {@code searchSeq} in {@code seq} from the specified start position.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code -1}. A negative start position is treated as zero. An empty ("") search CharSequence always matches. A
-     * start position greater than the string length only matches an empty search CharSequence.
+     * A negative start position is treated as zero. As in {@link String#indexOf(String, int)}, an empty search sequence matches at the start position,
+     * capped at {@code seq.length()}. A non-empty search sequence cannot match at or past the end of {@code seq}.
      * </p>
      *
      * <pre>
@@ -2669,13 +2669,15 @@ public class StringUtils {
      * StringUtils.indexOf("aabaabaa", "b", 9)  = -1
      * StringUtils.indexOf("aabaabaa", "b", -1) = 2
      * StringUtils.indexOf("aabaabaa", "", 2)   = 2
+     * StringUtils.indexOf("abc", "", -1)       = 0
+     * StringUtils.indexOf("abc", "", 3)        = 3
      * StringUtils.indexOf("abc", "", 9)        = 3
      * </pre>
      *
      * @param seq       The CharSequence to check, may be null.
      * @param searchSeq The CharSequence to find, may be null.
      * @param startPos  The start position, negative treated as zero.
-     * @return The first index of the search CharSequence (always &ge; startPos), -1 if no match or {@code null} string input.
+     * @return The first matching index, or {@code -1} if there is no match or either input is {@code null}.
      * @since 2.0
      * @since 3.0 Changed signature from indexOf(String, String, int) to indexOf(CharSequence, CharSequence, int)
      * @deprecated Use {@link Strings#indexOf(CharSequence, CharSequence, int) Strings.CS.indexOf(CharSequence, CharSequence, int)}.
@@ -3193,17 +3195,17 @@ public class StringUtils {
     }
 
     /**
-     * Case insensitive find of the first index within a CharSequence.
+     * Finds the first occurrence of {@code searchStr} in {@code str}, ignoring case.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code -1}. A negative start position is treated as zero. An empty ("") search CharSequence always matches. A
-     * start position greater than the string length only matches an empty search CharSequence.
+     * An empty search sequence matches at index zero in any non-null input.
      * </p>
      *
      * <pre>
      * StringUtils.indexOfIgnoreCase(null, *)          = -1
      * StringUtils.indexOfIgnoreCase(*, null)          = -1
      * StringUtils.indexOfIgnoreCase("", "")           = 0
+     * StringUtils.indexOfIgnoreCase("abc", "")        = 0
      * StringUtils.indexOfIgnoreCase(" ", " ")         = 0
      * StringUtils.indexOfIgnoreCase("aabaabaa", "a")  = 0
      * StringUtils.indexOfIgnoreCase("aabaabaa", "b")  = 2
@@ -3212,7 +3214,7 @@ public class StringUtils {
      *
      * @param str       The CharSequence to check, may be null.
      * @param searchStr The CharSequence to find, may be null.
-     * @return The first index of the search CharSequence, -1 if no match or {@code null} string input.
+     * @return The first matching index, or {@code -1} if there is no match or either input is {@code null}.
      * @since 2.5
      * @since 3.0 Changed signature from indexOfIgnoreCase(String, String) to indexOfIgnoreCase(CharSequence, CharSequence)
      * @deprecated Use {@link Strings#indexOf(CharSequence, CharSequence) Strings.CI.indexOf(CharSequence, CharSequence)}.
@@ -3223,11 +3225,11 @@ public class StringUtils {
     }
 
     /**
-     * Case insensitive find of the first index within a CharSequence from the specified position.
+     * Finds the first occurrence of {@code searchStr} in {@code str} from the specified start position, ignoring case.
      *
      * <p>
-     * A {@code null} CharSequence will return {@code -1}. A negative start position is treated as zero. An empty ("") search CharSequence always matches. A
-     * start position greater than the string length only matches an empty search CharSequence.
+     * A negative start position is treated as zero. An empty search sequence matches at the start position, including at the end of {@code str}.
+     * A start position past the end returns {@code -1}, even for an empty search sequence.
      * </p>
      *
      * <pre>
@@ -3241,13 +3243,15 @@ public class StringUtils {
      * StringUtils.indexOfIgnoreCase("aabaabaa", "B", 9)  = -1
      * StringUtils.indexOfIgnoreCase("aabaabaa", "B", -1) = 2
      * StringUtils.indexOfIgnoreCase("aabaabaa", "", 2)   = 2
+     * StringUtils.indexOfIgnoreCase("abc", "", -1)       = 0
+     * StringUtils.indexOfIgnoreCase("abc", "", 3)        = 3
      * StringUtils.indexOfIgnoreCase("abc", "", 9)        = -1
      * </pre>
      *
      * @param str       The CharSequence to check, may be null.
      * @param searchStr The CharSequence to find, may be null.
      * @param startPos  The start position, negative treated as zero.
-     * @return The first index of the search CharSequence (always &ge; startPos), -1 if no match or {@code null} string input.
+     * @return The first matching index, or {@code -1} if there is no match or either input is {@code null}.
      * @since 2.5
      * @since 3.0 Changed signature from indexOfIgnoreCase(String, String, int) to indexOfIgnoreCase(CharSequence, CharSequence, int)
      * @deprecated Use {@link Strings#indexOf(CharSequence, CharSequence, int) Strings.CI.indexOf(CharSequence, CharSequence, int)}.
