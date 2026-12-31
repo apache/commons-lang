@@ -589,7 +589,7 @@ public class StringUtils {
     }
 
     /**
-     * Capitalizes a String changing the first character to title case as per {@link Character#toTitleCase(int)}. No other characters are changed.
+     * Capitalizes a String by converting only its first Unicode code point to title case using {@link Character#toTitleCase(int)}.
      *
      * <p>
      * For a word based algorithm, see {@link org.apache.commons.text.WordUtils#capitalize(String)}. A {@code null} input String returns {@code null}.
@@ -613,15 +613,8 @@ public class StringUtils {
         if (isEmpty(str)) {
             return str;
         }
-        final int firstCodepoint = str.codePointAt(0);
-        final int newCodePoint = Character.toTitleCase(firstCodepoint);
-        if (firstCodepoint == newCodePoint) {
-            // already capitalized
-            return str;
-        }
-        final int[] newCodePoints = str.codePoints().toArray();
-        newCodePoints[0] = newCodePoint; // copy the first code point
-        return new String(newCodePoints, 0, newCodePoints.length);
+        final int firstCodePoint = str.codePointAt(0);
+        return replaceFirstCodePoint(str, firstCodePoint, Character.toTitleCase(firstCodePoint));
     }
 
     /**
@@ -6896,6 +6889,25 @@ public class StringUtils {
     }
 
     /**
+     * Replaces the first code point and copies the remaining UTF-16 code units unchanged.
+     *
+     * @param str            The non-empty input String.
+     * @param firstCodePoint The first code point of the input.
+     * @param replacement    The replacement code point.
+     * @return The resulting String, or the original String if the first code point is unchanged.
+     */
+    private static String replaceFirstCodePoint(final String str, final int firstCodePoint, final int replacement) {
+        if (firstCodePoint == replacement) {
+            return str;
+        }
+        final int suffixStart = Character.charCount(firstCodePoint);
+        if (suffixStart == str.length()) {
+            return new String(Character.toChars(replacement));
+        }
+        return new StringBuilder(str.length()).appendCodePoint(replacement).append(str, suffixStart, str.length()).toString();
+    }
+
+    /**
      * Case insensitively replaces all occurrences of a String within another String.
      *
      * <p>
@@ -9381,7 +9393,7 @@ public class StringUtils {
     }
 
     /**
-     * Uncapitalizes a String, changing the first character to lower case as per {@link Character#toLowerCase(int)}. No other characters are changed.
+     * Uncapitalizes a String by converting only its first Unicode code point to lower case using {@link Character#toLowerCase(int)}.
      *
      * <p>
      * For a word based algorithm, see {@link org.apache.commons.text.WordUtils#uncapitalize(String)}. A {@code null} input String returns {@code null}.
@@ -9402,19 +9414,11 @@ public class StringUtils {
      * @since 2.0
      */
     public static String uncapitalize(final String str) {
-        final int strLen = length(str);
-        if (strLen == 0) {
+        if (isEmpty(str)) {
             return str;
         }
         final int firstCodePoint = str.codePointAt(0);
-        final int newCodePoint = Character.toLowerCase(firstCodePoint);
-        if (firstCodePoint == newCodePoint) {
-            // already uncapitalized
-            return str;
-        }
-        final int[] newCodePoints = str.codePoints().toArray();
-        newCodePoints[0] = newCodePoint; // copy the first code point
-        return new String(newCodePoints, 0, newCodePoints.length);
+        return replaceFirstCodePoint(str, firstCodePoint, Character.toLowerCase(firstCodePoint));
     }
 
     /**

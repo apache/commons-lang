@@ -324,6 +324,36 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("'cat'", StringUtils.capitalize("'cat'"));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "a,A",
+        "\u00FF,\u0178",
+        "\u01C9,\u01C8",
+        "\uD801\uDC28,\uD801\uDC00"
+    })
+    void testCapitalizeAndUncapitalizeFirstCodePoint(final String lower, final String title) {
+        assertEquals(title, StringUtils.capitalize(lower));
+        assertEquals(lower, StringUtils.uncapitalize(title));
+        assertSame(title, StringUtils.capitalize(title));
+        assertSame(lower, StringUtils.uncapitalize(lower));
+
+        // Include mixed case, a surrogate pair and both kinds of unpaired surrogate in the suffix.
+        final String suffix = "aB\uD83D\uDE00\uD800x\uDC00";
+        final String lowerCase = lower + suffix;
+        final String titleCase = title + suffix;
+        assertEquals(titleCase, StringUtils.capitalize(lowerCase));
+        assertEquals(lowerCase, StringUtils.uncapitalize(titleCase));
+        assertSame(titleCase, StringUtils.capitalize(titleCase));
+        assertSame(lowerCase, StringUtils.uncapitalize(lowerCase));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "\uD83D\uDE00aB", "\uD800aB", "\uDC00aB" })
+    void testCapitalizeAndUncapitalizeUnchanged(final String input) {
+        assertSame(input, StringUtils.capitalize(input));
+        assertSame(input, StringUtils.uncapitalize(input));
+    }
+
     @Test
     void testCenter_StringInt() {
         assertNull(StringUtils.center(null, -1));
