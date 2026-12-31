@@ -602,12 +602,20 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("", StringUtils.deleteWhitespace(""));
         assertEquals("", StringUtils.deleteWhitespace("  \u000C  \t\t\u001F\n\n \u000B  "));
         assertEquals("", StringUtils.deleteWhitespace(StringUtilsTest.WHITESPACE));
-        assertEquals(StringUtilsTest.NON_WHITESPACE, StringUtils.deleteWhitespace(StringUtilsTest.NON_WHITESPACE));
+        assertSame(StringUtilsTest.NON_WHITESPACE, StringUtils.deleteWhitespace(StringUtilsTest.NON_WHITESPACE));
         // Note: u-2007 and u-000A both cause problems in the source code
         // it should ignore 2007 but delete 000A
         assertEquals("\u00A0\u202F", StringUtils.deleteWhitespace("  \u00A0  \t\t\n\n \u202F  "));
         assertEquals("\u00A0\u202F", StringUtils.deleteWhitespace("\u00A0\u202F"));
         assertEquals("test", StringUtils.deleteWhitespace("\u000Bt  \t\n\u0009e\rs\n\n   \tt"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "abc", "a\u00A0" + Supplementary.CharU20000 + "\uD800" })
+    void testDeleteWhitespaceFirstMatch(final String prefix) {
+        assertSame(prefix, StringUtils.deleteWhitespace(prefix));
+        assertEquals(prefix, StringUtils.deleteWhitespace(prefix + " "));
+        assertEquals(prefix + "bc", StringUtils.deleteWhitespace(prefix + "\u2003b\t \nc"));
     }
 
     @Test
@@ -2330,6 +2338,7 @@ class StringUtilsTest extends AbstractLangTest {
 
         assertEquals("ac", StringUtils.replaceChars("abc", "b", null));
         assertEquals("ac", StringUtils.replaceChars("abc", "b", ""));
+        assertEquals("", StringUtils.replaceChars("abba", "ab", null));
         assertEquals("axc", StringUtils.replaceChars("abc", "b", "x"));
 
         assertEquals("ayzya", StringUtils.replaceChars("abcba", "bc", "yz"));
@@ -2350,6 +2359,36 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("q651.506bera", StringUtils.replaceChars("d216.102oren",
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123456789",
                 "nopqrstuvwxyzabcdefghijklmNOPQRSTUVWXYZABCDEFGHIJKLM567891234"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "pqr", "a" + Supplementary.CharU20001 + "\uDC00" })
+    void testReplaceCharsFirstMatch(final String prefix) {
+        final String match = Supplementary.CharU20000;
+        assertSame(prefix, StringUtils.replaceChars(prefix, match, "x"));
+        assertEquals(prefix, StringUtils.replaceChars(prefix + match, match, null));
+        assertEquals(prefix + "x", StringUtils.replaceChars(prefix + match, match, "x"));
+        assertEquals(prefix + "axc", StringUtils.replaceChars(prefix + match + "abc", "b" + match, "x"));
+    }
+
+    @Test
+    void testReplaceCharsFirstMatchOffsets() {
+        final String first = Supplementary.CharU20000;
+        final String second = Supplementary.CharU20001;
+        final String search = first + "a" + second + "b" + second;
+        final String input = "pre-" + second + "a-" + first + second;
+        // The first match starts at UTF-16 index 4 in the input, 3 in the search String and 2 in the replacement String.
+        assertEquals("pre-zy-xz", StringUtils.replaceChars(input, search, "xyzuv"));
+        assertEquals("pre-y-x", StringUtils.replaceChars(input, search, "xy"));
+    }
+
+    @Test
+    void testReplaceCharsLongSearch() {
+        final String search = StringUtils.repeat('a', 4095) + 'z';
+        final String replacements = StringUtils.repeat('x', 4095) + 'y';
+        assertEquals("", StringUtils.replaceChars("z", search, null));
+        assertEquals("y", StringUtils.replaceChars("z", search, replacements));
+        assertEquals("pre-yx", StringUtils.replaceChars("pre-za", search, replacements));
     }
 
     @Test
@@ -2408,6 +2447,8 @@ class StringUtilsTest extends AbstractLangTest {
     @ValueSource(strings = { Supplementary.CharUSuppCharHigh, Supplementary.CharUSuppCharLow })
     void testReplaceCharsUnpairedSurrogate(final String surrogate) {
         final String pair = Supplementary.CharU20000;
+        assertSame(pair, StringUtils.replaceChars(pair, surrogate, "x"));
+        assertSame(pair, StringUtils.replaceChars(pair, "a" + surrogate, null));
         assertEquals(pair + "x", StringUtils.replaceChars(pair + surrogate, surrogate, "x"));
         assertEquals("xy", StringUtils.replaceChars(pair + surrogate, pair + surrogate, "xy"));
         assertEquals(surrogate, StringUtils.replaceChars(pair, pair, surrogate));

@@ -1686,24 +1686,25 @@ public class StringUtils {
      * @return The String without whitespaces, {@code null} if null String input.
      */
     public static String deleteWhitespace(final String str) {
-        if (isEmpty(str)) {
+        final int length = length(str);
+        int firstWhitespace = 0;
+        while (firstWhitespace < length && !Character.isWhitespace(str.charAt(firstWhitespace))) {
+            firstWhitespace++;
+        }
+        if (firstWhitespace == length) {
             return str;
         }
-        final int sz = str.length();
-        final char[] chs = new char[sz];
-        int count = 0;
-        for (int i = 0; i < sz; i++) {
+        final char[] chars = new char[length - 1];
+        if (firstWhitespace > 0) {
+            str.getChars(0, firstWhitespace, chars, 0);
+        }
+        int count = firstWhitespace;
+        for (int i = firstWhitespace + 1; i < length; i++) {
             if (!Character.isWhitespace(str.charAt(i))) {
-                chs[count++] = str.charAt(i);
+                chars[count++] = str.charAt(i);
             }
         }
-        if (count == sz) {
-            return str;
-        }
-        if (count == 0) {
-            return EMPTY;
-        }
-        return new String(chs, 0, count);
+        return count == 0 ? EMPTY : new String(chars, 0, count);
     }
 
     /**
@@ -6587,22 +6588,51 @@ public class StringUtils {
      * @return The resulting String, or {@code null} if {@code str} is {@code null}.
      * @since 2.0
      */
-    public static String replaceChars(final String str, final String searchChars, String replaceChars) {
+    public static String replaceChars(final String str, final String searchChars, final String replaceChars) {
         if (isEmpty(str) || isEmpty(searchChars)) {
             return str;
         }
+        final int firstCodePoint = searchChars.codePointAt(0);
+        if (searchChars.length() == Character.charCount(firstCodePoint)) {
+            final int firstMatch = indexOfCodePoint(str, firstCodePoint);
+            return firstMatch == INDEX_NOT_FOUND ? str : replaceChars(str, searchChars, replaceChars, firstMatch, 0);
+        }
+        for (int i = 0; i < str.length();) {
+            final int codePoint = str.codePointAt(i);
+            final int index = indexOfCodePoint(searchChars, codePoint);
+            if (index >= 0) {
+                return replaceChars(str, searchChars, replaceChars, i, index);
+            }
+            i += Character.charCount(codePoint);
+        }
+        return str;
+    }
+
+    /**
+     * Replaces or deletes code points starting at the first match, reusing its position in the search String.
+     *
+     * @param str              The input String.
+     * @param searchChars      The code points to search for.
+     * @param replaceChars     The replacement code points, may be {@code null}.
+     * @param firstMatch       The UTF-16 index of the first match in {@code str}.
+     * @param firstSearchIndex The UTF-16 index of that code point's first occurrence in {@code searchChars}.
+     * @return The resulting String.
+     */
+    private static String replaceChars(final String str, final String searchChars, String replaceChars, final int firstMatch, final int firstSearchIndex) {
         replaceChars = ObjectUtils.toString(replaceChars);
         final StringBuilder buf = new StringBuilder(str.length());
         int alignedStart = 0;
         int searchOffset = 0;
         int replaceOffset = 0;
         int start = 0;
-        for (int i = 0; i < str.length();) {
+        for (int i = firstMatch; i < str.length();) {
             final int codePoint = str.codePointAt(i);
-            final int index = indexOfCodePoint(searchChars, codePoint);
+            final int index = i == firstMatch ? firstSearchIndex : indexOfCodePoint(searchChars, codePoint);
             final int next = i + Character.charCount(codePoint);
             if (index >= 0) {
-                buf.append(str, start, i);
+                if (start < i) {
+                    buf.append(str, start, i);
+                }
                 // A match before the cached range may have a different offset in replaceChars.
                 if (index < alignedStart) {
                     alignedStart = 0;
@@ -6629,7 +6659,7 @@ public class StringUtils {
             }
             i = next;
         }
-        return start == 0 ? str : buf.append(str, start, str.length()).toString();
+        return buf.append(str, start, str.length()).toString();
     }
 
     /**
