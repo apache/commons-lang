@@ -9053,10 +9053,29 @@ public class StringUtils {
         if (cs == null) {
             return null;
         }
-        if (isEmpty(cs)) {
+        final int length = cs.length();
+        if (length == 0) {
             return ArrayUtils.EMPTY_INT_ARRAY;
         }
-        return cs.toString().codePoints().toArray();
+        // Mixing several CharBuffer implementations in the loop can prevent the JVM from inlining charAt.
+        // A single StringBuffer snapshot also avoids synchronizing on every character.
+        if (cs instanceof String || cs instanceof StringBuffer || cs instanceof CharBuffer) {
+            return cs.toString().codePoints().toArray();
+        }
+        final int[] codePoints = new int[length];
+        int count = 0;
+        char previous = CharUtils.NUL;
+        for (int i = 0; i < length; i++) {
+            final char current = cs.charAt(i);
+            if (Character.isSurrogatePair(previous, current)) {
+                // Replace the high surrogate already stored in the previous iteration.
+                codePoints[count - 1] = Character.toCodePoint(previous, current);
+            } else {
+                codePoints[count++] = current;
+            }
+            previous = current;
+        }
+        return count == length ? codePoints : Arrays.copyOf(codePoints, count);
     }
 
     /**

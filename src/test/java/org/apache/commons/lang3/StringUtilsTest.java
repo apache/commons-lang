@@ -31,6 +31,7 @@ import java.io.UnsupportedEncodingException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -160,6 +161,15 @@ class StringUtilsTest extends AbstractLangTest {
                 StringUtils::center,
                 StringUtils::leftPad,
                 StringUtils::rightPad);
+    }
+
+    static Stream<CharBuffer> testToCodePointsCharBuffer() {
+        final String text = "\uD800\uDC00\uD800\uDC00\uD800\uDC00";
+        final CharBuffer array = CharBuffer.wrap(text.toCharArray());
+        final CharBuffer direct = ByteBuffer.allocateDirect(text.length() * Character.BYTES).asCharBuffer();
+        direct.put(text);
+        direct.flip();
+        return Stream.of(array, CharBuffer.wrap(text), array.asReadOnlyBuffer(), direct, direct.asReadOnlyBuffer());
     }
 
     private void innerTestSplit(final char separator, final String sepStr, final char noMatch) {
@@ -3381,11 +3391,34 @@ class StringUtilsTest extends AbstractLangTest {
         final int[] codePoints = { 'a', orphanedHighSurrogate, 'b', 'c', supplementary, 'd', orphanedLowSurrogate, 'e' };
         final String s = new String(codePoints, 0, codePoints.length);
         assertArrayEquals(codePoints, StringUtils.toCodePoints(s));
+        assertArrayEquals(codePoints, StringUtils.toCodePoints(new StringBuilder(s)));
+        assertArrayEquals(codePoints, StringUtils.toCodePoints(new StringBuffer(s)));
         assertNull(StringUtils.toCodePoints(null));
-        assertArrayEquals(ArrayUtils.EMPTY_INT_ARRAY, StringUtils.toCodePoints(""));
+        assertSame(ArrayUtils.EMPTY_INT_ARRAY, StringUtils.toCodePoints(""));
+        assertSame(ArrayUtils.EMPTY_INT_ARRAY, StringUtils.toCodePoints(new StringBuffer()));
+        assertSame(ArrayUtils.EMPTY_INT_ARRAY, StringUtils.toCodePoints(new StringBuilder()));
         assertArrayEquals(new int[] { 'a' }, StringUtils.toCodePoints("a"));
         assertArrayEquals(new int[] { 'a', 'b' }, StringUtils.toCodePoints("ab"));
         assertArrayEquals(new int[] { 'a', 'b', 'c' }, StringUtils.toCodePoints("abc"));
+        assertArrayEquals(new int[] { 'a', '\u03B2', 'c' }, StringUtils.toCodePoints(new StringBuilder("a\u03B2c")));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void testToCodePointsCharBuffer(final CharBuffer buffer) {
+        // Split a surrogate pair at each end of the remaining range.
+        buffer.mark();
+        buffer.position(1);
+        buffer.limit(5);
+        final int[] expected = { 0xDC00, 0x10000, 0xD800 };
+        assertArrayEquals(expected, StringUtils.toCodePoints(buffer));
+        assertEquals(1, buffer.position());
+        assertEquals(5, buffer.limit());
+        assertArrayEquals(expected, StringUtils.toCodePoints(buffer.slice()));
+        buffer.reset();
+        assertEquals(0, buffer.position());
+        buffer.position(buffer.limit());
+        assertSame(ArrayUtils.EMPTY_INT_ARRAY, StringUtils.toCodePoints(buffer));
     }
 
     @Test
@@ -3399,6 +3432,27 @@ class StringUtilsTest extends AbstractLangTest {
                 127998, 8205, 128102, 127998, 8205, 128102, 127998, 128105, 127999, 8205, 128104, 127999, 8205, 128102, 127999, 8205, 128102, 127999 },
                 StringUtils.toCodePoints(
                         "👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾👩🏿‍👨🏿‍👦🏿‍👦🏿👩🏻‍👨🏻‍👦🏻‍👦🏻👩🏼‍👨🏼‍👦🏼‍👦🏼👩🏽‍👨🏽‍👦🏽‍👦🏽👩🏾‍👨🏾‍👦🏾‍👦🏾👩🏿‍👨🏿‍👦🏿‍👦🏿"));
+    }
+
+    @Test
+    void testToCodePointsSupplementaryCharacters() {
+        final int[] codePoints = new int[2048];
+        Arrays.setAll(codePoints, i -> Character.MIN_SUPPLEMENTARY_CODE_POINT + i);
+        final String text = new String(codePoints, 0, codePoints.length);
+        for (final CharSequence cs : new CharSequence[] { text, new StringBuilder(text), new StringBuffer(text), CharBuffer.wrap(text) }) {
+            assertArrayEquals(codePoints, StringUtils.toCodePoints(cs), cs.getClass().getName());
+        }
+    }
+
+    @Test
+    void testToCodePointsWithoutToString() {
+        final CharSequence cs = new CharSequenceUtilsTest.WrapperString("\uD800\uD800\uDC00\uDBFF\uDFFF\uDC00") {
+            @Override
+            public String toString() {
+                throw new AssertionError("Unexpected call to toString()");
+            }
+        };
+        assertArrayEquals(new int[] { 0xD800, 0x10000, 0x10FFFF, 0xDC00 }, StringUtils.toCodePoints(cs));
     }
 
     /**
