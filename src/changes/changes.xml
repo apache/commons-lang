@@ -259,6 +259,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action                   type="fix" dev="ggregory" due-to="Prashanth, Gary Gregory">Reject negative bit positions and element counts in Conversion (#1957).</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix FastDateParser selecting an incorrect time zone when a shorter time zone name matches the prefix of a longer name.</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Remove the unmatched closing parenthesis from the output of StopWatch.Split.toString().</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix FastDateParser to honor the last year field in patterns that mix calendar years (y) and week years (Y), matching SimpleDateFormat.</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>

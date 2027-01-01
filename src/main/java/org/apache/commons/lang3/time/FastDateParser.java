@@ -76,6 +76,11 @@ import org.apache.commons.lang3.StringUtils;
  * </p>
  *
  * <p>
+ * When a pattern contains both calendar years ({@code y}) and week years ({@code Y}), the last unquoted year field takes precedence.
+ * Calendars that do not support week dates treat {@code Y} as a calendar year.
+ * </p>
+ *
+ * <p>
  * The pattern {@code 'ZZ'} accepts {@code Z} for a zero offset or an ISO 8601 extended numeric offset such as {@code +08:00}. Three or more {@code 'Z'}
  * letters accept colon-separated numeric offsets in addition to the RFC822 offsets, GMT offsets, and localized time zone names accepted by a single
  * {@code 'Z'}. The patterns {@code 'z'} and a single {@code 'Z'} do not accept bare colon-separated numeric offsets.
@@ -717,11 +722,12 @@ public class FastDateParser implements DateParser, Serializable {
     }
 
     /**
-     * A write-through recorder used while parsing a pattern that contains a week year ('Y'). Every mutation is delegated to the real target calendar
-     * unchanged, and the raw values assigned to the three week-date fields are additionally captured, so that after all fields are parsed the week date can
-     * be resolved from exactly what was parsed - mirroring {@code java.text.CalendarBuilder}, which {@link java.text.SimpleDateFormat} uses for the same
-     * purpose. (Reading the values back from the calendar instead would normalize them: {@link Calendar#get(int)} resolves the complete date, so a parsed
-     * week 53 read back through a calendar-year interpretation can roll the year and land a full year away.)
+     * Records the week-date fields when the last year field in the pattern is a week year ({@code Y}).
+     *
+     * <p>
+     * Each mutation is delegated to the target calendar while the recorder keeps the raw values needed to resolve the week date.
+     * Reading them back with {@link Calendar#get(int)} would normalize the date, so a parsed week 53 could roll into the next year.
+     * </p>
      */
     private static final class WeekDateRecorder extends GregorianCalendar {
 
@@ -1038,8 +1044,7 @@ public class FastDateParser implements DateParser, Serializable {
     private transient List<StrategyAndWidth> patterns;
 
     /**
-     * Whether the pattern contains a week-year field ('Y'). Derived from the pattern in {@link #init(Calendar)} (called from the constructor and from
-     * readObject), so it does not need to be serialized.
+     * Whether the last year field is a week year ({@code Y}). Computed by {@link #init(Calendar)} during construction and deserialization.
      */
     private transient volatile boolean weekYear;
 
@@ -1205,16 +1210,9 @@ public class FastDateParser implements DateParser, Serializable {
         case 'w':
             return WEEK_OF_YEAR_STRATEGY;
         case 'y':
-            return width > 2 ? LITERAL_YEAR_STRATEGY : ABBREVIATED_YEAR_STRATEGY;
         case 'Y':
-            // Week year: the number is parsed like a year (including the two-digit-century adjustment,
-            // as SimpleDateFormat does for 'YY'), but it must be resolved through the calendar's
-            // week-date machinery rather than Calendar.YEAR. Record that this pattern contains a week
-            // year; parse(String, ParsePosition, Calendar) re-resolves the date via setWeekDate,
-            // mirroring FastDatePrinter's WeekYear rule and java.text.CalendarBuilder. When the
-            // calendar does not support week dates, the value falls back to Calendar.YEAR, exactly
-            // like FastDatePrinter's fallback.
-            weekYear = true;
+            // SimpleDateFormat gives precedence to the last year field. Both use the same numeric parsing rules.
+            weekYear = f == 'Y';
             return width > 2 ? LITERAL_YEAR_STRATEGY : ABBREVIATED_YEAR_STRATEGY;
         case 'X':
             return ISO8601TimeZoneStrategy.getStrategy(width);

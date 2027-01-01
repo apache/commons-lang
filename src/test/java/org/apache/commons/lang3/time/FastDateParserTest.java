@@ -625,6 +625,7 @@ class FastDateParserTest extends AbstractLangTest {
         final String[][] cases = {
             { "yyyy-MM-dd", "2021-13-01" },
             { "yyyy-MM-dd", "2021-02-30" },
+            { "YYYY yyyy-MM-dd", "2021 2021-02-30" },
             { "yyyy-MM-dd HH:mm", "2021-01-01 25:00" },
             { "yyyy-MM-dd HH:mm", "2021-01-01 12:99" }
         };
@@ -647,6 +648,7 @@ class FastDateParserTest extends AbstractLangTest {
     void testParseCalendarValidatesWeekDate(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
         final String[][] cases = {
             { "YYYY-ww", "2021-60" },
+            { "yyyy YYYY-ww", "2021 2021-60" },
             { "YYYY-'W'ww-u", "2021-W01-0" },
             // Applying a valid week date also validates the time-of-day fields.
             { "YYYY-'W'ww-u HH:mm", "2021-W01-1 25:00" },
@@ -1075,6 +1077,41 @@ class FastDateParserTest extends AbstractLangTest {
                         "Pattern " + testCase[0] + " input " + testCase[1] + " locale " + locale);
             }
         }
+    }
+
+    /**
+     * Tests that the last unquoted year field takes precedence, as in {@link SimpleDateFormat}.
+     *
+     * @param pattern The pattern containing both calendar and week years.
+     * @param input The text to parse.
+     * @param expectedDate The expected ISO date in UTC.
+     * @throws ParseException If the reference parser rejects the input.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "YYYY yyyy-MM-dd,          2024 2024-07-16,        2024-07-16",
+        "YYYY yyyy-MM-dd,          2025 2024-12-30,        2024-12-30",
+        "YYYY-'W'ww-u yyyy-MM-dd,  2025-W01-1 2024-12-30,  2024-12-30",
+        "yyyy-MM-dd YYYY,          2024-07-16 2024,        2024-01-01",
+        "yyyy-MM-dd YYYY-'W'ww-u,  2024-12-30 2025-W01-1,  2024-12-30",
+        "yyyy YYYY yyyy-MM-dd 'Y', 2023 2024 2024-07-16 Y, 2024-07-16",
+        "YYYY yyyy-MM-dd YYYY 'y', 2023 2024-07-16 2025 y, 2024-12-30",
+        "YYYY yy-MM-dd,            2025 24-12-30,          2024-12-30",
+        "YY yy-MM-dd,              24 24-07-16,            2024-07-16"
+    })
+    void testWeekYearParsingMixedYears(final String pattern, final String input, final String expectedDate) throws ParseException {
+        final Date centuryStart = Date.from(Instant.parse("1950-01-01T00:00:00Z"));
+        final SimpleDateFormat reference = new SimpleDateFormat(pattern, Locale.GERMANY);
+        reference.setTimeZone(TimeZones.GMT);
+        reference.set2DigitYearStart(centuryStart);
+        final Date expected = Date.from(Instant.parse(expectedDate + "T00:00:00Z"));
+        assertEquals(expected, reference.parse(input));
+        final DateParser parser = new FastDateParser(pattern, TimeZones.GMT, Locale.GERMANY, centuryStart);
+        final ParsePosition position = new ParsePosition(0);
+        final Date actual = parser.parse(input, position);
+        assertEquals(input.length(), position.getIndex());
+        assertEquals(-1, position.getErrorIndex());
+        assertEquals(expected, actual);
     }
 
     @ParameterizedTest
