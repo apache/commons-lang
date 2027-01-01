@@ -555,6 +555,18 @@ public class FastDateParser implements DateParser, Serializable {
          */
         private static final int ID = 0;
 
+        /**
+         * Tries longer zone names first because the regex matches prefixes regardless of case. For equal lengths, try names with an optional final
+         * period last. The final comparison keeps distinct names of the same length in the set.
+         */
+        // @formatter:off
+        private static final Comparator<String> ZONE_NAME_ORDER = Comparator
+                .comparingInt(String::length)
+                .reversed()
+                .thenComparing(name -> name.endsWith("."))
+                .thenComparing(Comparator.reverseOrder());
+        // @formatter:on
+
         static void clearIsoExtendedCache() {
             ISO_EXTENDED_ZONE_CACHE.clear();
         }
@@ -605,7 +617,7 @@ public class FastDateParser implements DateParser, Serializable {
             this.locale = LocaleUtils.toLocale(locale);
             final StringBuilder sb = new StringBuilder();
             sb.append("((?iu)" + (iso8601Extended ? ISO_8601_EXTENDED_TIME_ZONE : RFC_822_TIME_ZONE) + "|" + GMT_OPTION);
-            final Set<String> sorted = new TreeSet<>(LONGER_FIRST_LOWERCASE);
+            final Set<String> sorted = new TreeSet<>(ZONE_NAME_ORDER);
             // GMT is not guaranteed to appear among the platform's time zone display names.
             sorted.add(TimeZones.GMT_ID);
             // Order is undefined.
@@ -652,8 +664,6 @@ public class FastDateParser implements DateParser, Serializable {
                     tzNames.put(zoneName, new TzInfo(tz, tz.observesDaylightTime()));
                 }
             }
-            // order the regex alternatives with longer strings first, greedy
-            // match will ensure the longest string will be consumed
             sorted.forEach(zoneName -> simpleQuote(sb.append('|'), zoneName));
             sb.append(")");
             createPattern(sb);

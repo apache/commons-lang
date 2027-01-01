@@ -19,6 +19,7 @@ package org.apache.commons.lang3.time;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.when;
 import java.text.DateFormatSymbols;
 import java.text.ParseException;
 import java.text.ParsePosition;
+import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -88,21 +90,17 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         }
     }
 
-    static Set<Entry<String, String>> getZoneIdStream() {
-        return ZoneId.SHORT_IDS.entrySet();
-    }
-
-    private String[][] getZoneStringsSorted(final Locale locale) {
-        return ArraySorter.sort(DateFormatSymbols.getInstance(locale).getZoneStrings(), Comparator.comparing(array -> array[0]));
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void testGmtPrefixDoesNotTruncateDisplayName(final boolean iso8601Extended) {
-        final String zoneName = "GMT Example Time";
-        final TimeZone timeZone = TimeZone.getTimeZone("GMT+05:30");
+    /**
+     * Checks that parsing consumes the entire display name and selects its standard offset.
+     *
+     * @param iso8601Extended Whether to accept extended ISO 8601 offsets.
+     * @param zoneName The display name to parse.
+     * @param timeZone The expected time zone.
+     * @param zoneStrings The zone names supplied to the strategy.
+     */
+    private static void assertZoneName(final boolean iso8601Extended, final String zoneName, final TimeZone timeZone, final String[]... zoneStrings) {
         final DateFormatSymbols symbols = new DateFormatSymbols(Locale.US);
-        symbols.setZoneStrings(new String[][] { { timeZone.getID(), zoneName, zoneName, zoneName, zoneName } });
+        symbols.setZoneStrings(zoneStrings);
         final FastDateParser.TimeZoneStrategy strategy;
         try (MockedStatic<DateFormatSymbols> symbolFactory = mockStatic(DateFormatSymbols.class)) {
             symbolFactory.when(() -> DateFormatSymbols.getInstance(Locale.US)).thenReturn(symbols);
@@ -116,6 +114,22 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         assertEquals(-1, position.getErrorIndex());
         assertEquals(timeZone.getRawOffset(), calendar.get(Calendar.ZONE_OFFSET));
         assertEquals(0, calendar.get(Calendar.DST_OFFSET));
+    }
+
+    static Set<Entry<String, String>> getZoneIdStream() {
+        return ZoneId.SHORT_IDS.entrySet();
+    }
+
+    private String[][] getZoneStringsSorted(final Locale locale) {
+        return ArraySorter.sort(DateFormatSymbols.getInstance(locale).getZoneStrings(), Comparator.comparing(array -> array[0]));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testGmtPrefixDoesNotTruncateDisplayName(final boolean iso8601Extended) {
+        final String zoneName = "GMT Example Time";
+        final TimeZone timeZone = TimeZone.getTimeZone("GMT+05:30");
+        assertZoneName(iso8601Extended, zoneName, timeZone, new String[] { timeZone.getID(), zoneName, zoneName, zoneName, zoneName });
     }
 
     @ParameterizedTest
@@ -274,6 +288,45 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
     void testLang1432WeekDate() throws ParseException {
         final FastDateFormat format = FastDateFormat.getInstance("YYYY-'W'ww-u HH:mm:ss z", TimeZone.getTimeZone("Asia/Shanghai"), Locale.US);
         assertEquals(Instant.parse("2019-02-12T08:07:53Z"), format.parse("2019-W07-2 16:07:53 CST").toInstant());
+    }
+
+    /**
+     * Tests overlapping names with different capitalization or an optional final period, and distinct names of equal length.
+     *
+     * @param otherName The competing name for a different offset.
+     * @param zoneName The complete name to parse.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "Example central, Example Central Time",
+        "Example., Example Time",
+        "Example., Example!",
+        "Example., ExampleX",
+        "Example North, Example South"
+    })
+    void testLongestZoneName(final String otherName, final String zoneName) {
+        final TimeZone timeZone = TimeZone.getTimeZone("GMT+08:00");
+        final String[][] zoneStrings = {
+            { "GMT-06:00", otherName, otherName, otherName, otherName },
+            { timeZone.getID(), zoneName, zoneName, zoneName, zoneName }
+        };
+        assertZoneName(false, zoneName, timeZone, zoneStrings);
+        assertZoneName(true, zoneName, timeZone, zoneStrings);
+    }
+
+    /**
+     * Tests that a shorter zone name still parses with or without its final period when a longer name shares its prefix.
+     *
+     * @param iso8601Extended Whether to accept extended ISO 8601 offsets.
+     * @param zoneName The display name to parse.
+     */
+    @ParameterizedTest
+    @CsvSource({ "false, Example", "false, Example.", "true, Example", "true, Example." })
+    void testOptionalTrailingPeriod(final boolean iso8601Extended, final String zoneName) {
+        final TimeZone timeZone = TimeZone.getTimeZone("GMT-06:00");
+        assertZoneName(iso8601Extended, zoneName, timeZone,
+                new String[] { timeZone.getID(), "Example.", "Example.", "Example.", "Example." },
+                new String[] { "GMT+08:00", "Example Time", "Example Time", "Example Time", "Example Time" });
     }
 
     @ParameterizedTest
@@ -447,6 +500,46 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
     @Test
     void testTimeZoneStrategyPatternSuriname() throws ParseException {
         testTimeZoneStrategyPattern("sr_ME_#Cyrl", "Srednje vreme po Griniču");
+    }
+
+    /**
+     * Tests that a Vietnamese time zone name round-trips both at the end of the input and before a literal.
+     *
+     * @param pattern The date and time pattern.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "yyyy-MM-dd HH:mm zzzz", "yyyy-MM-dd HH:mm zzzz'!'" })
+    void testVietnameseZoneNameRoundTrip(final String pattern) {
+        final FastDateFormat format = FastDateFormat.getInstance(pattern, TimeZone.getTimeZone("Asia/Makassar"), Locale.forLanguageTag("vi-VN"));
+        final Date original = Date.from(Instant.parse("2020-01-15T04:00:00Z"));
+        final String text = format.format(original);
+        final ParsePosition position = new ParsePosition(0);
+        final Date parsed = format.parse(text, position);
+        assertEquals(text.length(), position.getIndex(), text);
+        assertEquals(original, parsed, text);
+    }
+
+    /**
+     * Tests that the end of a time zone name cannot also satisfy a required trailing literal.
+     *
+     * @throws ParseException If parsing the complete input fails.
+     */
+    @Test
+    void testVietnameseZoneNameWithTrailingLiteral() throws ParseException {
+        final Locale locale = Locale.forLanguageTag("vi-VN");
+        final TimeZone zone = TimeZone.getTimeZone("Asia/Makassar");
+        final String pattern = "yyyy-MM-dd HH:mm zzzz' Indonesia'";
+        final SimpleDateFormat reference = new SimpleDateFormat(pattern, locale);
+        reference.setTimeZone(zone);
+        final FastDateFormat format = FastDateFormat.getInstance(pattern, zone, locale);
+        final String text = "2020-01-15 12:00 " + zone.getDisplayName(false, TimeZone.LONG, locale);
+        final ParseException expected = assertThrows(ParseException.class, () -> reference.parse(text), text);
+        final ParseException actual = assertThrows(ParseException.class, () -> format.parse(text), text);
+        assertEquals(text.length(), expected.getErrorOffset(), text);
+        assertEquals(expected.getErrorOffset(), actual.getErrorOffset(), text);
+
+        final String complete = text + " Indonesia";
+        assertEquals(reference.parse(complete), format.parse(complete), complete);
     }
 
     private String toFailureMessage(final Locale locale, final String languageTag, final TimeZone timeZone) {
