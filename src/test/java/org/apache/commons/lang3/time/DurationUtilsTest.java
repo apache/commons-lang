@@ -24,6 +24,7 @@ import static org.apache.commons.lang3.time.TimeTestFixtures.withClock;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -324,6 +325,11 @@ class DurationUtilsTest extends AbstractLangTest {
     }
 
     @Test
+    void testConstructor() throws ReflectiveOperationException {
+        assertNotNull(DurationUtils.class.getConstructor().newInstance());
+    }
+
+    @Test
     @SetSystemProperties({
         @SetSystemProperty(key = "Seconds1", value = "1"),
         @SetSystemProperty(key = "Seconds2", value = "9223372036854775807") }) // Long.MAX_VALUE
@@ -606,6 +612,11 @@ class DurationUtilsTest extends AbstractLangTest {
         assertEquals(1, DurationUtils.toDuration(1, TimeUnit.MILLISECONDS).toMillis());
         assertEquals(-1, DurationUtils.toDuration(-1, TimeUnit.MILLISECONDS).toMillis());
         assertEquals(0, DurationUtils.toDuration(0, TimeUnit.SECONDS).toMillis());
+    }
+
+    @Test
+    void testToDurationNullTimeUnit() {
+        assertNullPointerException(() -> DurationUtils.toDuration(1, null));
     }
 
     @Test
