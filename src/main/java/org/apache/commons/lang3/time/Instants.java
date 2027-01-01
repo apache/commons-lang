@@ -31,15 +31,10 @@ public class Instants {
     }
 
     /**
-     * Converts an Instant to milliseconds bound to a {@code long} without throwing {@link ArithmeticException}.
-     * <ul>
-     * <li>If the duration milliseconds are greater than {@link Long#MAX_VALUE}, then return {@link Long#MAX_VALUE}.</li>
-     * <li>If the duration milliseconds are lesser than {@link Long#MIN_VALUE}, then return {@link Long#MIN_VALUE}.</li>
-     * <li>If the instant is null, treat it as {@link Instant#EPOCH}.</li>
-     * </ul>
+     * Converts an instant to milliseconds since the epoch, clamping overflow to the limits of a {@code long}.
      *
-     * @param instant The instant to convert, not null.
-     * @return long The given Instant in milliseconds.
+     * @param instant The instant to convert, or null for {@link Instant#EPOCH}.
+     * @return The epoch milliseconds.
      * @see Instant#toEpochMilli()
      * @see Long#MIN_VALUE
      * @see Long#MAX_VALUE
@@ -75,15 +70,10 @@ public class Instants {
     }
 
     /**
-     * Converts an Instant to milliseconds since that Instant bound to a {@code long} without throwing {@link ArithmeticException}.
-     * <ul>
-     * <li>If the duration milliseconds are greater than {@link Long#MAX_VALUE}, then return {@link Long#MAX_VALUE}.</li>
-     * <li>If the duration milliseconds are lesser than {@link Long#MIN_VALUE}, then return {@link Long#MIN_VALUE}.</li>
-     * <li>If the instant is null, treat it as {@link Instant#EPOCH}.</li>
-     * </ul>
+     * Computes the milliseconds from the given instant to the current instant, clamping overflow to the limits of a {@code long}.
      *
-     * @param instant The instant to convert, not null.
-     * @return long The duration in milliseconds since the given Instant.
+     * @param instant The start instant, or null for {@link Instant#EPOCH}.
+     * @return The elapsed milliseconds, which may be negative for a future instant.
      */
     public static long toMillisSince(final Instant instant) {
         return DurationUtils.toMillisLong(DurationUtils.since(toInstant(instant)));

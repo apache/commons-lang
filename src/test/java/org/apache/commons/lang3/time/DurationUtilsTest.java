@@ -18,6 +18,9 @@
 package org.apache.commons.lang3.time;
 
 import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
+import static org.apache.commons.lang3.time.TimeTestFixtures.BEFORE_EPOCH;
+import static org.apache.commons.lang3.time.TimeTestFixtures.FIXED_END;
+import static org.apache.commons.lang3.time.TimeTestFixtures.withClock;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -52,13 +55,16 @@ import java.time.temporal.Temporal;
 import java.time.temporal.TemporalField;
 import java.time.temporal.TemporalUnit;
 import java.time.temporal.UnsupportedTemporalTypeException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
+import org.apache.commons.lang3.function.FailableRunnable;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -187,8 +193,6 @@ class DurationUtilsTest extends AbstractLangTest {
         }
     }
 
-    private static final Instant BEFORE_EPOCH = Instant.parse("1969-12-31T23:59:59.123456789Z");
-    private static final Instant FIXED_END = Instant.parse("2025-01-01T00:00:00.456789123Z");
     private static final Instant FUTURE = Instant.parse("2100-04-01T00:00:00.987654321Z");
     private static final Instant OVERLAP_EARLIER = Instant.parse("2024-11-03T05:30:00Z");
     private static final Instant OVERLAP_LATER = Instant.parse("2024-11-03T06:30:00Z");
@@ -202,6 +206,17 @@ class DurationUtilsTest extends AbstractLangTest {
     private static void assertDurationToFixedEnd(final Temporal startInclusive, final Instant startInstant) {
         final Duration elapsed = assertDoesNotThrow(() -> DurationUtils.between(startInclusive, FIXED_END), startInclusive::toString);
         assertEquals(FIXED_END, startInstant.plus(elapsed), startInclusive::toString);
+    }
+
+    /**
+     * Gets clock changes for both public {@code of} overloads, including a stationary clock and an interval crossing the epoch.
+     *
+     * @return The expected signed durations.
+     */
+    static Stream<Duration> ofDurations() {
+        final Duration nano = Duration.ofNanos(1);
+        final Duration secondAndNano = Duration.ofSeconds(1, 1);
+        return Stream.of(secondAndNano.negated(), nano.negated(), Duration.ZERO, nano, secondAndNano, Duration.between(BEFORE_EPOCH, FIXED_END));
     }
 
     /**
@@ -389,23 +404,43 @@ class DurationUtilsTest extends AbstractLangTest {
         assertEquals(Short.MAX_VALUE, DurationUtils.LONG_TO_INT_RANGE.fit((long) Short.MAX_VALUE));
     }
 
-    @Test
-    void testOfConsumer() {
-        assertTrue(DurationUtils.of(start -> assertTrue(start.compareTo(Instant.now()) <= 0)).compareTo(Duration.ZERO) >= 0);
-        final Instant before = Instant.now();
-        DurationUtils.of(start -> assertTrue(start.compareTo(before) >= 0));
+    @ParameterizedTest
+    @MethodSource("ofDurations")
+    void testOfConsumer(final Duration expected) {
+        final Instant start = FIXED_END.minus(expected);
+        withClock(start, now -> {
+            final List<Instant> starts = new ArrayList<>();
+            final Duration elapsed = DurationUtils.of(instant -> {
+                starts.add(instant);
+                now.set(FIXED_END);
+            });
+            assertEquals(Collections.singletonList(start), starts);
+            assertEquals(expected, elapsed);
+        });
     }
 
     @Test
-    void testOfRunnble() {
-        assertTrue(DurationUtils.of(this::testSince).compareTo(Duration.ZERO) >= 0);
+    void testOfPropagatesException() {
+        final IOException expected = new IOException();
+        final FailableRunnable<IOException> runnable = () -> {
+            throw expected;
+        };
+        assertSame(expected, assertThrows(IOException.class, () -> DurationUtils.of(runnable)));
+        assertSame(expected, assertThrows(IOException.class, () -> DurationUtils.of(start -> runnable.run())));
     }
 
-    @Test
-    void testOfRunnbleThrowing() {
-        assertThrows(IOException.class, () -> DurationUtils.of(() -> {
-            throw new IOException();
-        }));
+    @ParameterizedTest
+    @MethodSource("ofDurations")
+    void testOfRunnable(final Duration expected) {
+        withClock(FIXED_END.minus(expected), now -> {
+            final AtomicInteger calls = new AtomicInteger();
+            final Duration elapsed = DurationUtils.of(() -> {
+                calls.incrementAndGet();
+                now.set(FIXED_END);
+            });
+            assertEquals(1, calls.get());
+            assertEquals(expected, elapsed);
+        });
     }
 
     @Test

@@ -190,28 +190,28 @@ public class DurationUtils {
     }
 
     /**
-     * Runs the lambda and returns the duration of its execution.
+     * Measures the duration of a consumer using the system clock.
      *
-     * @param <E> The type of exception throw by the lambda.
-     * @param consumer What to execute.
-     * @return The Duration of execution.
-     * @throws E Thrown by the lambda.
-     * @see StopWatch
+     * @param <E> The type of exception thrown by the consumer.
+     * @param consumer The consumer to run with the start instant.
+     * @return The elapsed duration, which may be negative if the system clock moves backward.
+     * @throws E Thrown by the consumer.
      * @since 3.13.0
+     * @see StopWatch
      */
     public static <E extends Throwable> Duration of(final FailableConsumer<Instant, E> consumer) throws E {
         return since(now(consumer::accept));
     }
 
     /**
-     * Runs the lambda and returns the duration of its execution.
+     * Measures the duration of a runnable using the system clock.
      *
-     * @param <E> The type of exception throw by the lambda.
-     * @param runnable What to execute.
-     * @return The Duration of execution.
-     * @throws E Thrown by the lambda.
-     * @see StopWatch
+     * @param <E> The type of exception thrown by the runnable.
+     * @param runnable The runnable to execute.
+     * @return The elapsed duration, which may be negative if the system clock moves backward.
+     * @throws E Thrown by the runnable.
      * @since 3.13.0
+     * @see StopWatch
      */
     public static <E extends Throwable> Duration of(final FailableRunnable<E> runnable) throws E {
         return of(start -> runnable.run());

@@ -17,15 +17,22 @@
 
 package org.apache.commons.lang3.time;
 
+import static org.apache.commons.lang3.time.TimeTestFixtures.BEFORE_EPOCH;
+import static org.apache.commons.lang3.time.TimeTestFixtures.FIXED_END;
+import static org.apache.commons.lang3.time.TimeTestFixtures.withClock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link Instants}.
@@ -41,35 +48,34 @@ class InstantsTest extends AbstractLangTest {
      */
     private static final Instant INSTANT_FAR_PAST = Instant.ofEpochSecond(Long.MIN_VALUE / 1_000 - 1_000);
 
-    @Test
-    void testToEpochMillisEpoch() {
-        assertEquals(0L, Instants.toEpochMillis(Instant.EPOCH));
+    /**
+     * Gets inputs that represent the epoch.
+     *
+     * @return {@link Instant#EPOCH} and null.
+     */
+    static Stream<Instant> epochInstants() {
+        return Stream.of(Instant.EPOCH, null);
+    }
+
+    /**
+     * Gets non-null instants for testing both overloads of {@link Instants#toInstant(Instant)}.
+     *
+     * @return Instants before, at, and after the epoch.
+     */
+    static Stream<Instant> instants() {
+        return Stream.of(Instant.MIN, BEFORE_EPOCH, Instant.EPOCH, Instant.ofEpochMilli(1_000), FIXED_END, Instant.MAX);
+    }
+
+    @ParameterizedTest
+    @MethodSource("epochInstants")
+    void testToEpochMillisEpoch(final Instant instant) {
+        assertEquals(0L, Instants.toEpochMillis(instant));
     }
 
     @Test
-    void testToEpochMillisMaxValue() {
-        assertEquals(Long.MAX_VALUE, Instants.toEpochMillis(Instant.ofEpochMilli(Long.MAX_VALUE)));
-    }
-
-    @Test
-    void testToEpochMillisMinValue() {
-        assertEquals(Long.MIN_VALUE, Instants.toEpochMillis(Instant.ofEpochMilli(Long.MIN_VALUE)));
-    }
-
-    @Test
-    void testToEpochMillisNegativeMillis() {
-        assertEquals(-1_000_000L, Instants.toEpochMillis(Instant.ofEpochMilli(-1_000_000L)));
-    }
-
-    @Test
-    void testToEpochMillisNormalInstant() {
-        assertEquals(1_000_000L, Instants.toEpochMillis(Instant.ofEpochMilli(1_000_000L)));
-    }
-
-    @Test
-    void testToEpochMillisNow() {
-        final Instant now = Instant.now();
-        assertEquals(now.toEpochMilli(), Instants.toEpochMillis(now));
+    void testToEpochMillisFractional() {
+        assertEquals(-877L, Instants.toEpochMillis(BEFORE_EPOCH));
+        assertEquals(FIXED_END.toEpochMilli(), Instants.toEpochMillis(FIXED_END));
     }
 
     @Test
@@ -77,35 +83,23 @@ class InstantsTest extends AbstractLangTest {
         assertEquals(Long.MAX_VALUE, Instants.toEpochMillis(INSTANT_FAR_FUTURE));
     }
 
+    @ParameterizedTest
+    @ValueSource(longs = { Long.MIN_VALUE, -1_000_000, 1_000_000, Long.MAX_VALUE })
+    void testToEpochMillisRoundTrip(final long millis) {
+        assertEquals(millis, Instants.toEpochMillis(Instant.ofEpochMilli(millis)));
+    }
+
     @Test
     void testToEpochMillisUnderflowReturnsMinValue() {
         assertEquals(Long.MIN_VALUE, Instants.toEpochMillis(INSTANT_FAR_PAST));
     }
 
-    @Test
-    void testToInstantEpochReturnsSameInstance() {
-        assertSame(Instant.EPOCH, Instants.toInstant(Instant.EPOCH));
-    }
-
-    @Test
-    void testToInstantMaxReturnsSameInstance() {
-        assertSame(Instant.MAX, Instants.toInstant(Instant.MAX));
-    }
-
-    @Test
-    void testToInstantMinReturnsSameInstance() {
-        assertSame(Instant.MIN, Instants.toInstant(Instant.MIN));
-    }
-
-    @Test
-    void testToInstantNonNullIsNotNull() {
-        assertNotNull(Instants.toInstant(Instant.now()));
-    }
-
-    @Test
-    void testToInstantNonNullReturnsSameInstance() {
-        final Instant now = Instant.now();
-        assertSame(now, Instants.toInstant(now));
+    @ParameterizedTest
+    @MethodSource("instants")
+    void testToInstantNonNullReturnsSameInstance(final Instant instant) {
+        assertSame(instant, Instants.toInstant(instant));
+        assertSame(instant, Instants.toInstant(instant, Instant.ofEpochMilli(9_999)));
+        assertSame(instant, Instants.toInstant(instant, null));
     }
 
     @Test
@@ -113,69 +107,68 @@ class InstantsTest extends AbstractLangTest {
         assertEquals(Instant.EPOCH, Instants.toInstant(null));
     }
 
-    @Test
-    void testToInstantWithDefaultEpochReturnsSameInstance() {
-        assertSame(Instant.EPOCH, Instants.toInstant(Instant.EPOCH, Instant.MAX));
-    }
-
-    @Test
-    void testToInstantWithDefaultMaxReturnsSameInstance() {
-        assertSame(Instant.MAX, Instants.toInstant(Instant.MAX, Instant.MIN));
-    }
-
-    @Test
-    void testToInstantWithDefaultMinReturnsSameInstance() {
-        assertSame(Instant.MIN, Instants.toInstant(Instant.MIN, Instant.MAX));
-    }
-
-    @Test
-    void testToInstantWithDefaultNonNullIgnoresDefault() {
-        final Instant value = Instant.ofEpochMilli(1_000L);
-        final Instant defaultInstant = Instant.ofEpochMilli(9_999L);
-        assertSame(value, Instants.toInstant(value, defaultInstant));
-    }
-
-    @Test
-    void testToInstantWithDefaultNonNullReturnsSameInstance() {
-        final Instant now = Instant.now();
-        assertSame(now, Instants.toInstant(now, Instant.EPOCH));
-    }
-
-    @Test
-    void testToInstantWithDefaultNullAndEpochDefaultReturnsEpoch() {
-        assertSame(Instant.EPOCH, Instants.toInstant(null, Instant.EPOCH));
-    }
-
-    @Test
-    void testToInstantWithDefaultNullReturnsDefault() {
-        final Instant defaultInstant = Instant.ofEpochMilli(12345L);
+    @ParameterizedTest
+    @NullSource
+    @MethodSource("instants")
+    void testToInstantWithDefaultNullReturnsDefault(final Instant defaultInstant) {
         assertSame(defaultInstant, Instants.toInstant(null, defaultInstant));
     }
 
-    @Test
-    void testToInstantWithDefaultNullReturnsNullDefault() {
-        assertSame(null, Instants.toInstant(null, null));
+    /**
+     * Tests exact millisecond differences, including a start equal to the end.
+     *
+     * @param millis The expected signed duration in milliseconds.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = { -1_000, -1, 0, 1, 1_000 })
+    void testToMillisSince(final long millis) {
+        final Instant start = FIXED_END.minusMillis(millis);
+        withClock(FIXED_END, now -> assertEquals(millis, Instants.toMillisSince(start)));
     }
 
     /**
-     * Epoch instant (time zero): milliseconds since epoch should be positive and equal to
-     * roughly the current time in millis (with a generous lower bound).
+     * Tests that a one-nanosecond interval crossing a millisecond boundary still measures zero whole milliseconds.
+     *
+     * @param endMillis The boundary in milliseconds since the epoch.
      */
-    @Test
-    void testToMillisSinceEpoch() {
-        // As of 2026, ~1.7 trillion ms have elapsed since epoch.
-        assertTrue(Instants.toMillisSince(Instant.EPOCH) > 0);
+    @ParameterizedTest
+    @ValueSource(longs = { -1, 0, 1 })
+    void testToMillisSinceAcrossMillisecondBoundary(final long endMillis) {
+        final Instant end = Instant.ofEpochMilli(endMillis);
+        final Instant start = end.minusNanos(1);
+        withClock(end, now -> assertEquals(0L, Instants.toMillisSince(start)));
     }
 
-    /**
-     * A future instant one second from now; milliseconds since it should be negative (roughly -1_000).
-     */
+    @Test
+    void testToMillisSinceClockChange() {
+        final Instant start = FIXED_END.plusMillis(1_000);
+        withClock(FIXED_END, now -> {
+            assertEquals(-1_000L, Instants.toMillisSince(start));
+            now.set(start.plusMillis(1));
+            assertEquals(1L, Instants.toMillisSince(start));
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("epochInstants")
+    void testToMillisSinceEpoch(final Instant start) {
+        withClock(FIXED_END, now -> {
+            assertEquals(FIXED_END.toEpochMilli(), Instants.toMillisSince(start));
+            now.set(Instant.EPOCH);
+            assertEquals(0L, Instants.toMillisSince(start));
+        });
+    }
+
     @Test
     void testToMillisSinceFutureInstantIsNegative() {
-        final Instant oneSecondFuture = Instant.now().plusMillis(1_000);
-        final long millis = Instants.toMillisSince(oneSecondFuture);
-        // Duration from a future instant to now is negative.
-        assertTrue(millis <= -900, "Expected millis <= -900 but was " + millis);
+        // Align both instants to whole milliseconds so no fractional milliseconds need rounding.
+        final long endMillis = FIXED_END.toEpochMilli();
+        final Instant future = Instant.ofEpochMilli(Long.MAX_VALUE);
+        withClock(Instant.ofEpochMilli(endMillis), now -> {
+            assertEquals(endMillis - Long.MAX_VALUE, Instants.toMillisSince(future));
+            now.set(future);
+            assertEquals(Long.MAX_VALUE, Instants.toMillisSince(Instant.EPOCH));
+        });
     }
 
     /**
@@ -197,24 +190,15 @@ class InstantsTest extends AbstractLangTest {
     }
 
     /**
-     * Instant.now(); milliseconds since should be very close to zero (within a generous tolerance).
+     * Tests negative fractional milliseconds using the running JDK's rounding behavior for {@link Duration#toMillis()}.
+     *
+     * @param nanos The negative elapsed time in nanoseconds.
      */
-    @Test
-    void testToMillisSinceNowIsNearZero() {
-        final Instant now = Instant.now();
-        final long millis = Instants.toMillisSince(now);
-        // Allow a generous 5_000 ms window for slow test environments.
-        assertTrue(millis >= 0 && millis < 5_000, "Expected millis in [0, 5000) but was " + millis);
-    }
-
-    /**
-     * A past instant one second ago; milliseconds since it should be approximately 1_000.
-     */
-    @Test
-    void testToMillisSincePastInstantIsPositive() {
-        final Instant oneSecondAgo = Instant.now().minusMillis(1_000);
-        final long millis = Instants.toMillisSince(oneSecondAgo);
-        // Should be at least 1_000 ms (wall time may have advanced slightly more).
-        assertTrue(millis >= 1_000, "Expected millis >= 1000 but was " + millis);
+    @ParameterizedTest
+    @ValueSource(longs = { -1_000_000_001, -999_999_999, -1_000_001, -999_999, -1 })
+    void testToMillisSinceNegativeFractionalMillis(final long nanos) {
+        final Instant start = FIXED_END.minusNanos(nanos);
+        final long expected = Duration.ofNanos(nanos).toMillis();
+        withClock(FIXED_END, now -> assertEquals(expected, Instants.toMillisSince(start)));
     }
 }
