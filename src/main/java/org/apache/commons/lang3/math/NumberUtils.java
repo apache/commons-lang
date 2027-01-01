@@ -583,6 +583,11 @@ public class NumberUtils {
      * </p>
      *
      * <p>
+     * The decimal point is always {@code '.'}, and the result does not depend on the default {@link java.util.Locale}, so {@code "123.4"} is creatable
+     * and {@code "123,4"} is not. To parse locale-specific input, use {@link java.text.NumberFormat}.
+     * </p>
+     *
+     * <p>
      * {@code null} and empty/blank {@link String} will return {@code false}.
      * </p>
      *
@@ -661,6 +666,10 @@ public class NumberUtils {
      * Scientific notation (for example, {@code "1.2e-5"}) and type suffixes (for example, {@code "2.0f"}, {@code "2.0d"}) are supported as they are valid for
      * {@link Float#parseFloat(String)} and {@link Double#parseDouble(String)} as are {@code "NaN"}, {@code "Infinity"}, {@code "+Infinity"}, and
      * {@code "-Infinity"}. Callers requiring finite-only validation should compose with {@link Double#isFinite(double)}.
+     * </p>
+     * <p>
+     * The decimal point is always {@code '.'}. Parsing is independent of the default locale. To parse locale-specific input such as
+     * {@code "123,4"}, use {@link java.text.NumberFormat}.
      * </p>
      * <p>
      * {@code null} and empty String will return {@code false}.
