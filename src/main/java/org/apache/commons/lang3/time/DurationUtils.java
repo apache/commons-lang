@@ -49,7 +49,11 @@ public class DurationUtils {
     static final LongRange LONG_TO_INT_RANGE = LongRange.of(NumberUtils.LONG_INT_MIN_VALUE, NumberUtils.LONG_INT_MAX_VALUE);
 
     /**
-     * Accepts the consumer with the duration split into milliseconds and nanoseconds.
+     * Invokes the consumer with the duration split into milliseconds and nanoseconds.
+     *
+     * <p>
+     * If either argument is {@code null}, this method returns without converting the duration or invoking the consumer.
+     * </p>
      *
      * <p>
      * The nanosecond component is between 0 and 999,999, inclusive, and the millisecond component is rounded down so that the two components represent the
@@ -57,8 +61,8 @@ public class DurationUtils {
      * </p>
      *
      * @param <T> The function exception.
-     * @param consumer Accepting function.
-     * @param duration The duration to pick apart.
+     * @param consumer The consumer to invoke, may be null.
+     * @param duration The duration to split, may be null.
      * @throws ArithmeticException Thrown if converting the duration to milliseconds overflows.
      * @throws T Thrown as described in the function signature.
      * @see StopWatch

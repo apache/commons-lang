@@ -291,6 +291,17 @@ class DurationUtilsTest extends AbstractLangTest {
         assertThrows(ArithmeticException.class, () -> DurationUtils.accept((value, remainder) -> fail("Consumer must not be called on overflow"), duration));
     }
 
+    @Test
+    void testAcceptNullConsumerSkipsConversion() {
+        final Duration duration = Duration.ofSeconds(Long.MAX_VALUE);
+        assertDoesNotThrow(() -> DurationUtils.accept(null, duration));
+    }
+
+    @Test
+    void testAcceptNullDurationSkipsConsumer() {
+        DurationUtils.accept((millis, remainder) -> fail("Consumer must not be called for a null duration."), null);
+    }
+
     @ParameterizedTest
     @ValueSource(longs = { Long.MIN_VALUE, -1_000_000_001, -1_000_001, -1_000_000, -999_999, -1, 0, 1, 999_999, 1_000_000, 1_000_001, 1_000_000_001,
         Long.MAX_VALUE })
