@@ -18,8 +18,11 @@ package org.apache.commons.lang3;
 
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.apache.commons.lang3.LangAssertions.assertIndexOutOfBoundsException;
+import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Arrays;
@@ -337,6 +340,36 @@ class ConversionTest extends AbstractLangTest {
     }
 
     /**
+     * Tests that the last element may start at the highest bit of a primitive in either direction.
+     */
+    @Test
+    void testBitPositionBounds() {
+        final byte[] bytes = { 1 };
+        assertEquals(Integer.MIN_VALUE, Conversion.byteArrayToInt(bytes, 0, 0, 31, 1));
+        assertArrayEquals(new byte[] { -1 }, Conversion.intToByteArray(Integer.MIN_VALUE, 31, new byte[1], 0, 1));
+        assertEquals("(nBytes - 1) * 8 + dstPos >= 32", assertIllegalArgumentException(() -> Conversion.byteArrayToInt(bytes, 0, 0, 32, 1)).getMessage());
+        assertEquals("(nBytes - 1) * 8 + srcPos >= 32", assertIllegalArgumentException(() -> Conversion.intToByteArray(1, 32, bytes, 0, 1)).getMessage());
+
+        // Starting at bit 23 places the second byte at bit 31. Starting at bit 24 would place it at bit 32.
+        final byte[] src = { 0, 1 };
+        assertEquals(Integer.MIN_VALUE, Conversion.byteArrayToInt(src, 0, 0, 23, 2));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToInt(src, 0, 0, 24, 2));
+        assertArrayEquals(new byte[] { 0, -1 }, Conversion.intToByteArray(Integer.MIN_VALUE, 23, new byte[2], 0, 2));
+        assertIllegalArgumentException(() -> Conversion.intToByteArray(Integer.MIN_VALUE, 24, new byte[2], 0, 2));
+
+        // The second short starts at bit 31 or 32.
+        assertArrayEquals(new short[] { 0, -1 }, Conversion.intToShortArray(Integer.MIN_VALUE, 15, new short[2], 0, 2));
+        assertIllegalArgumentException(() -> Conversion.intToShortArray(Integer.MIN_VALUE, 16, new short[2], 0, 2));
+
+        // The second int starts at bit 63 or 64.
+        final int[] ints = { 0, 1 };
+        assertEquals(Long.MIN_VALUE, Conversion.intArrayToLong(ints, 0, 0L, 31, 2));
+        assertIllegalArgumentException(() -> Conversion.intArrayToLong(ints, 0, 0L, 32, 2));
+        assertArrayEquals(new int[] { 0, -1 }, Conversion.longToIntArray(Long.MIN_VALUE, 31, new int[2], 0, 2));
+        assertIllegalArgumentException(() -> Conversion.longToIntArray(Long.MIN_VALUE, 32, new int[2], 0, 2));
+    }
+
+    /**
      * Tests {@link Conversion#byteArrayToInt(byte[], int, int, int, int)}.
      */
     @Test
@@ -352,6 +385,7 @@ class ConversionTest extends AbstractLangTest {
         assertEquals(0xCD345678, Conversion.byteArrayToInt(src, 0, 0x12345678, 24, 1));
         // assertEquals(0x56341278, Conversion.ByteArrayToInt(src, 5, 0x01234567, 8, 4));
         assertIllegalArgumentException(() -> Conversion.byteArrayToInt(src, 0, 0x12345678, 24, Integer.SIZE));
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> Conversion.byteArrayToInt(src, -1, 0, 0, 1));
     }
 
     /**
@@ -485,8 +519,17 @@ class ConversionTest extends AbstractLangTest {
         // assertEquals("00000", Conversion.byteToHex((byte) 0xEF, 4, "00000", 3, 2)); //rejected by assertion
         assertEquals("000e0", Conversion.byteToHex((byte) 0xEF, 4, "00000", 3, 1));
         assertEquals("fe", Conversion.byteToHex((byte) 0xEF, 0, "", 0, 2));
+        assertNullPointerException(() -> Conversion.byteToHex((byte) 1, 0, null, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.byteToHex((byte) 0xEF, 0, "", 1, 2));
         assertIllegalArgumentException(() -> Conversion.byteToHex((byte) 0xEF, 0, "", 1, Byte.SIZE));
+    }
+
+    /**
+     * Tests that an empty array only bypasses source index checks at position zero for a positive count.
+     */
+    @Test
+    void testEmptySourceWithNonZeroSrcPos() {
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> Conversion.byteArrayToInt(new byte[0], 1, 42, 0, 1));
     }
 
     /**
@@ -638,6 +681,8 @@ class ConversionTest extends AbstractLangTest {
         assertEquals((byte) 0xFD, Conversion.hexToByte(src, 1, (byte) 0, 0, 2));
         assertEquals((byte) 0x34, Conversion.hexToByte(src, 0, (byte) 0x34, 0, 0));
         assertEquals((byte) 0x84, Conversion.hexToByte(src, 17, (byte) 0x34, 4, 1));
+        assertNullPointerException(() -> Conversion.hexToByte(null, 0, (byte) 0, 0, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToByte("1g", 1, (byte) 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToByte(src, src.length(), (byte) 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToByte(src, Integer.MIN_VALUE, (byte) 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToByte(src, Integer.MAX_VALUE, (byte) 0, 0, 1));
@@ -655,6 +700,9 @@ class ConversionTest extends AbstractLangTest {
         assertEquals(0x01C0F1FD, Conversion.hexToInt(src, 1, 0, 0, 8));
         assertEquals(0x12345679, Conversion.hexToInt(src, 0, 0x12345679, 0, 0));
         assertEquals(0x87645679, Conversion.hexToInt(src, 15, 0x12345679, 20, 3));
+        assertEquals(42, Conversion.hexToInt(null, 0, 42, 0, 0));
+        assertNullPointerException(() -> Conversion.hexToInt(null, 0, 0, 0, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToInt("1g", 1, 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToInt(src, src.length(), 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToInt(src, Integer.MIN_VALUE, 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToInt(src, Integer.MAX_VALUE, 0, 0, 1));
@@ -674,6 +722,8 @@ class ConversionTest extends AbstractLangTest {
         assertEquals(0x0000000001C0F1FDL, Conversion.hexToLong(src, 1, 0L, 0, 8));
         assertEquals(0x123456798ABCDEF0L, Conversion.hexToLong(src, 0, 0x123456798ABCDEF0L, 0, 0));
         assertEquals(0x1234567876BCDEF0L, Conversion.hexToLong(src, 15, 0x123456798ABCDEF0L, 24, 3));
+        assertNullPointerException(() -> Conversion.hexToLong(null, 0, 0L, 0, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToLong("1g", 1, 0L, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToLong(src, src.length(), 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToLong(src, Integer.MIN_VALUE, 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToLong(src, Integer.MAX_VALUE, 0, 0, 1));
@@ -692,6 +742,8 @@ class ConversionTest extends AbstractLangTest {
         assertEquals((short) 0xF1FD, Conversion.hexToShort(src, 1, (short) 0, 0, 4));
         assertEquals((short) 0x1234, Conversion.hexToShort(src, 0, (short) 0x1234, 0, 0));
         assertEquals((short) 0x8764, Conversion.hexToShort(src, 15, (short) 0x1234, 4, 3));
+        assertNullPointerException(() -> Conversion.hexToShort(null, 0, (short) 0, 0, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToShort("1g", 1, (short) 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToShort(src, src.length(), (short) 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToShort(src, Integer.MIN_VALUE, (short) 0, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.hexToShort(src, Integer.MAX_VALUE, (short) 0, 0, 1));
@@ -876,6 +928,7 @@ class ConversionTest extends AbstractLangTest {
             Conversion.intToByteArray(0x90ABCDEF, 13, new byte[]{
                 -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1}, 3, 3));
         assertIllegalArgumentException(() -> Conversion.intToByteArray(0x90ABCDEF, 13, new byte[]{}, 3, Integer.SIZE));
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> Conversion.intToByteArray(1, 0, new byte[1], -1, 1));
     }
 
     /**
@@ -934,7 +987,10 @@ class ConversionTest extends AbstractLangTest {
             "fffedcba09ffffffffffffff",
             Conversion.intToHex(0x90ABCDEF, 4, "ffffffffffffffffffffffff", 3, 7));
         assertEquals("fedcba09", Conversion.intToHex(0x90ABCDEF, 0, "", 0, 8));
+        assertNull(Conversion.intToHex(1, 0, null, 0, 0));
+        assertNullPointerException(() -> Conversion.intToHex(1, 0, null, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.intToHex(0x90ABCDEF, 0, "", 1, 8));
+        assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.intToHex(1, 0, "", -1, 1));
         assertIllegalArgumentException(() -> Conversion.intToHex(0x90ABCDEF, 0, "", 0, Integer.SIZE / 4 + 1));
     }
 
@@ -1340,6 +1396,7 @@ class ConversionTest extends AbstractLangTest {
             Conversion.longToHex(0x1234567890ABCDEFL, 4, "ffffffffffffffffffffffff", 3, 15));
         assertEquals(
             "fedcba0987654321", Conversion.longToHex(0x1234567890ABCDEFL, 0, "", 0, 16));
+        assertNullPointerException(() -> Conversion.longToHex(1L, 0, null, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.longToHex(0x1234567890ABCDEFL, 0, "", 1, 8));
         assertIllegalArgumentException(() -> Conversion.longToHex(0x1234567890ABCDEFL, 0, "", 1, Long.SIZE / 4 + 1));
     }
@@ -1477,7 +1534,211 @@ class ConversionTest extends AbstractLangTest {
     }
 
     /**
-     * Each converter documents an {@link IllegalArgumentException} when the requested count and position exceed the destination width, but the guard was
+     * Tests that the primitive converters reject negative counts.
+     *
+     * @param count The negative element count.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1 })
+    void testNegativeCountThrowsIllegalArgumentException(final int count) {
+        final boolean[] bools = { true };
+        final byte[] bytes = { 1 };
+        final short[] shorts = { 1 };
+        final int[] ints = { 1 };
+        assertIllegalArgumentException(() -> Conversion.binaryToByte(bools, 0, (byte) 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.binaryToInt(bools, 0, 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.binaryToLong(bools, 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.binaryToShort(bools, 0, (short) 0, 0, count));
+        assertEquals("count < 0: " + count, assertIllegalArgumentException(() -> Conversion.byteArrayToInt(bytes, 0, 0, 0, count)).getMessage());
+        assertIllegalArgumentException(() -> Conversion.byteArrayToLong(bytes, 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToShort(bytes, 0, (short) 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.byteToBinary((byte) 0, 0, bools, 0, count));
+        assertIllegalArgumentException(() -> Conversion.byteToHex((byte) 0, 0, "", 0, count));
+        assertIllegalArgumentException(() -> Conversion.hexToByte("1", 0, (byte) 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.hexToInt("1", 0, 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.hexToLong("1", 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.hexToShort("1", 0, (short) 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.intArrayToLong(ints, 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.intToBinary(0, 0, bools, 0, count));
+        assertIllegalArgumentException(() -> Conversion.intToByteArray(0, 0, bytes, 0, count));
+        assertIllegalArgumentException(() -> Conversion.intToHex(0, 0, "", 0, count));
+        assertIllegalArgumentException(() -> Conversion.intToShortArray(0, 0, shorts, 0, count));
+        assertIllegalArgumentException(() -> Conversion.longToBinary(0L, 0, bools, 0, count));
+        assertIllegalArgumentException(() -> Conversion.longToByteArray(0L, 0, bytes, 0, count));
+        assertIllegalArgumentException(() -> Conversion.longToHex(0L, 0, "", 0, count));
+        assertIllegalArgumentException(() -> Conversion.longToIntArray(0L, 0, ints, 0, count));
+        assertIllegalArgumentException(() -> Conversion.longToShortArray(0L, 0, shorts, 0, count));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToInt(shorts, 0, 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToLong(shorts, 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.shortToBinary((short) 0, 0, bools, 0, count));
+        assertIllegalArgumentException(() -> Conversion.shortToByteArray((short) 0, 0, bytes, 0, count));
+        assertIllegalArgumentException(() -> Conversion.shortToHex((short) 0, 0, "", 0, count));
+        assertArrayEquals(new boolean[] { true }, bools);
+        assertArrayEquals(new byte[] { 1 }, bytes);
+        assertArrayEquals(new short[] { 1 }, shorts);
+        assertArrayEquals(new int[] { 1 }, ints);
+    }
+
+    /**
+     * Tests that an empty source array at position zero does not bypass negative count validation.
+     *
+     * @param count The negative element count.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1 })
+    void testNegativeCountWithEmptySource(final int count) {
+        assertIllegalArgumentException(() -> Conversion.binaryToByte(new boolean[0], 0, (byte) 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.binaryToInt(new boolean[0], 0, 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.binaryToLong(new boolean[0], 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.binaryToShort(new boolean[0], 0, (short) 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToInt(new byte[0], 0, 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToLong(new byte[0], 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToShort(new byte[0], 0, (short) 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.intArrayToLong(new int[0], 0, 0L, 0, count));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToInt(new short[0], 0, 0, 0, count));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToLong(new short[0], 0, 0L, 0, count));
+    }
+
+    /**
+     * Tests that a negative destination position is rejected before Java masks the shift distance.
+     *
+     * @param dstPos The negative destination bit position.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1 })
+    void testNegativeDstPosThrowsIllegalArgumentException(final int dstPos) {
+        assertIllegalArgumentException(() -> Conversion.binaryToByte(new boolean[] { true }, 0, (byte) 0, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.binaryToInt(new boolean[] { true }, 0, 0, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.binaryToLong(new boolean[] { true }, 0, 0L, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.binaryToShort(new boolean[] { true }, 0, (short) 0, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToInt(new byte[] { 1 }, 0, 0, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToLong(new byte[] { 1 }, 0, 0L, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.byteArrayToShort(new byte[] { 1 }, 0, (short) 0, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToByte("1", 0, (byte) 0, dstPos, 1));
+        assertEquals("dstPos < 0: " + dstPos, assertIllegalArgumentException(() -> Conversion.hexToInt("1", 0, 0, dstPos, 1)).getMessage());
+        assertIllegalArgumentException(() -> Conversion.hexToLong("1", 0, 0L, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.hexToShort("1", 0, (short) 0, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.intArrayToLong(new int[] { 1 }, 0, 0L, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToInt(new short[] { 1 }, 0, 0, dstPos, 1));
+        assertIllegalArgumentException(() -> Conversion.shortArrayToLong(new short[] { 1 }, 0, 0L, dstPos, 1));
+    }
+
+    /**
+     * Tests that an empty array at source position zero leaves the initial value unchanged even with a negative destination position.
+     */
+    @Test
+    void testNegativeDstPosWithEmptySource() {
+        assertEquals((byte) 42, Conversion.binaryToByte(new boolean[0], 0, (byte) 42, -1, 1));
+        assertEquals(42, Conversion.binaryToInt(new boolean[0], 0, 42, -1, 1));
+        assertEquals(42L, Conversion.binaryToLong(new boolean[0], 0, 42L, -1, 1));
+        assertEquals((short) 42, Conversion.binaryToShort(new boolean[0], 0, (short) 42, -1, 1));
+        assertEquals(42, Conversion.byteArrayToInt(new byte[0], 0, 42, -1, 1));
+        assertEquals(42L, Conversion.byteArrayToLong(new byte[0], 0, 42L, -1, 1));
+        assertEquals((short) 42, Conversion.byteArrayToShort(new byte[0], 0, (short) 42, -1, 1));
+        assertEquals(42L, Conversion.intArrayToLong(new int[0], 0, 42L, -1, 1));
+        assertEquals(42, Conversion.shortArrayToInt(new short[0], 0, 42, -1, 1));
+        assertEquals(42L, Conversion.shortArrayToLong(new short[0], 0, 42L, -1, 1));
+    }
+
+    /**
+     * Tests that a zero count leaves the initial value unchanged even with a negative destination position.
+     */
+    @Test
+    void testNegativeDstPosWithZeroCount() {
+        assertEquals((byte) 42, Conversion.binaryToByte(new boolean[] { true }, 0, (byte) 42, -1, 0));
+        assertEquals(42, Conversion.binaryToInt(new boolean[] { true }, 0, 42, -1, 0));
+        assertEquals(42L, Conversion.binaryToLong(new boolean[] { true }, 0, 42L, -1, 0));
+        assertEquals((short) 42, Conversion.binaryToShort(new boolean[] { true }, 0, (short) 42, -1, 0));
+        assertEquals(42, Conversion.byteArrayToInt(new byte[] { 1 }, 0, 42, -1, 0));
+        assertEquals(42L, Conversion.byteArrayToLong(new byte[] { 1 }, 0, 42L, -1, 0));
+        assertEquals((short) 42, Conversion.byteArrayToShort(new byte[] { 1 }, 0, (short) 42, -1, 0));
+        assertEquals((byte) 42, Conversion.hexToByte("1", 0, (byte) 42, -1, 0));
+        assertEquals(42, Conversion.hexToInt("1", 0, 42, -1, 0));
+        assertEquals(42L, Conversion.hexToLong("1", 0, 42L, -1, 0));
+        assertEquals((short) 42, Conversion.hexToShort("1", 0, (short) 42, -1, 0));
+        assertEquals(42L, Conversion.intArrayToLong(new int[] { 1 }, 0, 42L, -1, 0));
+        assertEquals(42, Conversion.shortArrayToInt(new short[] { 1 }, 0, 42, -1, 0));
+        assertEquals(42L, Conversion.shortArrayToLong(new short[] { 1 }, 0, 42L, -1, 0));
+    }
+
+    /**
+     * Tests that a negative source bit position is rejected before writing to the destination.
+     *
+     * @param srcPos The negative source bit position.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1 })
+    void testNegativeSrcPosThrowsIllegalArgumentException(final int srcPos) {
+        final byte[] bytes = { 42 };
+        assertIllegalArgumentException(() -> Conversion.byteToBinary((byte) 1, srcPos, new boolean[1], 0, 1));
+        assertIllegalArgumentException(() -> Conversion.byteToHex((byte) 1, srcPos, "", 0, 1));
+        assertIllegalArgumentException(() -> Conversion.intToBinary(1, srcPos, new boolean[1], 0, 1));
+        assertEquals("srcPos < 0: " + srcPos, assertIllegalArgumentException(() -> Conversion.intToByteArray(1, srcPos, bytes, 0, 1)).getMessage());
+        assertIllegalArgumentException(() -> Conversion.intToHex(1, srcPos, "", 0, 1));
+        assertIllegalArgumentException(() -> Conversion.intToShortArray(1, srcPos, new short[1], 0, 1));
+        assertIllegalArgumentException(() -> Conversion.longToBinary(1L, srcPos, new boolean[1], 0, 1));
+        assertIllegalArgumentException(() -> Conversion.longToByteArray(1L, srcPos, bytes, 0, 1));
+        assertIllegalArgumentException(() -> Conversion.longToHex(1L, srcPos, "", 0, 1));
+        assertIllegalArgumentException(() -> Conversion.longToIntArray(1L, srcPos, new int[1], 0, 1));
+        assertIllegalArgumentException(() -> Conversion.longToShortArray(1L, srcPos, new short[1], 0, 1));
+        assertIllegalArgumentException(() -> Conversion.shortToBinary((short) 1, srcPos, new boolean[1], 0, 1));
+        assertIllegalArgumentException(() -> Conversion.shortToByteArray((short) 1, srcPos, bytes, 0, 1));
+        assertIllegalArgumentException(() -> Conversion.shortToHex((short) 1, srcPos, "", 0, 1));
+        assertArrayEquals(new byte[] { 42 }, bytes);
+    }
+
+    /**
+     * Tests that a zero count returns the original destination even with a negative source bit position.
+     */
+    @Test
+    void testNegativeSrcPosWithZeroCount() {
+        final boolean[] bools = { true };
+        final byte[] bytes = { 42 };
+        final short[] shorts = { 42 };
+        final int[] ints = { 42 };
+        final String hex = "2a";
+        assertSame(bools, Conversion.byteToBinary((byte) 0, -1, bools, 0, 0));
+        assertSame(hex, Conversion.byteToHex((byte) 0, -1, hex, 0, 0));
+        assertSame(bools, Conversion.intToBinary(0, -1, bools, 0, 0));
+        assertSame(bytes, Conversion.intToByteArray(0, -1, bytes, 0, 0));
+        assertSame(hex, Conversion.intToHex(0, -1, hex, 0, 0));
+        assertSame(shorts, Conversion.intToShortArray(0, -1, shorts, 0, 0));
+        assertSame(bools, Conversion.longToBinary(0L, -1, bools, 0, 0));
+        assertSame(bytes, Conversion.longToByteArray(0L, -1, bytes, 0, 0));
+        assertSame(hex, Conversion.longToHex(0L, -1, hex, 0, 0));
+        assertSame(ints, Conversion.longToIntArray(0L, -1, ints, 0, 0));
+        assertSame(shorts, Conversion.longToShortArray(0L, -1, shorts, 0, 0));
+        assertSame(bools, Conversion.shortToBinary((short) 0, -1, bools, 0, 0));
+        assertSame(bytes, Conversion.shortToByteArray((short) 0, -1, bytes, 0, 0));
+        assertSame(hex, Conversion.shortToHex((short) 0, -1, hex, 0, 0));
+        assertArrayEquals(new boolean[] { true }, bools);
+        assertArrayEquals(new byte[] { 42 }, bytes);
+        assertArrayEquals(new short[] { 42 }, shorts);
+        assertArrayEquals(new int[] { 42 }, ints);
+    }
+
+    /**
+     * Tests that a zero count still requires a source array but allows a null destination array.
+     */
+    @Test
+    void testNullArraysWithZeroCount() {
+        assertNullPointerException(() -> Conversion.binaryToInt(null, 0, 42, 0, 0));
+        assertNullPointerException(() -> Conversion.byteArrayToInt(null, 0, 42, 0, 0));
+        assertNull(Conversion.intToByteArray(1, 0, null, 0, 0));
+    }
+
+    /**
+     * Tests that the source bit positions are checked before writing to a null destination array.
+     */
+    @Test
+    void testNullDestinationWithPositiveCount() {
+        assertIllegalArgumentException(() -> Conversion.intToByteArray(1, -1, null, 0, 1));
+        assertIllegalArgumentException(() -> Conversion.intToByteArray(1, 24, null, 0, 2));
+        assertNullPointerException(() -> Conversion.intToByteArray(1, 0, null, 0, 1));
+    }
+
+    /**
+     * Each converter documents an {@link IllegalArgumentException} when the requested count and position exceed the primitive width, but the guard was
      * evaluated in {@code int} arithmetic and silently overflowed for a large count or position, so the documented exception never fired.
      */
     @Test
@@ -1740,6 +2001,7 @@ class ConversionTest extends AbstractLangTest {
             "fffedcffffffffffffffffff",
             Conversion.shortToHex((short) 0xCDEF, 4, "ffffffffffffffffffffffff", 3, 3));
         assertEquals("fedc", Conversion.shortToHex((short) 0xCDEF, 0, "", 0, 4));
+        assertNullPointerException(() -> Conversion.shortToHex((short) 1, 0, null, 0, 1));
         assertThrows(StringIndexOutOfBoundsException.class, () -> Conversion.shortToHex((short) 0xCDEF, 0, "", 1, 4));
         assertIllegalArgumentException(() -> Conversion.shortToHex((short) 0xCDEF, 0, "", 1, Short.SIZE / 4 + 1));
     }
@@ -1749,6 +2011,7 @@ class ConversionTest extends AbstractLangTest {
      */
     @Test
     void testUuidToByteArray() {
+        assertArrayEquals(new byte[] { 1, 2 }, Conversion.uuidToByteArray(new UUID(0x0201L, 0L), new byte[2], 0, 2));
         assertArrayEquals(new byte[]{
             (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff,
             (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff,
@@ -1771,7 +2034,30 @@ class ConversionTest extends AbstractLangTest {
             0xFFEEDDCCBBAA9988L, 0x7766554433221100L), new byte[16], 2, 12));
         assertArrayEquals(new byte[]{(byte) 0x1, (byte) 0x2}, Conversion.uuidToByteArray(new UUID(
                 0xFFEEDDCCBBAA9988L, 0x7766554433221100L), new byte[]{(byte) 0x1, (byte) 0x2}, 2, 0));
-        assertIllegalArgumentException(() -> Conversion.uuidToByteArray(new UUID(
-                0xFFEEDDCCBBAA9988L, 0x7766554433221100L), new byte[16], 2, 17));
+        assertEquals("nBytes > 16", assertIllegalArgumentException(() -> Conversion.uuidToByteArray(new UUID(0, 0), new byte[16], 2, 17)).getMessage());
+    }
+
+    /**
+     * Tests that a negative byte count is rejected before writing any UUID bytes.
+     *
+     * @param nBytes The negative byte count.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { Integer.MIN_VALUE, -1 })
+    void testUuidToByteArrayNegativeCount(final int nBytes) {
+        final byte[] dst = { 42 };
+        assertIllegalArgumentException(() -> Conversion.uuidToByteArray(new UUID(0, 0), dst, 0, nBytes));
+        assertIllegalArgumentException(() -> Conversion.uuidToByteArray(null, dst, 0, nBytes));
+        assertArrayEquals(new byte[] { 42 }, dst);
+    }
+
+    /**
+     * Tests that a zero byte count returns the destination, which may be null, without reading the UUID.
+     */
+    @Test
+    void testUuidToByteArrayZeroCount() {
+        final byte[] dst = { 42 };
+        assertSame(dst, Conversion.uuidToByteArray(null, dst, 0, 0));
+        assertNull(Conversion.uuidToByteArray(null, null, 0, 0));
     }
 }
