@@ -1783,9 +1783,11 @@ public class StringUtils {
      * Tests if a CharSequence ends with any of the provided case-sensitive suffixes.
      *
      * <pre>
-     * StringUtils.endsWithAny(null, null)                  = false
+     * StringUtils.endsWithAny(null)                        = false
+     * StringUtils.endsWithAny(null, (String[]) null)       = false
      * StringUtils.endsWithAny(null, new String[] {"abc"})  = false
-     * StringUtils.endsWithAny("abcxyz", null)              = false
+     * StringUtils.endsWithAny("", "")                      = false
+     * StringUtils.endsWithAny("abcxyz", (String[]) null)   = false
      * StringUtils.endsWithAny("abcxyz", new String[] {""}) = true
      * StringUtils.endsWithAny("abcxyz", new String[] {"xyz"}) = true
      * StringUtils.endsWithAny("abcxyz", new String[] {null, "xyz", "abc"}) = true
@@ -1794,11 +1796,11 @@ public class StringUtils {
      * </pre>
      *
      * @param sequence      The CharSequence to check, may be null.
-     * @param searchStrings The case-sensitive CharSequences to find, may be empty or contain {@code null}.
-     * @return {@code true} if the input {@code sequence} is {@code null} AND no {@code searchStrings} are provided, or the input {@code sequence} ends in any
-     *         of the provided case-sensitive {@code searchStrings}.
-     * @see StringUtils#endsWith(CharSequence, CharSequence)
+     * @param searchStrings The case-sensitive suffixes to find, may be {@code null}, empty, or contain {@code null}.
+     * @return {@code true} if the nonempty input ends with any provided suffix. Returns {@code false} if the input or search array is {@code null} or empty,
+     *         or if no suffix matches.
      * @since 3.0
+     * @see StringUtils#endsWith(CharSequence, CharSequence)
      * @deprecated Use {@link Strings#endsWithAny(CharSequence, CharSequence...) Strings.CS.endsWithAny(CharSequence, CharSequence...)}.
      */
     @Deprecated
@@ -6668,7 +6670,7 @@ public class StringUtils {
      * Replaces matching substrings in a single pass over the original String.
      *
      * <p>
-     * If any argument is {@code null}, this method returns {@code text} unchanged. It ignores pairs with a {@code null} or empty search string or a
+     * If any argument is {@code null} or empty, this method returns {@code text} unchanged. It ignores pairs with a {@code null} or empty search string or a
      * {@code null} replacement. An empty replacement deletes the match.
      * </p>
      *
@@ -6702,12 +6704,7 @@ public class StringUtils {
     }
 
     /**
-     * Replace all occurrences of Strings within another String, in a single pass. This is a private helper method for
-     * {@link #replaceEachRepeatedly(String, String[], String[])} and {@link #replaceEach(String, String[], String[])}
-     *
-     * <p>
-     * A {@code null} reference passed to this method is a no-op, or if any "search string" or "string to replace" is null, that replace will be ignored.
-     * </p>
+     * Performs a single pass for {@link #replaceEach(String, String[], String[])} and {@link #replaceEachRepeatedly(String, String[], String[])}.
      *
      * <pre>
      *  StringUtils.replaceEachOnce(null, *, *)                                                = null
@@ -6730,7 +6727,7 @@ public class StringUtils {
      * @param searchList      The Strings to search for, no-op if null.
      * @param replacementList The Strings to replace them with, no-op if null.
      * @return The text with any replacements processed, {@code null} if null String input.
-     * @throws IllegalArgumentException Thrown if the lengths of the arrays are not the same (null is ok, and/or size 0).
+     * @throws IllegalArgumentException Thrown if the text and both arrays are nonempty and the arrays have different lengths.
      * @since 2.4
      */
     private static String replaceEachOnce(final String text, final String[] searchList, final String[] replacementList) {
@@ -6828,10 +6825,11 @@ public class StringUtils {
     }
 
     /**
-     * Replaces all occurrences of Strings within another String.
+     * Replaces matching substrings repeatedly, searching the result of each pass until a pass makes no replacements.
      *
      * <p>
-     * A {@code null} reference passed to this method is a no-op, or if any "search string" or "string to replace" is null, that replace will be ignored.
+     * If any argument is {@code null} or empty, this method returns {@code text} unchanged. As with {@link #replaceEach(String, String[], String[])},
+     * each pass ignores pairs with a {@code null} or empty search string or a {@code null} replacement. An empty replacement deletes the match.
      * </p>
      *
      * <pre>
@@ -6855,7 +6853,7 @@ public class StringUtils {
      * @return The text with any replacements processed, {@code null} if null String input.
      * @throws IllegalStateException    Thrown if replacement does not finish within the iteration limit, including endless loops and terminating
      *                                  replacements that require too many passes.
-     * @throws IllegalArgumentException Thrown if the lengths of the arrays are not the same (null is ok, and/or size 0).
+     * @throws IllegalArgumentException Thrown if the text and both arrays are nonempty and the arrays have different lengths.
      * @since 2.4
      */
     public static String replaceEachRepeatedly(final String text, final String[] searchList, final String[] replacementList) {
@@ -8169,9 +8167,11 @@ public class StringUtils {
      * Tests if a CharSequence starts with any of the provided case-sensitive prefixes.
      *
      * <pre>
-     * StringUtils.startsWithAny(null, null)      = false
+     * StringUtils.startsWithAny(null)                        = false
+     * StringUtils.startsWithAny(null, (String[]) null)       = false
      * StringUtils.startsWithAny(null, new String[] {"abc"})  = false
-     * StringUtils.startsWithAny("abcxyz", null)     = false
+     * StringUtils.startsWithAny("", "")                      = false
+     * StringUtils.startsWithAny("abcxyz", (String[]) null)   = false
      * StringUtils.startsWithAny("abcxyz", new String[] {""}) = true
      * StringUtils.startsWithAny("abcxyz", new String[] {"abc"}) = true
      * StringUtils.startsWithAny("abcxyz", new String[] {null, "xyz", "abc"}) = true
@@ -8180,12 +8180,12 @@ public class StringUtils {
      * </pre>
      *
      * @param sequence      The CharSequence to check, may be null.
-     * @param searchStrings The case-sensitive CharSequence prefixes, may be empty or contain {@code null}.
-     * @return {@code true} if the input {@code sequence} is {@code null} AND no {@code searchStrings} are provided, or the input {@code sequence} begins with
-     *         any of the provided case-sensitive {@code searchStrings}.
-     * @see StringUtils#startsWith(CharSequence, CharSequence)
+     * @param searchStrings The case-sensitive prefixes to find, may be {@code null}, empty, or contain {@code null}.
+     * @return {@code true} if the nonempty input starts with any provided prefix. Returns {@code false} if the input or search array is {@code null} or empty,
+     *         or if no prefix matches.
      * @since 2.5
      * @since 3.0 Changed signature from startsWithAny(String, String[]) to startsWithAny(CharSequence, CharSequence...)
+     * @see StringUtils#startsWith(CharSequence, CharSequence)
      * @deprecated Use {@link Strings#startsWithAny(CharSequence, CharSequence...) Strings.CS.startsWithAny(CharSequence, CharSequence...)}.
      */
     @Deprecated

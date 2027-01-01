@@ -2186,9 +2186,6 @@ class StringUtilsTest extends AbstractLangTest {
         // Test null safety inside arrays - LANG-552
         assertEquals(StringUtils.replaceEach("aba", new String[]{"a"}, new String[]{null}), "aba");
         assertEquals(StringUtils.replaceEach("aba", new String[]{"a", "b"}, new String[]{"c", null}), "cbc");
-
-        assertIllegalArgumentException(() -> StringUtils.replaceEach("abba", new String[] { "a" }, new String[] { "b", "a" }),
-                "StringUtils.replaceEach(String, String[], String[]) expecting IllegalArgumentException");
     }
 
     /**
@@ -2202,7 +2199,6 @@ class StringUtilsTest extends AbstractLangTest {
         assertEquals("aba", StringUtils.replaceEachRepeatedly("aba", null, null));
         assertEquals("aba", StringUtils.replaceEachRepeatedly("aba", new String[0], null));
         assertEquals("aba", StringUtils.replaceEachRepeatedly("aba", null, new String[0]));
-        assertEquals("aba", StringUtils.replaceEachRepeatedly("aba", new String[0], null));
 
         assertEquals("b", StringUtils.replaceEachRepeatedly("aba", new String[]{"a"}, new String[]{""}));
         assertEquals("aba", StringUtils.replaceEachRepeatedly("aba", new String[]{null}, new String[]{"a"}));
@@ -2492,7 +2488,33 @@ class StringUtilsTest extends AbstractLangTest {
     void testReplaceEachIgnoredRules() {
         final String text = "abc";
         assertSame(text, StringUtils.replaceEach(text, new String[] { null, "", "absent", "a" }, new String[] { "x", "x", "x", null }));
-        assertEquals("Xbc", StringUtils.replaceEach(text, new String[] { "", null, "a", "b" }, new String[] { "x", "x", "X", null }));
+        final String[] searches = { "", null, "a", "b" };
+        final String[] replacements = { "x", "x", "X", null };
+        assertEquals("Xbc", StringUtils.replaceEach(text, searches, replacements));
+        assertEquals("Xbc", StringUtils.replaceEachRepeatedly(text, searches, replacements));
+    }
+
+    @Test
+    void testReplaceEachMismatchedArrayLengths() {
+        final String[] searches = { "a" };
+        final String[] replacements = { "b", "a" };
+        assertNull(StringUtils.replaceEach(null, searches, replacements));
+        assertNull(StringUtils.replaceEachRepeatedly(null, searches, replacements));
+        assertEquals("", StringUtils.replaceEach("", searches, replacements));
+        assertEquals("", StringUtils.replaceEachRepeatedly("", searches, replacements));
+        assertIllegalArgumentException(() -> StringUtils.replaceEach("abba", searches, replacements));
+        assertIllegalArgumentException(() -> StringUtils.replaceEachRepeatedly("abba", searches, replacements));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void testReplaceEachNullOrEmptyArray(final String[] array) {
+        final String[] searches = { "a" };
+        final String[] replacements = { "b" };
+        assertEquals("aba", StringUtils.replaceEach("aba", array, replacements));
+        assertEquals("aba", StringUtils.replaceEachRepeatedly("aba", array, replacements));
+        assertEquals("aba", StringUtils.replaceEach("aba", searches, array));
+        assertEquals("aba", StringUtils.replaceEachRepeatedly("aba", searches, array));
     }
 
     @Test

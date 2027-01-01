@@ -16,10 +16,13 @@
  */
 package org.apache.commons.lang3;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Tests {@link StringUtils} - StartsWith/EndsWith methods
@@ -65,28 +68,13 @@ class StringUtilsStartsEndsWithTest extends AbstractLangTest {
 
     @Test
     void testEndsWithAny() {
-        assertFalse(StringUtils.endsWithAny(null, (String) null), "StringUtils.endsWithAny(null, null)");
         assertFalse(StringUtils.endsWithAny(null, "abc"), "StringUtils.endsWithAny(null, new String[] {abc})");
-        assertFalse(StringUtils.endsWithAny("abcxyz", (String) null), "StringUtils.endsWithAny(abcxyz, null)");
-        assertTrue(StringUtils.endsWithAny("abcxyz", ""), "StringUtils.endsWithAny(abcxyz, new String[] {\"\"})");
         assertTrue(StringUtils.endsWithAny("abcxyz", "xyz"), "StringUtils.endsWithAny(abcxyz, new String[] {xyz})");
         assertTrue(StringUtils.endsWithAny("abcxyz", null, "xyz", "abc"), "StringUtils.endsWithAny(abcxyz, new String[] {null, xyz, abc})");
         assertFalse(StringUtils.endsWithAny("defg", null, "xyz", "abc"), "StringUtils.endsWithAny(defg, new String[] {null, xyz, abc})");
         assertTrue(StringUtils.endsWithAny("abcXYZ", "def", "XYZ"));
         assertFalse(StringUtils.endsWithAny("abcXYZ", "def", "xyz"));
         assertTrue(StringUtils.endsWithAny("abcXYZ", "def", "YZ"));
-
-        /*
-         * Type null of the last argument to method endsWithAny(CharSequence, CharSequence...)
-         * doesn't exactly match the vararg parameter type.
-         * Cast to CharSequence[] to confirm the non-varargs invocation,
-         * or pass individual arguments of type CharSequence for a varargs invocation.
-         *
-         * assertFalse(StringUtils.endsWithAny("abcXYZ", null)); // replace with specific types to avoid warning
-         */
-        assertFalse(StringUtils.endsWithAny("abcXYZ", (CharSequence) null));
-        assertFalse(StringUtils.endsWithAny("abcXYZ", (CharSequence[]) null));
-        assertTrue(StringUtils.endsWithAny("abcXYZ", ""));
 
         assertTrue(StringUtils.endsWithAny("abcxyz", new StringBuilder("abc"), new StringBuffer("xyz")), "StringUtils.endsWithAny(abcxyz, StringBuilder(abc), StringBuffer(xyz))");
         assertTrue(StringUtils.endsWithAny(new StringBuffer("abcxyz"), new StringBuilder("abc"), new StringBuffer("xyz")), "StringUtils.endsWithAny(StringBuffer(abcxyz), StringBuilder(abc), StringBuffer(xyz))");
@@ -152,16 +140,35 @@ class StringUtilsStartsEndsWithTest extends AbstractLangTest {
         assertFalse(StringUtils.startsWith(FOOBAR, bar), "startsWith(FOOBAR, bar)");
     }
 
+    /**
+     * Distinguishes no search strings, a null array, a single null element, and a single empty string.
+     *
+     * @param sequence the input to test.
+     * @param matchesEmptyString whether the empty string matches the input as a prefix or suffix.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        ", false",
+        "'', false",
+        "abcxyz, true"
+    })
+    void testStartsAndEndsWithAnyNullOrEmptySearches(final String sequence, final boolean matchesEmptyString) {
+        assertFalse(StringUtils.startsWithAny(sequence));
+        assertFalse(StringUtils.endsWithAny(sequence));
+        assertFalse(StringUtils.startsWithAny(sequence, (CharSequence[]) null));
+        assertFalse(StringUtils.endsWithAny(sequence, (CharSequence[]) null));
+        assertFalse(StringUtils.startsWithAny(sequence, (CharSequence) null));
+        assertFalse(StringUtils.endsWithAny(sequence, (CharSequence) null));
+        assertEquals(matchesEmptyString, StringUtils.startsWithAny(sequence, ""));
+        assertEquals(matchesEmptyString, StringUtils.endsWithAny(sequence, ""));
+    }
+
     @Test
     void testStartsWithAny() {
-        assertFalse(StringUtils.startsWithAny(null, (String[]) null));
         assertFalse(StringUtils.startsWithAny(null, "abc"));
-        assertFalse(StringUtils.startsWithAny("abcxyz", (String[]) null));
-        assertFalse(StringUtils.startsWithAny("abcxyz"));
         assertTrue(StringUtils.startsWithAny("abcxyz", "abc"));
         assertTrue(StringUtils.startsWithAny("abcxyz", null, "xyz", "abc"));
         assertFalse(StringUtils.startsWithAny("abcxyz", null, "xyz", "abcd"));
-        assertTrue(StringUtils.startsWithAny("abcxyz", ""));
         assertFalse(StringUtils.startsWithAny("abcxyz", null, "xyz", "ABCX"));
         assertFalse(StringUtils.startsWithAny("ABCXYZ", null, "xyz", "abc"));
 
