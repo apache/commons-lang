@@ -5722,9 +5722,10 @@ public class StringUtils {
 
     /**
      * Finds the n-th index within a String, handling {@code null}. This method uses {@link String#indexOf(String)} if possible.
+     *
      * <p>
      * Note that matches may overlap.
-     * <p>
+     * </p>
      *
      * <p>
      * A {@code null} CharSequence will return {@code -1}.
@@ -7536,7 +7537,7 @@ public class StringUtils {
     }
 
     /**
-     * Splits a String by Character type as returned by {@code java.lang.Character.getType(char)}. Groups of contiguous characters of the same type are returned
+     * Splits a String by Character type as returned by {@link Character#getType(int)}. Groups of contiguous characters of the same type are returned
      * as complete tokens, with the following exception: if {@code camelCase} is {@code true}, the character of type {@link Character#UPPERCASE_LETTER}, if any,
      * immediately preceding a token of type {@link Character#LOWERCASE_LETTER} will belong to the following token rather than to the preceding, if any,
      * {@link Character#UPPERCASE_LETTER} token.
