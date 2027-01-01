@@ -17,8 +17,11 @@
 
 package org.apache.commons.lang3.time;
 
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.chrono.ChronoZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.Temporal;
 import java.time.temporal.TemporalUnit;
@@ -68,6 +71,28 @@ public class DurationUtils {
             final long millis = duration.isNegative() ? duration.minusNanos(nanos).toMillis() : duration.toMillis();
             consumer.accept(millis, nanos);
         }
+    }
+
+    /**
+     * Computes the duration from the given start to a specified end instant using the same conversions as {@link #since(Temporal)}.
+     *
+     * @param startInclusive The inclusive start, not null.
+     * @param endExclusive The exclusive end instant, not null.
+     * @return The duration between the start and end.
+     * @throws DateTimeException Thrown if the duration cannot be determined.
+     * @throws ArithmeticException Thrown if the duration calculation overflows.
+     */
+    static Duration between(final Temporal startInclusive, final Instant endExclusive) {
+        Objects.requireNonNull(startInclusive, "startInclusive");
+        final Temporal start;
+        if (startInclusive instanceof OffsetDateTime) {
+            start = ((OffsetDateTime) startInclusive).toInstant();
+        } else if (startInclusive instanceof ChronoZonedDateTime<?>) {
+            start = ((ChronoZonedDateTime<?>) startInclusive).toInstant();
+        } else {
+            start = startInclusive;
+        }
+        return Duration.between(start, endExclusive);
     }
 
     /**
@@ -193,14 +218,27 @@ public class DurationUtils {
     }
 
     /**
-     * Computes the Duration between a start instant and now.
+     * Computes the duration from the given start to the current instant.
      *
-     * @param startInclusive The start instant, inclusive, not null.
-     * @return A {@link Duration}, not null.
+     * <p>
+     * This method uses {@link OffsetDateTime#toInstant()} for offset date-times and {@link ChronoZonedDateTime#toInstant()} for zoned date-times, including
+     * {@link java.time.ZonedDateTime}. Other start values must support measuring the duration to an {@link Instant} using
+     * {@link Duration#between(Temporal, Temporal)}.
+     * </p>
+     *
+     * <p>
+     * To use a {@link java.time.LocalDateTime}, first apply an offset or time zone, for example with {@link java.time.LocalDateTime#atZone(java.time.ZoneId)}.
+     * </p>
+     *
+     * @param startInclusive The inclusive start, not null.
+     * @return The non-null {@link Duration} since the start, which may be negative if the start is in the future.
+     * @throws DateTimeException Thrown if the duration to the current instant cannot be determined.
+     * @throws ArithmeticException Thrown if the duration calculation overflows.
+     * @throws NullPointerException Thrown if {@code startInclusive} is null.
      * @since 3.13.0
      */
     public static Duration since(final Temporal startInclusive) {
-        return Duration.between(startInclusive, Instant.now());
+        return between(startInclusive, Instant.now());
     }
 
     /**
