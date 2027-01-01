@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +32,14 @@ import org.junit.jupiter.api.Test;
  * Tests ArrayUtils add methods.
  */
 class ArrayUtilsAddTest extends AbstractLangTest {
+
+    @Test
+    void testAddAllEmptyArray() {
+        final int[] values = { 1, 2 };
+        final int[] result = ArrayUtils.addAll(values, ArrayUtils.EMPTY_INT_ARRAY);
+        assertNotSame(values, result);
+        assertArrayEquals(values, result);
+    }
 
     @Test
     void testAddFirstBoolean() {
@@ -650,6 +659,19 @@ class ArrayUtilsAddTest extends AbstractLangTest {
         assertEquals("Index: 4, Length: 2", e.getMessage());
         e = assertIndexOutOfBoundsException(() -> ArrayUtils.add(new double[] { 2.3, 6.4 }, -1, 10.5));
         assertEquals("Index: -1, Length: 2", e.getMessage());
+    }
+
+    @Test
+    void testAddPreservesRuntimeComponentType() {
+        final Number[] values = new Integer[0];
+        final Number[] appended = ArrayUtils.add(values, 1);
+        assertEquals(Integer[].class, appended.getClass());
+        assertArrayEquals(new Integer[] { 1 }, appended);
+        assertThrows(ArrayStoreException.class, () -> ArrayUtils.add(values, 1.5));
+
+        final Number[] joined = ArrayUtils.addAll(values, new Number[] { 1, null });
+        assertEquals(Integer[].class, joined.getClass());
+        assertArrayEquals(new Integer[] { 1, null }, joined);
     }
 
     @Test

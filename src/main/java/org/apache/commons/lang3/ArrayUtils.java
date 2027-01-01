@@ -235,7 +235,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static boolean[] add(final boolean[] array, final boolean element) {
-        final boolean[] newArray = (boolean[]) copyArrayGrow1(array, Boolean.TYPE);
+        final boolean[] newArray = array == null ? new boolean[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -298,7 +298,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static byte[] add(final byte[] array, final byte element) {
-        final byte[] newArray = (byte[]) copyArrayGrow1(array, Byte.TYPE);
+        final byte[] newArray = array == null ? new byte[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -362,7 +362,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static char[] add(final char[] array, final char element) {
-        final char[] newArray = (char[]) copyArrayGrow1(array, Character.TYPE);
+        final char[] newArray = array == null ? new char[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -428,7 +428,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static double[] add(final double[] array, final double element) {
-        final double[] newArray = (double[]) copyArrayGrow1(array, Double.TYPE);
+        final double[] newArray = array == null ? new double[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -492,7 +492,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static float[] add(final float[] array, final float element) {
-        final float[] newArray = (float[]) copyArrayGrow1(array, Float.TYPE);
+        final float[] newArray = array == null ? new float[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -556,7 +556,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static int[] add(final int[] array, final int element) {
-        final int[] newArray = (int[]) copyArrayGrow1(array, Integer.TYPE);
+        final int[] newArray = array == null ? new int[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -656,7 +656,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static long[] add(final long[] array, final long element) {
-        final long[] newArray = (long[]) copyArrayGrow1(array, Long.TYPE);
+        final long[] newArray = array == null ? new long[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -752,7 +752,7 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static short[] add(final short[] array, final short element) {
-        final short[] newArray = (short[]) copyArrayGrow1(array, Short.TYPE);
+        final short[] newArray = array == null ? new short[1] : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -833,17 +833,10 @@ public class ArrayUtils {
      * @since 2.1
      */
     public static <T> T[] add(final T[] array, final T element) {
-        final Class<?> type;
-        if (array != null) {
-            type = array.getClass().getComponentType();
-        } else if (element != null) {
-            type = element.getClass();
-        } else {
+        if (array == null && element == null) {
             throw new IllegalArgumentException("Arguments cannot both be null");
         }
-        @SuppressWarnings("unchecked") // type must be T
-        final
-        T[] newArray = (T[]) copyArrayGrow1(array, type);
+        final T[] newArray = array == null ? newInstance(ObjectUtils.getClass(element), 1) : Arrays.copyOf(array, array.length + 1);
         newArray[newArray.length - 1] = element;
         return newArray;
     }
@@ -875,8 +868,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final boolean[] joinedArray = new boolean[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final boolean[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -908,8 +900,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final byte[] joinedArray = new byte[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final byte[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -941,8 +932,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final char[] joinedArray = new char[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final char[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -974,8 +964,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final double[] joinedArray = new double[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final double[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -1007,8 +996,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final float[] joinedArray = new float[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final float[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -1040,8 +1028,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final int[] joinedArray = new int[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final int[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -1073,8 +1060,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final long[] joinedArray = new long[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final long[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -1106,8 +1092,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final short[] joinedArray = new short[addExact(array1.length, array2)];
-        System.arraycopy(array1, 0, joinedArray, 0, array1.length);
+        final short[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         return joinedArray;
     }
@@ -1146,8 +1131,7 @@ public class ArrayUtils {
         if (array2 == null) {
             return clone(array1);
         }
-        final Class<T> type1 = getComponentType(array1);
-        final T[] joinedArray = arraycopy(array1, 0, 0, array1.length, () -> newInstance(type1, addExact(array1.length, array2)));
+        final T[] joinedArray = Arrays.copyOf(array1, addExact(array1.length, array2));
         try {
             System.arraycopy(array2, 0, joinedArray, array1.length, array2.length);
         } catch (final ArrayStoreException ase) {
@@ -1156,7 +1140,8 @@ public class ArrayUtils {
              * We do this here, rather than before the copy because: - it would be a wasted check most of the time - safer, in case check turns out to be too
              * strict
              */
-            final Class<?> type2 = array2.getClass().getComponentType();
+            final Class<T> type1 = getComponentType(array1);
+            final Class<T> type2 = getComponentType(array2);
             if (!type1.isAssignableFrom(type2)) {
                 throw new IllegalArgumentException("Cannot store " + type2.getName() + " in an array of " + type1.getName(), ase);
             }
@@ -2080,29 +2065,6 @@ public class ArrayUtils {
      */
     public static boolean containsAny(final Object[] array, final Object... objectsToFind) {
         return Streams.of(objectsToFind).anyMatch(e -> contains(array, e));
-    }
-
-    /**
-     * Copies the given array into an array with one additional element.
-     * The last value of the array is left to the default value.
-     *
-     * <p>
-     * A {@code null} array produces a one-element array of {@code newArrayComponentType}.
-     * </p>
-     *
-     * @param array The array to copy, may be {@code null}.
-     * @param newArrayComponentType If {@code array} is {@code null}, create a
-     * size 1 array of this type.
-     * @return A new array of size one greater than the input, or a one-element array if the input is {@code null}.
-     */
-    private static Object copyArrayGrow1(final Object array, final Class<?> newArrayComponentType) {
-        if (array != null) {
-            final int arrayLength = Array.getLength(array);
-            final Object newArray = Array.newInstance(array.getClass().getComponentType(), arrayLength + 1);
-            System.arraycopy(array, 0, newArray, 0, arrayLength);
-            return newArray;
-        }
-        return Array.newInstance(newArrayComponentType, 1);
     }
 
     /**
