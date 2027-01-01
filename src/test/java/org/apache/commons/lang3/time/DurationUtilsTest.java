@@ -27,14 +27,19 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.Temporal;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junitpioneer.jupiter.SetSystemProperty;
 import org.junitpioneer.jupiter.SetSystemProperty.SetSystemProperties;
@@ -43,6 +48,10 @@ import org.junitpioneer.jupiter.SetSystemProperty.SetSystemProperties;
  * Tests {@link DurationUtils}.
  */
 class DurationUtilsTest extends AbstractLangTest {
+
+    static Stream<Temporal> sinceStartInstants() {
+        return Stream.of(Instant.EPOCH.atOffset(ZoneOffset.ofHoursMinutes(5, 30)), Instant.EPOCH.atZone(ZoneId.of("Asia/Kolkata")));
+    }
 
     @Test
     void testAcceptMaxMillis() {
@@ -199,6 +208,16 @@ class DurationUtilsTest extends AbstractLangTest {
         assertTrue(DurationUtils.since(Instant.EPOCH).compareTo(Duration.ZERO) >= 0);
         assertTrue(DurationUtils.since(Instant.MIN).compareTo(Duration.ZERO) >= 0);
         assertTrue(DurationUtils.since(Instant.MAX).compareTo(Duration.ZERO) <= 0);
+    }
+
+    @ParameterizedTest
+    @MethodSource("sinceStartInstants")
+    void testSinceWithOffsetOrZone(final Temporal startInclusive) {
+        final Instant before = Instant.now();
+        final Instant end = Instant.EPOCH.plus(DurationUtils.since(startInclusive));
+        final Instant after = Instant.now();
+        assertFalse(end.isBefore(before));
+        assertFalse(end.isAfter(after));
     }
 
     @Test

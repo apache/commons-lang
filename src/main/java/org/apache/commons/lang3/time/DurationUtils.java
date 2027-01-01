@@ -195,12 +195,12 @@ public class DurationUtils {
     /**
      * Computes the Duration between a start instant and now.
      *
-     * @param startInclusive The start instant, inclusive, not null.
+     * @param startInclusive The inclusive start, convertible to an {@link Instant}, not null.
      * @return A {@link Duration}, not null.
      * @since 3.13.0
      */
     public static Duration since(final Temporal startInclusive) {
-        return Duration.between(startInclusive, Instant.now());
+        return Duration.between(Instant.from(startInclusive), Instant.now());
     }
 
     /**
