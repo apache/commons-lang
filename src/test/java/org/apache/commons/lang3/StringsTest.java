@@ -179,6 +179,10 @@ class StringsTest extends AbstractLangTest {
         assertFalse(strings.containsAny("abc", (CharSequence[]) null));
         assertFalse(strings.containsAny("abc"));
         assertFalse(strings.containsAny("abc", (CharSequence) null));
+        assertFalse(strings.containsAny("abc", "x", null, "yz"));
+        assertTrue(strings.containsAny("abc", ""));
+        assertEquals(!strings.isCaseSensitive(), strings.containsAny("abc", "BC"));
+        assertTrue(strings.containsAny("abc", "ab", "x", "yz"));
         assertTrue(strings.containsAny("abc", null, ""));
         assertTrue(strings.containsAny("abc", "x", null, new StringBuilder("bc")));
         assertEquals(!strings.isCaseSensitive(), strings.containsAny("abc", "x", "BC"));
