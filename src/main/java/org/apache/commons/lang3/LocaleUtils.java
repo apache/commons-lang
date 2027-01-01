@@ -343,17 +343,18 @@ public class LocaleUtils {
      * </p>
      *
      * @param str The String to parse as a Locale.
+     * @param allowDash Whether a dash is accepted as the separator when the String contains no underscore.
      * @return A Locale parsed from the given String.
      * @throws IllegalArgumentException Thrown if the given String cannot be parsed.
      * @see Locale
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Locale.html#special_cases_constructor">Locale special cases</a>
      */
-    private static Locale parseLocale(final String str) {
+    private static Locale parseLocale(final String str, final boolean allowDash) {
         if (isISO639LanguageCode(str)) {
             return new Locale(str);
         }
         final int limit = 3;
-        final char separator = str.indexOf(UNDERSCORE) != -1 ? UNDERSCORE : DASH;
+        final char separator = !allowDash || str.indexOf(UNDERSCORE) != -1 ? UNDERSCORE : DASH;
         final String[] segments = str.split(String.valueOf(separator), 3);
         final String language = segments[0];
         if (segments.length == 2) {
@@ -426,9 +427,14 @@ public class LocaleUtils {
      * @throws IllegalArgumentException Thrown if the string is an invalid format.
      * @see Locale#forLanguageTag(String)
      * @see Locale#getISOCountries()
+     * @see #toLocaleStrict(String)
      * @see <a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Locale.html#special_cases_constructor">Locale special cases</a>
      */
     public static Locale toLocale(final String str) {
+        return toLocale(str, true);
+    }
+
+    private static Locale toLocale(final String str, final boolean allowDash) {
         if (str == null) {
             // TODO Should this return the default locale?
             return null;
@@ -441,7 +447,7 @@ public class LocaleUtils {
             throw new IllegalArgumentException("Invalid locale format: " + str);
         }
         final char ch0 = str.charAt(0);
-        if (ch0 == UNDERSCORE || ch0 == DASH) {
+        if (ch0 == UNDERSCORE || allowDash && ch0 == DASH) {
             if (len < 3) {
                 throw new IllegalArgumentException("Invalid locale format: " + str);
             }
@@ -458,7 +464,44 @@ public class LocaleUtils {
             }
             return new Locale(StringUtils.EMPTY, str.substring(1, 3), str.substring(4));
         }
-        return parseLocale(str);
+        return parseLocale(str, allowDash);
+    }
+
+    /**
+     * Converts a String in the {@link Locale#toString()} form to a Locale, accepting only an underscore as the separator.
+     *
+     * <p>
+     * This method behaves like {@link #toLocale(String)}, except that it rejects strings that use a dash as the separator, such as the BCP 47 language
+     * tag {@code "en-GB"}. Use it to tell locale strings apart from language tags, or where the input must follow the POSIX locale form
+     * {@code language[_territory]}. Use {@link Locale#forLanguageTag(String)} to parse language tags.
+     * </p>
+     *
+     * <pre>
+     *   LocaleUtils.toLocaleStrict("")           = new Locale("", "")
+     *   LocaleUtils.toLocaleStrict("en")         = new Locale("en", "")
+     *   LocaleUtils.toLocaleStrict("en_GB")      = new Locale("en", "GB")
+     *   LocaleUtils.toLocaleStrict("en-GB")      = IllegalArgumentException
+     *   LocaleUtils.toLocaleStrict("en_001")     = new Locale("en", "001")
+     *   LocaleUtils.toLocaleStrict("en_GB_xxx")  = new Locale("en", "GB", "xxx")
+     *   LocaleUtils.toLocaleStrict("_GB")        = new Locale("", "GB")
+     *   LocaleUtils.toLocaleStrict("-GB")        = IllegalArgumentException
+     * </pre>
+     *
+     * <p>
+     * This method validates the input strictly. A nonempty language code must consist of two or three lowercase ASCII letters. A nonempty country code must
+     * consist of two uppercase ASCII letters or, when a language code is present, three ASCII digits representing a numeric area code. The separator must be
+     * an underscore. The length must be correct.
+     * </p>
+     *
+     * @param str The locale String to convert, null returns null.
+     * @return A Locale, null if null input.
+     * @throws IllegalArgumentException Thrown if the string is an invalid format.
+     * @see Locale#toString()
+     * @see #toLocale(String)
+     * @since 3.23.0
+     */
+    public static Locale toLocaleStrict(final String str) {
+        return toLocale(str, false);
     }
 
     /**
