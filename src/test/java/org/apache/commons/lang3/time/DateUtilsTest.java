@@ -145,6 +145,17 @@ class DateUtilsTest extends AbstractLangTest {
         BASE_DATE = cal.getTime();
     }
 
+    /**
+     * Creates a Gregorian calendar set to midnight on January 1, 1970 in GMT.
+     *
+     * @return A new calendar at the epoch.
+     */
+    private static GregorianCalendar newEpochCalendar() {
+        final GregorianCalendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.setTimeInMillis(0);
+        return calendar;
+    }
+
     private static Stream<Arguments> testToLocalDateTimeTimeZone() {
         // @formatter:off
         return Stream.of(
@@ -1056,6 +1067,92 @@ class DateUtilsTest extends AbstractLangTest {
     @Test
     void testIsSameLocalTime_CalNullNull() {
         assertNullPointerException(() -> DateUtils.isSameLocalTime(null, null));
+    }
+
+    /**
+     * Tests that matching local fields in different calendar classes do not suffice.
+     */
+    @Test
+    void testIsSameLocalTime_DifferentCalendarClass() {
+        final Calendar first = newEpochCalendar();
+        final Calendar second = new GregorianCalendar(TimeZones.GMT, Locale.US) {
+            private static final long serialVersionUID = 1L;
+        };
+        second.setTimeInMillis(first.getTimeInMillis());
+        assertFalse(DateUtils.isSameLocalTime(first, second));
+        assertFalse(DateUtils.isSameLocalTime(second, first));
+    }
+
+    /**
+     * Tests that both comparisons distinguish January 1 and October 1, 1970, which were both Thursdays.
+     */
+    @Test
+    void testIsSameLocalTime_DifferentDayOfYear() {
+        final Calendar january = newEpochCalendar();
+        final Calendar october = newEpochCalendar();
+        october.set(Calendar.MONTH, Calendar.OCTOBER);
+        assertFalse(DateUtils.isSameDay(january, october));
+        assertFalse(DateUtils.isSameLocalTime(january, october));
+    }
+
+    /**
+     * Tests that both local date comparisons distinguish the same year and day in different eras.
+     */
+    @Test
+    void testIsSameLocalTime_DifferentEra() {
+        final Calendar ad = newEpochCalendar();
+        final Calendar bc = newEpochCalendar();
+        bc.set(Calendar.ERA, GregorianCalendar.BC);
+        assertFalse(DateUtils.isSameDay(ad, bc));
+        assertFalse(DateUtils.isSameLocalTime(ad, bc));
+    }
+
+    /**
+     * Tests that a difference in a single field changes the local date or time.
+     *
+     * @param field The calendar field to increment.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { Calendar.MILLISECOND, Calendar.SECOND, Calendar.MINUTE, Calendar.HOUR_OF_DAY, Calendar.DAY_OF_YEAR, Calendar.YEAR })
+    void testIsSameLocalTime_DifferentField(final int field) {
+        final Calendar first = newEpochCalendar();
+        final Calendar second = newEpochCalendar();
+        second.add(field, 1);
+        assertFalse(DateUtils.isSameLocalTime(first, second));
+    }
+
+    /**
+     * Tests that an invalid date in either non-lenient calendar causes the comparison to fail.
+     *
+     * @param invalidFirst Whether the first calendar contains the invalid date.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testIsSameLocalTime_InvalidNonLenientCalendar(final boolean invalidFirst) {
+        final Calendar first = newEpochCalendar();
+        final Calendar second = newEpochCalendar();
+        final Calendar invalid = invalidFirst ? first : second;
+        invalid.setLenient(false);
+        invalid.set(1970, Calendar.FEBRUARY, 30);
+        assertIllegalArgumentException(() -> DateUtils.isSameLocalTime(first, second));
+    }
+
+    /**
+     * Tests that a lenient calendar normalizes February 30, 1970 to March 2 before comparison.
+     *
+     * @param lenientFirst Whether the first calendar is lenient.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void testIsSameLocalTime_LenientCalendar(final boolean lenientFirst) {
+        final Calendar first = newEpochCalendar();
+        final Calendar second = newEpochCalendar();
+        final Calendar lenient = lenientFirst ? first : second;
+        final Calendar nonLenient = lenientFirst ? second : first;
+        lenient.set(1970, Calendar.FEBRUARY, 30);
+        nonLenient.setLenient(false);
+        nonLenient.set(1970, Calendar.MARCH, 2);
+        assertTrue(DateUtils.isSameLocalTime(first, second));
     }
 
     /**

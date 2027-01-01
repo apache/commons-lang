@@ -1038,17 +1038,22 @@ public class DateUtils {
     }
 
     /**
-     * Tests whether two calendar objects represent the same local time.
+     * Tests whether two calendars represent the same local date and time.
      *
      * <p>
-     * This method compares the values of the fields of the two objects.
-     * In addition, both calendars must be the same of the same type.
+     * The calendars must have the same runtime class and matching values for the era, year, day of year, hour of day, minute, second, and millisecond.
      * </p>
      *
-     * @param cal1  The first calendar, not altered, not null.
-     * @param cal2  The second calendar, not altered, not null.
-     * @return true if they represent the same millisecond instant.
-     * @throws NullPointerException Thrown if either date is {@code null}.
+     * <p>
+     * The time zones may differ, so matching local dates and times can represent different instants.
+     * Use {@link #isSameInstant(Calendar, Calendar)} to compare instants.
+     * </p>
+     *
+     * @param cal1  The first calendar, not null.
+     * @param cal2  The second calendar, not null.
+     * @return {@code true} if both calendars have the same runtime class and matching local date and time fields.
+     * @throws NullPointerException Thrown if either calendar is {@code null}.
+     * @throws IllegalArgumentException Thrown if either calendar is non-lenient and contains invalid field values.
      * @since 2.1
      */
     public static boolean isSameLocalTime(final Calendar cal1, final Calendar cal2) {
