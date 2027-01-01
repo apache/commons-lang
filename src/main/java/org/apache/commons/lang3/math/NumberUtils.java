@@ -341,6 +341,12 @@ public class NumberUtils {
      * </p>
      *
      * <p>
+     * This method recognizes only {@code '.'} as the decimal separator, regardless of the default {@link java.util.Locale}.
+     * For example, {@code createNumber("123.4")} returns a {@link Float} and {@code createNumber("123,4")} throws a {@link NumberFormatException}.
+     * To parse numbers formatted for a specific locale, use {@link java.text.NumberFormat#getNumberInstance(java.util.Locale)}.
+     * </p>
+     *
+     * <p>
      * Integral values with a leading {@code 0} will be interpreted as octal; the returned number will be Integer, Long or BigDecimal as appropriate.
      * </p>
      *
@@ -583,6 +589,12 @@ public class NumberUtils {
      * </p>
      *
      * <p>
+     * This method recognizes only {@code '.'} as the decimal separator, regardless of the default {@link java.util.Locale}.
+     * For example, {@code isCreatable("123.4")} returns {@code true} and {@code isCreatable("123,4")} returns {@code false}.
+     * To parse numbers formatted for a specific locale, use {@link java.text.NumberFormat#getNumberInstance(java.util.Locale)}.
+     * </p>
+     *
+     * <p>
      * {@code null} and empty/blank {@link String} will return {@code false}.
      * </p>
      *
@@ -653,15 +665,25 @@ public class NumberUtils {
 
     /**
      * Tests whether the given String is a parsable number.
+     *
      * <p>
-     * Parsable numbers include those Strings understood by {@link Integer#parseInt(String)}, {@link Long#parseLong(String)}, {@link Float#parseFloat(String)}
-     * or {@link Double#parseDouble(String)}. This method can be used instead of catching {@link java.text.ParseException} when calling one of those methods.
+     * This method returns {@code true} if at least one of {@link Integer#parseInt(String)}, {@link Long#parseLong(String)}, {@link Float#parseFloat(String)},
+     * or {@link Double#parseDouble(String)} can parse the string. For example, {@code isParsable("1.5")} returns {@code true} because
+     * {@code Double.parseDouble("1.5")} succeeds. Calling {@code Integer.parseInt("1.5")} throws a {@link NumberFormatException}.
      * </p>
+     *
      * <p>
      * Scientific notation (for example, {@code "1.2e-5"}) and type suffixes (for example, {@code "2.0f"}, {@code "2.0d"}) are supported as they are valid for
      * {@link Float#parseFloat(String)} and {@link Double#parseDouble(String)} as are {@code "NaN"}, {@code "Infinity"}, {@code "+Infinity"}, and
      * {@code "-Infinity"}. Callers requiring finite-only validation should compose with {@link Double#isFinite(double)}.
      * </p>
+     *
+     * <p>
+     * This method recognizes only {@code '.'} as the decimal separator, regardless of the default {@link java.util.Locale}.
+     * For example, {@code isParsable("123.4")} returns {@code true} and {@code isParsable("123,4")} returns {@code false}.
+     * To parse numbers formatted for a specific locale, use {@link java.text.NumberFormat#getNumberInstance(java.util.Locale)}.
+     * </p>
+     *
      * <p>
      * {@code null} and empty String will return {@code false}.
      * </p>

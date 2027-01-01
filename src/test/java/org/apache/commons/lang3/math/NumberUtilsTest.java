@@ -43,6 +43,7 @@ import org.apache.commons.lang3.SystemUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junitpioneer.jupiter.DefaultLocale;
 
 /**
  * Tests {@link NumberUtils}.
@@ -1413,6 +1414,21 @@ class NumberUtilsTest extends AbstractLangTest {
         assertTrue(Float.isNaN(NumberUtils.max(aF)));
         final float[] bF = { Float.NaN, 1.2f, Float.NaN, 3.7f, 27.0f, 42.0f, Float.NaN };
         assertTrue(Float.isNaN(NumberUtils.max(bF)));
+    }
+
+    /**
+     * Tests that the decimal separator is independent of the default locale (LANG-674).
+     */
+    @Test
+    @DefaultLocale(language = "nl", country = "NL")
+    void testLang674DecimalSeparator() {
+        assertEquals(Float.valueOf("123.4"), NumberUtils.createNumber("123.4"));
+        assertTrue(NumberUtils.isCreatable("123.4"));
+        assertTrue(NumberUtils.isParsable("123.4"));
+
+        assertThrows(NumberFormatException.class, () -> NumberUtils.createNumber("123,4"));
+        assertFalse(NumberUtils.isCreatable("123,4"));
+        assertFalse(NumberUtils.isParsable("123,4"));
     }
 
     @Test
