@@ -258,6 +258,7 @@ The <action> type attribute can be add,update,fix,remove.
     <action issue="LANG-674"  type="fix" dev="ggregory" due-to="sachtayal, Gary Gregory">Document that NumberUtils.createNumber(String), isCreatable(String), and isParsable(String) accept only '.' as the decimal separator, regardless of the default locale (#1960).</action>
     <action                   type="fix" dev="ggregory" due-to="Prashanth, Gary Gregory">Reject negative bit positions and element counts in Conversion (#1957).</action>
     <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Fix FastDateParser selecting an incorrect time zone when a shorter time zone name matches the prefix of a longer name.</action>
+    <action                   type="fix" dev="ggregory" due-to="Gary Gregory">Remove the unmatched closing parenthesis from the output of StopWatch.Split.toString().</action>
     <!-- ADD -->
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add ExceptionUtils.getThrowableList(Throwable, Function&lt;? super Throwable, ? extends Throwable&gt;) to traverse exception chains using a custom function to find each cause.</action>
     <action                   type="add" dev="ggregory" due-to="Gary Gregory">Add support for 32-bit ARM, LoongArch, MIPS, IBM S/390, and SPARC processors to Processor and ArchUtils.</action>

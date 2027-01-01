@@ -536,6 +536,15 @@ class StopWatchTest extends AbstractLangTest {
         assertThrows(IllegalStateException.class, watch::unsplit);
     }
 
+    /**
+     * Tests that {@link StopWatch.Split#toString()} encloses the label and duration in square brackets.
+     */
+    @Test
+    void testSplitToString() {
+        final StopWatch.Split split = new StopWatch.Split("lap", Duration.ofSeconds(123));
+        assertEquals("Split [lap, PT2M3S]", split.toString());
+    }
+
     @Test
     void testSplitWithLabelGetStopInstant() {
       final StopWatch watch = StopWatch.createStarted();
