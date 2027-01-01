@@ -74,15 +74,23 @@ public interface DateParser {
     Date parse(String source) throws ParseException;
 
     /**
-     * Equivalent to DateFormat.parse(String, ParsePosition).
+     * Parses a date starting at the index specified by {@code pos}.
      *
-     * See {@link java.text.DateFormat#parse(String, ParsePosition)} for more information.
+     * <p>
+     * On success, this method returns the parsed date and sets the index to the position immediately after the parsed text.
+     * To require the entire remaining input to match, check that the result is non-{@code null} and {@code pos.getIndex() == source.length()}.
+     * </p>
      *
-     * @param source A {@link String}, part of which should be parsed.
-     * @param pos A {@link ParsePosition} object with index and error index information
-     * as described above.
-     * @return A {@link Date} parsed from the string. In case of error, returns null.
-     * @throws NullPointerException Thrown if text or pos is null.
+     * <p>
+     * On failure, this method returns {@code null} and sets the {@linkplain ParsePosition#getErrorIndex() error index} to indicate where parsing failed.
+     * The {@linkplain ParsePosition#getIndex() parse index} can advance even on failure.
+     * </p>
+     *
+     * @param source The text to parse.
+     * @param pos The starting position, updated during parsing.
+     * @return The parsed date, or {@code null} if parsing fails.
+     * @throws NullPointerException if {@code source} or {@code pos} is {@code null}.
+     * @see java.text.DateFormat#parse(String, ParsePosition)
      */
     Date parse(String source, ParsePosition pos);
 

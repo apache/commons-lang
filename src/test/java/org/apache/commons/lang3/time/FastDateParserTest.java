@@ -894,6 +894,20 @@ class FastDateParserTest extends AbstractLangTest {
         }
     }
 
+    /**
+     * Tests that a numeric field containing only whitespace fails even when the parse index reaches the end of the input.
+     *
+     * @param dpProvider The date parser factory.
+     */
+    @ParameterizedTest
+    @MethodSource(DATE_PARSER_PARAMETERS)
+    void testParseWhitespaceOnlyNumericField(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider) {
+        final DateParser parser = getInstance(dpProvider, "yyyy-MM-dd", TimeZones.GMT, Locale.US);
+        for (final String source : new String[] { "   ", "1970-01-   " }) {
+            assertParseFailure(parser, source, source.length());
+        }
+    }
+
     @ParameterizedTest
     @MethodSource(DATE_PARSER_PARAMETERS)
     void testParseZone(final TriFunction<String, TimeZone, Locale, DateParser> dpProvider)

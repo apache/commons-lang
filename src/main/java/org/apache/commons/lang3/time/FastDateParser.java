@@ -1293,14 +1293,12 @@ public class FastDateParser implements DateParser, Serializable {
     }
 
     /**
-     * This implementation updates the ParsePosition if the parse succeeds. However, it sets the error index to the position before the failed field unlike the
-     * method {@link java.text.SimpleDateFormat#parse(String, ParsePosition)} which sets the error index to after the failed field.
-     * <p>
-     * To determine if the parse has succeeded, the caller must check if the current parse position given by {@link ParsePosition#getIndex()} has been updated.
-     * If the input buffer has been fully parsed, then the index will point to just after the end of the input buffer.
-     * </p>
+     * {@inheritDoc}
      *
-     * @see org.apache.commons.lang3.time.DateParser#parse(String, java.text.ParsePosition)
+     * <p>
+     * For example, with the pattern {@code yyyy-MM-dd}, parsing {@code "1970-01-   "} from index zero skips the spaces while looking for the day.
+     * The method returns {@code null} with both the parse index and the error index equal to {@code source.length()}.
+     * </p>
      */
     @Override
     public Date parse(final String source, final ParsePosition pos) {
