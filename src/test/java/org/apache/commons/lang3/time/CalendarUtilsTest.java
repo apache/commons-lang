@@ -18,6 +18,7 @@
 package org.apache.commons.lang3.time;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,6 +29,7 @@ import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 
 import org.apache.commons.lang3.AbstractLangTest;
@@ -50,6 +52,24 @@ class CalendarUtilsTest extends AbstractLangTest {
     @Test
     void testGetMonth() {
         assertEquals(Calendar.getInstance().get(Calendar.MONTH), CalendarUtils.getInstance().getMonth());
+    }
+
+    /**
+     * Tests that a calendar without month display names yields null for both standalone styles.
+     */
+    @Test
+    void testGetMonthDisplayNamesMissing() {
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Map<String, Integer> getDisplayNames(final int field, final int style, final Locale locale) {
+                return null;
+            }
+        };
+        final CalendarUtils utils = new CalendarUtils(calendar, Locale.US);
+        assertNull(utils.getStandaloneLongMonthNames());
+        assertNull(utils.getStandaloneShortMonthNames());
     }
 
     @Test

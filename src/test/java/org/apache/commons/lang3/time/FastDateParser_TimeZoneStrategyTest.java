@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SimpleTimeZone;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -99,6 +100,20 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
      * @param zoneStrings The zone names supplied to the strategy.
      */
     private static void assertZoneName(final boolean iso8601Extended, final String zoneName, final TimeZone timeZone, final String[]... zoneStrings) {
+        assertZoneName(iso8601Extended, zoneName, timeZone, TimeZones.GMT, zoneStrings);
+    }
+
+    /**
+     * Checks the offset parsed into a GMT calendar using the given parser time zone.
+     *
+     * @param iso8601Extended Whether to accept extended ISO 8601 offsets.
+     * @param zoneName The complete name to parse.
+     * @param timeZone The expected time zone.
+     * @param parserZone The configured time zone of the parser.
+     * @param zoneStrings The zone names supplied to the strategy.
+     */
+    private static void assertZoneName(final boolean iso8601Extended, final String zoneName, final TimeZone timeZone, final TimeZone parserZone,
+            final String[]... zoneStrings) {
         final DateFormatSymbols symbols = new DateFormatSymbols(Locale.US);
         symbols.setZoneStrings(zoneStrings);
         final FastDateParser.TimeZoneStrategy strategy;
@@ -109,7 +124,7 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.US);
         calendar.clear();
         final ParsePosition position = new ParsePosition(0);
-        assertTrue(strategy.parse(new FastDateParser("z", TimeZones.GMT, Locale.US), calendar, zoneName, position, 0));
+        assertTrue(strategy.parse(new FastDateParser("z", parserZone, Locale.US), calendar, zoneName, position, 0));
         assertEquals(zoneName.length(), position.getIndex());
         assertEquals(-1, position.getErrorIndex());
         assertEquals(timeZone.getRawOffset(), calendar.get(Calendar.ZONE_OFFSET));
@@ -122,6 +137,24 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
 
     private String[][] getZoneStringsSorted(final Locale locale) {
         return ArraySorter.sort(DateFormatSymbols.getInstance(locale).getZoneStrings(), Comparator.comparing(array -> array[0]));
+    }
+
+    /**
+     * Tests that a shared short name uses the table offset when the caller's calendar has a different zone from the parser.
+     */
+    @Test
+    void testDifferentCalendarZone() {
+        final String name = "Example";
+        final TimeZone parserZone = new SimpleTimeZone(0, "Example/Parser") {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getDisplayName(final boolean daylight, final int style, final Locale locale) {
+                return name;
+            }
+        };
+        final TimeZone zone = TimeZone.getTimeZone("GMT+05:30");
+        assertZoneName(false, name, zone, parserZone, new String[] { zone.getID(), name, name, name, name });
     }
 
     @ParameterizedTest
@@ -312,6 +345,15 @@ class FastDateParser_TimeZoneStrategyTest extends AbstractLangTest {
         };
         assertZoneName(false, zoneName, timeZone, zoneStrings);
         assertZoneName(true, zoneName, timeZone, zoneStrings);
+    }
+
+    /**
+     * Tests that missing display names do not prevent parsing the remaining standard name.
+     */
+    @Test
+    void testNullZoneNames() {
+        final TimeZone zone = TimeZone.getTimeZone("GMT+05:30");
+        assertZoneName(false, "Example", zone, new String[] { zone.getID(), null, "Example", null, null });
     }
 
     /**

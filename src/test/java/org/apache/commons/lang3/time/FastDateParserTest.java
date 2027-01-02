@@ -406,13 +406,16 @@ class FastDateParserTest extends AbstractLangTest {
 
     @Test
     void testEquals() {
-        final DateParser parser1 = getInstance(YMD_SLASH);
-        final DateParser parser2 = getInstance(YMD_SLASH);
+        final DateParser parser1 = getInstance(null, YMD_SLASH, TimeZones.GMT, Locale.US);
+        final DateParser parser2 = getInstance(null, YMD_SLASH, TimeZones.GMT, Locale.US);
 
         assertEquals(parser1, parser2);
         assertEquals(parser1.hashCode(), parser2.hashCode());
 
         assertNotEquals(parser1, new Object());
+        assertNotEquals(parser1, getInstance(null, MDY_SLASH, TimeZones.GMT, Locale.US));
+        assertNotEquals(parser1, getInstance(null, YMD_SLASH, NEW_YORK, Locale.US));
+        assertNotEquals(parser1, getInstance(null, YMD_SLASH, TimeZones.GMT, Locale.UK));
     }
 
     @Test
@@ -784,6 +787,18 @@ class FastDateParserTest extends AbstractLangTest {
         assertEquals(cal.getTime(), fdf.parse("20030210153320989"));
     }
 
+    /**
+     * Tests the date and error offset returned by {@link FastDateParser#parseObject(String)}.
+     *
+     * @throws ParseException If parsing the valid date fails.
+     */
+    @Test
+    void testParseObject() throws ParseException {
+        final DateParser parser = getInstance(null, YMD_SLASH, TimeZones.GMT, Locale.US);
+        assertEquals(new Date(0), parser.parseObject("1970/01/01"));
+        assertEquals(5, assertThrows(ParseException.class, () -> parser.parseObject("1970/xx/01")).getErrorOffset());
+    }
+
     @Test
     void testParseOffset() {
         final DateParser parser = getInstance(YMD_SLASH);
@@ -1046,6 +1061,18 @@ class FastDateParserTest extends AbstractLangTest {
         assertEquals(REYKJAVIK, getInstance(yMdHmsSZ, REYKJAVIK).getTimeZone());
     }
 
+    /**
+     * Tests that the diagnostic string includes the parser configuration and the parsed pattern fields.
+     */
+    @Test
+    void testToStringAll() {
+        final String pattern = "yyyy MMM 'at' XXX z";
+        final String description = new FastDateParser(pattern, TimeZones.GMT, Locale.US).toStringAll();
+        assertTrue(description.contains("pattern=" + pattern));
+        assertTrue(description.contains("locale=" + Locale.US));
+        assertTrue(description.contains("formatField= at "));
+    }
+
     @Test
     void testToStringContainsName() {
         assertTrue(getInstance(YMD_SLASH).toString().startsWith("FastDate"));
@@ -1275,6 +1302,34 @@ class FastDateParserTest extends AbstractLangTest {
             assertThrows(ParseException.class, () -> sdf.parse(input));
             assertThrows(IllegalArgumentException.class, () -> parser.parse(input, pos, calendar));
         }
+    }
+
+    /**
+     * Tests that a parsed offset applies to a week date that falls in the previous calendar year.
+     *
+     * @param field The time zone pattern.
+     * @param offset The time zone offset to parse.
+     * @throws ParseException If either parser rejects the week date.
+     */
+    @ParameterizedTest
+    @CsvSource({ "XXX, +05:30", "Z, +0530", "z, GMT+05:30" })
+    void testWeekYearParsingTimeZoneOffset(final String field, final String offset) throws ParseException {
+        final String pattern = "YYYY-'W'ww-u HH:mm " + field;
+        final String input = "2020-W01-1 00:15 " + offset;
+        final Date expected = Date.from(Instant.parse("2019-12-29T18:45:00Z"));
+        final SimpleDateFormat reference = new SimpleDateFormat(pattern, Locale.UK);
+        reference.setTimeZone(TimeZones.GMT);
+        assertEquals(expected, reference.parse(input));
+        final DateParser parser = getInstance(null, pattern, TimeZones.GMT, Locale.UK);
+        assertEquals(expected, parser.parse(input));
+        final Calendar calendar = Calendar.getInstance(TimeZones.GMT, Locale.UK);
+        calendar.clear();
+        final ParsePosition position = new ParsePosition(0);
+        assertTrue(parser.parse(input, position, calendar));
+        assertEquals(input.length(), position.getIndex());
+        assertEquals(-1, position.getErrorIndex());
+        assertEquals("GMT+05:30", calendar.getTimeZone().getID());
+        assertEquals(expected, calendar.getTime());
     }
 
     /**

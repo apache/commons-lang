@@ -16,6 +16,8 @@
  */
 package org.apache.commons.lang3.time;
 
+import static org.apache.commons.lang3.LangAssertions.assertNullPointerException;
+import static org.apache.commons.lang3.time.TimeTestFixtures.FIXED_END;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -125,6 +127,26 @@ class DateFormatUtilsTest extends AbstractLangTest {
         assertEquals(buffer.toString(), DateFormatUtils.format(c, "yyyyMdH", Locale.US));
 
         assertEquals(buffer.toString(), DateFormatUtils.format(c.getTime(), "yyyyMdH", Locale.US));
+    }
+
+    /**
+     * Tests that formatting preserves milliseconds and honors both the supplied time zone and locale.
+     */
+    @Test
+    @DefaultLocale(language = "fr")
+    @DefaultTimeZone(TimeZones.GMT_ID)
+    void testFormatMillisTimeZoneLocale() {
+        final TimeZone zone = TimeZone.getTimeZone("GMT-05:00");
+        assertEquals("31 December 2024 19:00:00.456", DateFormatUtils.format(FIXED_END.toEpochMilli(), "dd MMMM yyyy HH:mm:ss.SSS", zone, Locale.US));
+    }
+
+    /**
+     * Tests that the overloads using the calendar's time zone reject a null calendar.
+     */
+    @Test
+    void testFormatNullCalendar() {
+        assertNullPointerException(() -> DateFormatUtils.format((Calendar) null, "yyyy"));
+        assertNullPointerException(() -> DateFormatUtils.format((Calendar) null, "yyyy", Locale.US));
     }
 
     @Test

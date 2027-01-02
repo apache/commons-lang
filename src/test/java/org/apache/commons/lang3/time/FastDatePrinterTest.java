@@ -20,11 +20,14 @@ import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentExcep
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.IOException;
 import java.io.Serializable;
+import java.io.Writer;
 import java.text.DateFormatSymbols;
 import java.text.FieldPosition;
 import java.text.ParseException;
@@ -209,13 +212,15 @@ class FastDatePrinterTest extends AbstractLangTest {
 
     @Test
     void testEquals() {
-        final DatePrinter printer1 = getInstance(YYYY_MM_DD);
-        final DatePrinter printer2 = getInstance(YYYY_MM_DD);
+        final DatePrinter printer1 = getInstance(YYYY_MM_DD, TimeZones.GMT, Locale.US);
+        final DatePrinter printer2 = getInstance(YYYY_MM_DD, TimeZones.GMT, Locale.US);
 
         assertEquals(printer1, printer2);
         assertEquals(printer1.hashCode(), printer2.hashCode());
 
         assertNotEquals(printer1, new Object());
+        assertNotEquals(printer1, getInstance(YYYY_MM_DD, NEW_YORK, Locale.US));
+        assertNotEquals(printer1, getInstance(YYYY_MM_DD, TimeZones.GMT, Locale.UK));
     }
 
     /**
@@ -341,6 +346,58 @@ class FastDatePrinterTest extends AbstractLangTest {
         assertEquals(Calendar.FRIDAY, calendar.get(Calendar.DAY_OF_WEEK));
         final DatePrinter printer = getInstance("YYYY-'W'ww-u", TimeZones.getTimeZone(timeZoneId), Locale.US);
         assertCalendarFormat(expected, printer, calendar);
+    }
+
+    /**
+     * Tests that formatting propagates the original exception from the output writer.
+     */
+    @Test
+    void testFormatIOException() {
+        final IOException failure = new IOException();
+        final Writer writer = new Writer() {
+            @Override
+            public void close() {
+                // No resources to release.
+            }
+
+            @Override
+            public void flush() {
+                // No buffered data.
+            }
+
+            @Override
+            public void write(final char[] chars, final int offset, final int length) throws IOException {
+                throw failure;
+            }
+        };
+        final DatePrinter printer = getInstance(YYYY_MM_DD, TimeZones.GMT, Locale.US);
+        assertSame(failure, assertThrows(IOException.class, () -> printer.format(0L, writer)));
+    }
+
+    /**
+     * Tests that unsupported objects are rejected without modifying the destination.
+     */
+    @Test
+    void testFormatUnsupportedObject() {
+        final DatePrinter printer = getInstance(YYYY_MM_DD, TimeZones.GMT, Locale.US);
+        for (final Object value : new Object[] { null, Integer.valueOf(1) }) {
+            final StringBuffer buffer = new StringBuffer("prefix");
+            assertIllegalArgumentException(() -> printer.format(value, buffer, new FieldPosition(0)));
+            assertEquals("prefix", buffer.toString());
+        }
+    }
+
+    /**
+     * Tests zero padding for a year with more than four digits.
+     *
+     * @throws ReflectiveOperationException If a legacy formatting overload cannot be invoked.
+     */
+    @Test
+    void testHighYearPadding() throws ReflectiveOperationException {
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        calendar.set(12345, Calendar.JANUARY, 1);
+        assertCalendarFormat("0012345", getInstance("yyyyyyy", TimeZones.GMT, Locale.US), calendar);
     }
 
     @Test

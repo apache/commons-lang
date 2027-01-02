@@ -30,6 +30,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.time.Duration;
 import java.util.Calendar;
+import java.util.Locale;
 import java.util.TimeZone;
 
 import org.apache.commons.lang3.AbstractLangTest;
@@ -270,6 +271,7 @@ class DurationFormatUtilsTest extends AbstractLangTest {
         assertEquals("0000", DurationFormatUtils.formatDuration(duration, "SSSS"));
         assertEquals("0000", DurationFormatUtils.formatDuration(duration, "yyyy"));
         assertEquals("0000", DurationFormatUtils.formatDuration(duration, "yyMM"));
+        assertEquals("01::02", DurationFormatUtils.formatDuration(Duration.ofSeconds(62).toMillis(), "mm::ss"));
 
         duration = 60 * 1000;
         assertEquals("0", DurationFormatUtils.formatDuration(duration, "y"));
@@ -281,16 +283,15 @@ class DurationFormatUtilsTest extends AbstractLangTest {
         assertEquals("60000", DurationFormatUtils.formatDuration(duration, "S"));
         assertEquals("01:00", DurationFormatUtils.formatDuration(duration, "mm:ss"));
 
-        final Calendar base = Calendar.getInstance();
+        // Use Gregorian dates in GMT so each day contributes exactly 24 hours.
+        final Calendar base = Calendar.getInstance(TimeZones.GMT, Locale.US);
         base.set(2000, Calendar.JANUARY, 1, 0, 0, 0);
         base.set(Calendar.MILLISECOND, 0);
 
-        final Calendar cal = Calendar.getInstance();
+        final Calendar cal = Calendar.getInstance(TimeZones.GMT, Locale.US);
         cal.set(2003, Calendar.FEBRUARY, 1, 0, 0, 0);
         cal.set(Calendar.MILLISECOND, 0);
-        duration = cal.getTime().getTime() - base.getTime().getTime(); // duration from 2000-01-01 to cal
-        // don't use 1970 in test as time zones were less reliable in 1970 than now
-        // remember that duration formatting ignores time zones, working on strict hour lengths
+        duration = cal.getTimeInMillis() - base.getTimeInMillis();
         final int days = 366 + 365 + 365 + 31;
         assertEquals("0 0 " + days, DurationFormatUtils.formatDuration(duration, "y M d"));
     }
@@ -377,6 +378,9 @@ class DurationFormatUtilsTest extends AbstractLangTest {
 
     @Test
     void testFormatDurationWords() {
+        final long oneHour = Duration.ofHours(1).toMillis();
+        assertEquals("1 hour", DurationFormatUtils.formatDurationWords(oneHour, true, true));
+        assertEquals("0 days 1 hour", DurationFormatUtils.formatDurationWords(oneHour, false, true));
         String text;
 
         text = DurationFormatUtils.formatDurationWords(50 * 1000, true, false);
@@ -778,6 +782,7 @@ class DurationFormatUtilsTest extends AbstractLangTest {
     @Test
     void testLANG1827UnmatchedQuote() {
         assertIllegalArgumentException(() -> DurationFormatUtils.lexx("'unmatched"));
+        assertIllegalArgumentException(() -> DurationFormatUtils.formatDuration(0, "mm'"));
     }
 
     @Test

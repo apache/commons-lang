@@ -19,6 +19,7 @@ package org.apache.commons.lang3.time;
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.apache.commons.lang3.AbstractLangTest;
@@ -28,6 +29,19 @@ import org.junit.jupiter.api.Test;
  * Tests for GmtTimeZone
  */
 class GmtTimeZoneTest extends AbstractLangTest {
+
+    /**
+     * Tests that equality distinguishes different offsets and the two IDs for zero offset.
+     */
+    @Test
+    void testEquals() {
+        final GmtTimeZone positiveZero = new GmtTimeZone(false, 0, 0);
+        final GmtTimeZone negativeZero = new GmtTimeZone(true, 0, 0);
+        assertEquals(positiveZero, new GmtTimeZone(false, 0, 0));
+        assertNotEquals(positiveZero, new GmtTimeZone(false, 0, 1));
+        assertEquals(positiveZero.getRawOffset(), negativeZero.getRawOffset());
+        assertNotEquals(positiveZero, negativeZero);
+    }
 
     @Test
     void testGetID() {

@@ -16,6 +16,9 @@
  */
 package org.apache.commons.lang3.time;
 
+import static org.apache.commons.lang3.time.TimeTestFixtures.BEFORE_EPOCH;
+import static org.apache.commons.lang3.time.TimeTestFixtures.FIXED_END;
+import static org.apache.commons.lang3.time.TimeTestFixtures.withClock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -31,9 +34,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.apache.commons.lang3.ThreadUtils;
+import org.apache.commons.lang3.function.FailableBiConsumer;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -48,6 +53,47 @@ class StopWatchTest extends AbstractLangTest {
     private static final String MESSAGE = "Baking cookies";
     private static final String ZERO_HOURS_PREFIX = "00:";
     private static final String ZERO_TIME_ELAPSED = "00:00:00.000";
+
+    /**
+     * Checks that an operation preserves the accumulated time and split history and suspends the watch after the callback.
+     *
+     * @param operation The operation to invoke on the running watch.
+     * @throws Throwable If the operation fails.
+     */
+    private void assertAlreadyRunning(final FailableBiConsumer<StopWatch, Supplier<Instant>, Throwable> operation) throws Throwable {
+        final StopWatch watch = createMockStopWatch(TimeUnit.HOURS.toNanos(1));
+        watch.resume();
+        final Instant start = watch.getStartInstant();
+        final StopWatch.Split first = watch.getSplits().get(0);
+        operation.accept(watch, () -> {
+            watch.split("during");
+            return watch.getStartInstant();
+        });
+        assertTrue(watch.isSuspended());
+        assertEquals(start, watch.getStartInstant());
+        assertEquals(2, watch.getSplits().size());
+        assertEquals(first, watch.getSplits().get(0));
+        assertEquals("during", watch.getSplits().get(1).getLabel());
+        assertTrue(watch.getSplitDuration().compareTo(first.getDuration()) >= 0);
+        assertTrue(watch.getDuration().compareTo(watch.getSplitDuration()) >= 0);
+    }
+
+    /**
+     * Checks that a rejected split preserves the recorded times and split history.
+     *
+     * @param watch A suspended or stopped watch with a recorded split.
+     */
+    private static void assertRejectedSplit(final StopWatch watch) {
+        final Instant stop = watch.getStopInstant();
+        final Duration elapsed = watch.getDuration();
+        final Duration split = watch.getSplitDuration();
+        final List<StopWatch.Split> splits = new ArrayList<>(watch.getSplits());
+        assertThrows(IllegalStateException.class, () -> watch.split("rejected"));
+        assertEquals(stop, watch.getStopInstant());
+        assertEquals(elapsed, watch.getDuration());
+        assertEquals(split, watch.getSplitDuration());
+        assertEquals(splits, watch.getSplits());
+    }
 
     private void assertResetAndStartClearsPreviousStopState(final StopWatch watch) {
         assertNotNull(watch.getStopInstant());
@@ -107,6 +153,19 @@ class StopWatchTest extends AbstractLangTest {
      */
     private void sleepPlus1(final Duration duration) throws InterruptedException {
         ThreadUtils.sleep(duration.plusMillis(1));
+    }
+
+    /**
+     * Tests all four timing operations on an already running watch.
+     *
+     * @throws Throwable If a timing operation fails.
+     */
+    @Test
+    void testAlreadyRunning() throws Throwable {
+        assertAlreadyRunning((watch, callback) -> assertEquals(watch.getStartInstant(), watch.get(callback)));
+        assertAlreadyRunning((watch, callback) -> assertEquals(watch.getStartInstant(), watch.getT(callback::get)));
+        assertAlreadyRunning((watch, callback) -> watch.run(callback::get));
+        assertAlreadyRunning((watch, callback) -> watch.runT(callback::get));
     }
 
     /**
@@ -543,6 +602,28 @@ class StopWatchTest extends AbstractLangTest {
     void testSplitToString() {
         final StopWatch.Split split = new StopWatch.Split("lap", Duration.ofSeconds(123));
         assertEquals("Split [lap, PT2M3S]", split.toString());
+    }
+
+    /**
+     * Tests that a rejected labeled split preserves the watch state and any previous split.
+     */
+    @Test
+    void testSplitWithLabelBadStates() {
+        final StopWatch watch = new StopWatch();
+        assertThrows(IllegalStateException.class, () -> watch.split("unstarted"));
+        assertTrue(watch.getSplits().isEmpty());
+        assertThrows(IllegalStateException.class, watch::getStartInstant);
+        withClock(BEFORE_EPOCH, now -> {
+            watch.start();
+            watch.split("first");
+            watch.suspend();
+            now.set(FIXED_END);
+            assertRejectedSplit(watch);
+            assertTrue(watch.isSuspended());
+            watch.stop();
+            assertRejectedSplit(watch);
+            assertTrue(watch.isStopped());
+        });
     }
 
     @Test

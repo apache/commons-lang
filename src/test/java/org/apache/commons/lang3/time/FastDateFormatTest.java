@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.text.DateFormat;
@@ -410,6 +411,19 @@ class FastDateFormatTest extends AbstractLangTest {
     void testLang954() {
         final String pattern = "yyyy-MM-dd'T'";
         FastDateFormat.getInstance(pattern);
+    }
+
+    /**
+     * Tests the length estimate for numeric patterns, including a single year letter that expands to four digits.
+     */
+    @Test
+    void testMaxLengthEstimate() {
+        final String pattern = "yyyy-MM-dd";
+        assertEquals(pattern.length(), FastDateFormat.getInstance(pattern, TimeZones.GMT, Locale.US).getMaxLengthEstimate());
+        for (final String shortYearPattern : new String[] { "y-MM-dd", "y-MM-dd HH:mm:ss" }) {
+            final FastDateFormat format = FastDateFormat.getInstance(shortYearPattern, TimeZones.GMT, Locale.US);
+            assertTrue(format.getMaxLengthEstimate() >= format.format(0L).length(), shortYearPattern);
+        }
     }
 
     /**
