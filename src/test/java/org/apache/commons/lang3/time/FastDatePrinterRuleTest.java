@@ -18,9 +18,14 @@ package org.apache.commons.lang3.time;
 
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Calendar;
 import java.util.Locale;
+import java.util.SimpleTimeZone;
+import java.util.TimeZone;
 
 import org.apache.commons.lang3.AbstractLangTest;
 import org.junit.jupiter.api.Test;
@@ -58,5 +63,24 @@ class FastDatePrinterRuleTest extends AbstractLangTest {
         assertEquals("1 01 001", printer.format(0L));
         assertIllegalArgumentException(() -> printer.selectNumberRule(Calendar.DAY_OF_MONTH, 0));
         assertIllegalArgumentException(() -> printer.selectNumberRule(Calendar.DAY_OF_MONTH, -1));
+    }
+
+    /**
+     * Tests that display keys compare time zones and locales by value and distinguish name styles and daylight saving time.
+     */
+    @Test
+    void testTimeZoneDisplayKeyEquals() {
+        // TimeZones.GMT returns itself from clone(), so use a zone that produces a distinct copy.
+        final SimpleTimeZone zone = new SimpleTimeZone(0, TimeZones.GMT_ID);
+        final Object key = FastDatePrinter.getTimeZoneDisplayKey(zone, false, TimeZone.SHORT, Locale.US);
+        final Object equivalent = FastDatePrinter.getTimeZoneDisplayKey((TimeZone) zone.clone(), false, TimeZone.SHORT, (Locale) Locale.US.clone());
+        assertTrue(key.equals(key));
+        assertEquals(key, equivalent);
+        assertEquals(key.hashCode(), equivalent.hashCode());
+        assertFalse(key.equals(null));
+        assertNotEquals(key, zone);
+        // Different styles have different hash codes, so a cache lookup can bypass equals().
+        assertNotEquals(key, FastDatePrinter.getTimeZoneDisplayKey(zone, false, TimeZone.LONG, Locale.US));
+        assertNotEquals(key, FastDatePrinter.getTimeZoneDisplayKey(zone, true, TimeZone.SHORT, Locale.US));
     }
 }
