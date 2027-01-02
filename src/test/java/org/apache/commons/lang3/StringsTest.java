@@ -78,6 +78,18 @@ class StringsTest extends AbstractLangTest {
         assertComparisonSettings(Strings.CI, true, true);
     }
 
+    @Test
+    void testCaseInsensitiveEndsWithAny() {
+        assertFalse(Strings.CI.endsWithAny(null, "bc"));
+        assertFalse(Strings.CI.endsWithAny("", ""));
+        assertFalse(Strings.CI.endsWithAny("abc", (CharSequence[]) null));
+        assertFalse(Strings.CI.endsWithAny("abc"));
+        assertFalse(Strings.CI.endsWithAny("abc", null, "ab"));
+        assertTrue(Strings.CI.endsWithAny("abc", ""));
+        assertTrue(Strings.CI.endsWithAny("abc", "x", null, "bc", "y"));
+        assertTrue(Strings.CI.endsWithAny("abc", "x", "BC"));
+    }
+
     /**
      * For an empty search the case-insensitive {@code indexOf} returned {@code startPos} unchanged once it reached
      * {@code str.length() + 1}, so a start position one past the end yielded an index beyond the string instead of
