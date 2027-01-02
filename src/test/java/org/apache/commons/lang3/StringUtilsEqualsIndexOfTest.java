@@ -940,4 +940,33 @@ class StringUtilsEqualsIndexOfTest extends AbstractLangTest {
         final String terminatedStr = str + "\n";
         assertEquals(str, terminatedStr.substring(0, StringUtils.ordinalIndexOf(terminatedStr, "\n", 5)));
     }
+
+    @Test
+    void testLastIndexOfAnyBut_CharSequenceCharArray() {
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null, 'a'));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("", 'a'));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("abc", (char[]) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("abc", new char[0]));
+        assertEquals(9, StringUtils.lastIndexOfAnyBut("zzabyycdxx", new char[] {'z', 'a'}));
+        assertEquals(2, StringUtils.lastIndexOfAnyBut("aba", new char[] {'z'}));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("aba", new char[] {'a', 'b'}));
+        assertEquals(2, StringUtils.lastIndexOfAnyBut("abcdd", new char[] {'b', 'd'}));
+    }
+
+    @Test
+    void testLastIndexOfAnyBut_CharSequenceCharSequence() {
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut(null, "ab"));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("abc", (CharSequence) null));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("abc", ""));
+        assertEquals(9, StringUtils.lastIndexOfAnyBut("zzabyycdxx", "za"));
+        assertEquals(-1, StringUtils.lastIndexOfAnyBut("aba", "ab"));
+    }
+
+    @Test
+    void testLastIndexOfAnyBut_SurrogatePairs() {
+        final String grin = "\uD83D\uDE00";
+        // a trailing supplementary character not in the set is the answer, and its index is the start of the pair
+        assertEquals(2, StringUtils.lastIndexOfAnyBut("ab" + grin, "ab"));
+        assertEquals(0, StringUtils.lastIndexOfAnyBut("x" + grin, grin));
+    }
 }
