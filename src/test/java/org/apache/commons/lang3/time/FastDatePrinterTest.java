@@ -127,7 +127,7 @@ class FastDatePrinterTest extends AbstractLangTest {
     }
 
     private static Calendar initializeCalendar(final TimeZone tz) {
-        final Calendar cal = Calendar.getInstance(tz);
+        final Calendar cal = Calendar.getInstance(tz, Locale.US);
         cal.set(Calendar.YEAR, 2001);
         cal.set(Calendar.MONTH, 1); // not daylight savings
         cal.set(Calendar.DAY_OF_MONTH, 4);
@@ -210,6 +210,20 @@ class FastDatePrinterTest extends AbstractLangTest {
 
         final long epoch = date.getTime();
         assertEquals(expected, format.format(epoch, sb).toString());
+    }
+
+    /**
+     * Tests that the legacy applyRules method appends to and returns the supplied buffer.
+     *
+     * @throws ReflectiveOperationException If the legacy method cannot be invoked.
+     */
+    @Test
+    void testApplyRules() throws ReflectiveOperationException {
+        final DatePrinter printer = getInstance("yyyy-MM-dd HH:mm:ss.SSS", TimeZones.GMT, Locale.US);
+        final Calendar calendar = initializeCalendar(TimeZones.GMT);
+        final StringBuffer buffer = new StringBuffer("prefix:");
+        assertSame(buffer, printer.getClass().getDeclaredMethod("applyRules", Calendar.class, StringBuffer.class).invoke(printer, calendar, buffer));
+        assertEquals("prefix:2001-02-04 12:08:56.235", buffer.toString());
     }
 
     @Test
