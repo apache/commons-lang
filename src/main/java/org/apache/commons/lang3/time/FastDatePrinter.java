@@ -1129,7 +1129,7 @@ public class FastDatePrinter implements DatePrinter, Serializable {
      * @return The textual name of the time zone.
      */
     static String getTimeZoneDisplay(final TimeZone tz, final boolean daylight, final int style, final Locale locale) {
-        final TimeZoneDisplayKey key = getTimeZoneDisplayKey(tz, daylight, style, locale);
+        final TimeZoneDisplayKey key = newTimeZoneDisplayKey(tz, daylight, style, locale);
         // Bound the cache: it is static and process-lifetime, and custom time zone IDs give the
         // key unbounded cardinality, which would otherwise pin memory forever.
         if (timeZoneDisplayCache.size() >= AbstractFormatCache.MAX_CACHE_SIZE && !timeZoneDisplayCache.containsKey(key)) {
@@ -1140,7 +1140,7 @@ public class FastDatePrinter implements DatePrinter, Serializable {
     }
 
     /**
-     * Gets the cache key for a time zone display name.
+     * Creates a cache key for a time zone display name.
      *
      * @param tz The time zone.
      * @param daylight Whether to use the daylight saving time name.
@@ -1148,7 +1148,7 @@ public class FastDatePrinter implements DatePrinter, Serializable {
      * @param locale The locale, or {@code null} to use the default locale.
      * @return A new cache key.
      */
-    static TimeZoneDisplayKey getTimeZoneDisplayKey(final TimeZone tz, final boolean daylight, final int style, final Locale locale) {
+    static TimeZoneDisplayKey newTimeZoneDisplayKey(final TimeZone tz, final boolean daylight, final int style, final Locale locale) {
         return new TimeZoneDisplayKey(tz, daylight, style, locale);
     }
 

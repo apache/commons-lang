@@ -18,6 +18,7 @@ package org.apache.commons.lang3.time;
 
 import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -497,6 +498,30 @@ class FastDateFormatTest extends AbstractLangTest {
                 AbstractFormatCache.getPatternForStyle(null, style, null));
         assertEquals(((SimpleDateFormat) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.FRANCE)).toPattern(),
                 AbstractFormatCache.getPatternForStyle(style, style, null));
+    }
+
+    /**
+     * Tests that pattern keys compare the date style, time style, and locale by value.
+     */
+    @Test
+    void testPatternKeyEquals() {
+        final Object key = AbstractFormatCache.newPatternKey(DateFormat.SHORT, DateFormat.LONG, Locale.US);
+        final Object equivalent = AbstractFormatCache.newPatternKey(DateFormat.SHORT, DateFormat.LONG, (Locale) Locale.US.clone());
+        assertTrue(key.equals(key));
+        assertEquals(key, equivalent);
+        assertEquals(key.hashCode(), equivalent.hashCode());
+        assertFalse(key.equals(null));
+        assertNotEquals(key, Locale.US);
+        assertNotEquals(key, AbstractFormatCache.newPatternKey(DateFormat.FULL, DateFormat.LONG, Locale.US));
+        assertNotEquals(key, AbstractFormatCache.newPatternKey(DateFormat.SHORT, DateFormat.FULL, Locale.US));
+        assertNotEquals(key, AbstractFormatCache.newPatternKey(DateFormat.SHORT, DateFormat.LONG, Locale.UK));
+        assertNotEquals(key, AbstractFormatCache.newPatternKey(null, DateFormat.LONG, Locale.US));
+        assertNotEquals(key, AbstractFormatCache.newPatternKey(DateFormat.SHORT, null, Locale.US));
+
+        // An omitted style and DateFormat.FULL (zero) contribute the same hash code.
+        final Object full = AbstractFormatCache.newPatternKey(DateFormat.FULL, DateFormat.FULL, Locale.US);
+        assertNotEquals(full, AbstractFormatCache.newPatternKey(null, DateFormat.FULL, Locale.US));
+        assertNotEquals(full, AbstractFormatCache.newPatternKey(DateFormat.FULL, null, Locale.US));
     }
 
     @Test

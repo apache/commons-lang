@@ -109,7 +109,7 @@ abstract class AbstractFormatCache<F extends Format> {
     // package protected, for access from test code; do not make public or protected
     static String getPatternForStyle(final Integer dateStyle, final Integer timeStyle, final Locale locale) {
         final Locale safeLocale = LocaleUtils.toLocale(locale);
-        final ArrayKey key = new ArrayKey(dateStyle, timeStyle, safeLocale);
+        final ArrayKey key = newPatternKey(dateStyle, timeStyle, safeLocale);
         return dateTimeInstanceCache.computeIfAbsent(key, k -> {
             try {
                 final DateFormat formatter;
@@ -125,6 +125,18 @@ abstract class AbstractFormatCache<F extends Format> {
                 throw new IllegalArgumentException("No date time pattern for locale: " + safeLocale);
             }
         });
+    }
+
+    /**
+     * Creates a cache key for a localized date and time pattern.
+     *
+     * @param dateStyle The date style, or {@code null} to omit the date.
+     * @param timeStyle The time style, or {@code null} to omit the time.
+     * @param locale The resolved locale for the pattern.
+     * @return A new cache key.
+     */
+    static ArrayKey newPatternKey(final Integer dateStyle, final Integer timeStyle, final Locale locale) {
+        return new ArrayKey(dateStyle, timeStyle, locale);
     }
 
     private final ConcurrentMap<ArrayKey, F> instanceCache = new ConcurrentHashMap<>(7);

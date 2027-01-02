@@ -72,15 +72,15 @@ class FastDatePrinterRuleTest extends AbstractLangTest {
     void testTimeZoneDisplayKeyEquals() {
         // TimeZones.GMT returns itself from clone(), so use a zone that produces a distinct copy.
         final SimpleTimeZone zone = new SimpleTimeZone(0, TimeZones.GMT_ID);
-        final Object key = FastDatePrinter.getTimeZoneDisplayKey(zone, false, TimeZone.SHORT, Locale.US);
-        final Object equivalent = FastDatePrinter.getTimeZoneDisplayKey((TimeZone) zone.clone(), false, TimeZone.SHORT, (Locale) Locale.US.clone());
+        final Object key = FastDatePrinter.newTimeZoneDisplayKey(zone, false, TimeZone.SHORT, Locale.US);
+        final Object equivalent = FastDatePrinter.newTimeZoneDisplayKey((TimeZone) zone.clone(), false, TimeZone.SHORT, (Locale) Locale.US.clone());
         assertTrue(key.equals(key));
         assertEquals(key, equivalent);
         assertEquals(key.hashCode(), equivalent.hashCode());
         assertFalse(key.equals(null));
         assertNotEquals(key, zone);
         // Different styles have different hash codes, so a cache lookup can bypass equals().
-        assertNotEquals(key, FastDatePrinter.getTimeZoneDisplayKey(zone, false, TimeZone.LONG, Locale.US));
-        assertNotEquals(key, FastDatePrinter.getTimeZoneDisplayKey(zone, true, TimeZone.SHORT, Locale.US));
+        assertNotEquals(key, FastDatePrinter.newTimeZoneDisplayKey(zone, false, TimeZone.LONG, Locale.US));
+        assertNotEquals(key, FastDatePrinter.newTimeZoneDisplayKey(zone, true, TimeZone.SHORT, Locale.US));
     }
 }
