@@ -27,6 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.io.Serializable;
 import java.lang.reflect.Constructor;
@@ -64,6 +67,7 @@ import org.junitpioneer.jupiter.ReadsDefaultLocale;
 import org.junitpioneer.jupiter.ReadsDefaultTimeZone;
 import org.junitpioneer.jupiter.cartesian.ArgumentSets;
 import org.junitpioneer.jupiter.cartesian.CartesianTest;
+import org.mockito.MockedStatic;
 import org.opentest4j.AssertionFailedError;
 
 /**
@@ -368,6 +372,51 @@ class FastDateParserTest extends AbstractLangTest {
         assertEquals(cal.getTime(), K.parse("2010-08-01 0 PM 33:20"));
         assertEquals(cal.getTime(), k.parse("2010-08-01 12:33:20"));
         assertEquals(cal.getTime(), H.parse("2010-08-01 12:33:20"));
+    }
+
+    /**
+     * Tests that extra day periods are consumed without setting or replacing {@link Calendar#AM_PM} (LANG-1669).
+     *
+     * @param pattern The day period pattern.
+     * @param input The text to parse.
+     * @param expected The expected AM or PM value, or {@code null} if the field should remain unset.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "a, noon,",
+        "a, evening,",
+        "a a, AM noon, " + Calendar.AM,
+        "a a, PM noon, " + Calendar.PM,
+        "a a, AM evening, " + Calendar.AM,
+        "a a, PM evening, " + Calendar.PM
+    })
+    void testAmPmIgnoresExtraDayPeriod(final String pattern, final String input, final Integer expected) {
+        final Locale locale = Locale.forLanguageTag("en-US-x-period");
+        final Map<String, Integer> names = new HashMap<>();
+        names.put("AM", Calendar.AM);
+        names.put("PM", Calendar.PM);
+        names.put("noon", 2);
+        names.put("evening", 3);
+        final Calendar definingCalendar = mock(Calendar.class);
+        when(definingCalendar.getDisplayNames(Calendar.AM_PM, Calendar.ALL_STYLES, locale)).thenReturn(names);
+        final DateParser parser;
+        try (MockedStatic<Calendar> calendars = mockStatic(Calendar.class)) {
+            calendars.when(() -> Calendar.getInstance(TimeZones.GMT, locale)).thenReturn(definingCalendar);
+            parser = getInstance(null, pattern, TimeZones.GMT, locale);
+        }
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, locale);
+        calendar.clear();
+        calendar.setLenient(false);
+        final ParsePosition position = new ParsePosition(0);
+        assertTrue(parser.parse(input, position, calendar));
+        assertEquals(input.length(), position.getIndex());
+        assertEquals(-1, position.getErrorIndex());
+        if (expected == null) {
+            assertFalse(calendar.isSet(Calendar.AM_PM));
+        } else {
+            assertTrue(calendar.isSet(Calendar.AM_PM));
+            assertEquals(expected.intValue(), calendar.get(Calendar.AM_PM));
+        }
     }
 
     @Test

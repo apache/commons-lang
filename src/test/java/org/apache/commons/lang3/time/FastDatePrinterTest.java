@@ -36,6 +36,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.Locale;
+import java.util.SimpleTimeZone;
 import java.util.TimeZone;
 
 import org.apache.commons.lang3.AbstractLangTest;
@@ -54,6 +55,22 @@ import org.junitpioneer.jupiter.cartesian.CartesianTest;
  * Tests {@link FastDatePrinter}.
  */
 class FastDatePrinterTest extends AbstractLangTest {
+
+    /**
+     * Supplies display names based on the zone ID and locale variant.
+     */
+    private static final class DisplayNameTimeZone extends SimpleTimeZone {
+        private static final long serialVersionUID = 1L;
+
+        DisplayNameTimeZone(final String id) {
+            super(0, id);
+        }
+
+        @Override
+        public String getDisplayName(final boolean daylight, final int style, final Locale locale) {
+            return getID() + "-" + locale.getVariant();
+        }
+    }
 
     private enum Expected1806 {
         India(INDIA, "+05", "+0530", "+05:30"), Greenwich(TimeZones.GMT, "Z", "Z", "Z"), NewYork(NEW_YORK, "-05", "-0500", "-05:00");
@@ -664,6 +681,27 @@ class FastDatePrinterTest extends AbstractLangTest {
 
         final FastDateFormat colonFormat = FastDateFormat.getInstance("ZZZ");
         assertEquals("+00:00", colonFormat.format(c));
+    }
+
+    /**
+     * Tests that cached time zone names distinguish both the zone and the locale when hash codes collide.
+     */
+    @Test
+    void testTimeZoneDisplayNameCacheCollisions() {
+        // Use the same String hash code for both zone IDs and for both locale variants.
+        final TimeZone firstZone = new DisplayNameTimeZone("Example/Aa");
+        final TimeZone secondZone = new DisplayNameTimeZone("Example/BB");
+        final Locale firstLocale = new Locale.Builder().setLanguage("en").setVariant("testAa").build();
+        final Locale secondLocale = new Locale.Builder().setLanguage("en").setVariant("testBB").build();
+        try {
+            final DatePrinter printer = getInstance("z", firstZone, firstLocale);
+            assertEquals("Example/Aa-testAa", printer.format(0L));
+            assertEquals("Example/BB-testAa", getInstance("z", secondZone, firstLocale).format(0L));
+            assertEquals("Example/Aa-testBB", getInstance("z", firstZone, secondLocale).format(0L));
+            assertEquals("Example/Aa-testAa", printer.format(0L));
+        } finally {
+            FastDateFormat.clear();
+        }
     }
 
     @Test

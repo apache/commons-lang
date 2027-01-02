@@ -16,6 +16,7 @@
  */
 package org.apache.commons.lang3.time;
 
+import static org.apache.commons.lang3.LangAssertions.assertIllegalArgumentException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import java.text.DateFormat;
 import java.text.FieldPosition;
@@ -51,6 +54,7 @@ import org.junitpioneer.jupiter.DefaultLocale;
 import org.junitpioneer.jupiter.DefaultTimeZone;
 import org.junitpioneer.jupiter.ReadsDefaultLocale;
 import org.junitpioneer.jupiter.ReadsDefaultTimeZone;
+import org.mockito.MockedStatic;
 
 /**
  * Tests {@link FastDateFormat}.
@@ -466,6 +470,21 @@ class FastDateFormatTest extends AbstractLangTest {
 
         // System.out.println(">>FastDateFormatTest: FastDatePrinter:"+fdfTime.get(0)+" SimpleDateFormat:"+sdfTime.get(0));
         // System.out.println(">>FastDateFormatTest: FastDateParser:"+fdfTime.get(1)+" SimpleDateFormat:"+sdfTime.get(1));
+    }
+
+    /**
+     * Tests that a date format without a pattern is reported as an unsupported locale.
+     */
+    @Test
+    void testPatternForStyleNonSimpleDateFormat() {
+        final Locale locale = Locale.forLanguageTag("en-US-x-pattern");
+        final DateFormat format = mock(DateFormat.class);
+        try (MockedStatic<DateFormat> formats = mockStatic(DateFormat.class)) {
+            formats.when(() -> DateFormat.getDateInstance(DateFormat.SHORT, locale)).thenReturn(format);
+            final IllegalArgumentException exception = assertIllegalArgumentException(
+                    () -> FastDateFormat.getDateInstance(DateFormat.SHORT, TimeZones.GMT, locale));
+            assertTrue(exception.getMessage().contains(locale.toString()));
+        }
     }
 
     @Test
