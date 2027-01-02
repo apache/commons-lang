@@ -19,7 +19,25 @@ on:
   push:
     branches:
       - 'master'
-  pull_request: {}
+    paths-ignore:
+      - 'src/changes/**'
+      - 'src/site/**'
+      - '**/*.md'
+      - 'RELEASE-NOTES*.txt'
+      - '.github/dependabot.yml'
+      - '**/workflows/codeql-analysis.yml'
+      - '**/workflows/dependency-review.yml'
+      - '**/workflows/scorecards-analysis.yml'
+  pull_request:
+    paths-ignore:
+      - 'src/changes/**'
+      - 'src/site/**'
+      - '**/*.md'
+      - 'RELEASE-NOTES*.txt'
+      - '.github/dependabot.yml'
+      - '**/workflows/codeql-analysis.yml'
+      - '**/workflows/dependency-review.yml'
+      - '**/workflows/scorecards-analysis.yml'
 
 permissions:
   contents: read
@@ -28,6 +46,7 @@ jobs:
   build:
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       max-parallel: 20
