@@ -1291,6 +1291,25 @@ class DateUtilsTest extends AbstractLangTest {
         assertNullPointerException(() -> DateUtils.parseDate(null, parsers));
     }
 
+    /**
+     * Tests strict and lenient parsing of week year zero with an explicit BC era.
+     *
+     * @throws ParseException If the parser rejects the week date.
+     */
+    @DefaultTimeZone(TimeZones.GMT_ID)
+    @Test
+    void testParseDateBcWeekYear() throws ParseException {
+        final String text = "BC 0000-W29-4";
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        calendar.set(Calendar.ERA, GregorianCalendar.BC);
+        calendar.set(1, Calendar.JULY, 15);
+        final Date expected = calendar.getTime();
+        final String pattern = "G YYYY-'W'ww-u";
+        assertEquals(expected, DateUtils.parseDateStrictly(text, Locale.US, pattern));
+        assertEquals(expected, DateUtils.parseDate(text, Locale.US, pattern));
+    }
+
     @Test
     @DefaultTimeZone("GMT+05:30")
     void testParseDateGmt() throws ParseException {

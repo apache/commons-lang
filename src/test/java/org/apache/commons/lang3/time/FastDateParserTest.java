@@ -1094,6 +1094,85 @@ class FastDateParserTest extends AbstractLangTest {
     }
 
     /**
+     * Tests that week year zero round-trips with an explicit BC era before or after the week date.
+     *
+     * @param pattern The week-date pattern.
+     * @param year The year BC.
+     * @param text The expected text for July 15 of that year.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "G YYYY-'W'ww-u,  1, BC 0000-W29-4",
+        "YYYY-'W'ww-u G,  1, 0000-W29-4 BC"
+    })
+    void testWeekYearParsingBcRoundTrip(final String pattern, final int year, final String text) {
+        final FastDateFormat format = FastDateFormat.getInstance(pattern, TimeZones.GMT, Locale.US);
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        calendar.set(Calendar.ERA, GregorianCalendar.BC);
+        calendar.set(year, Calendar.JULY, 15);
+        final Date expected = calendar.getTime();
+        assertEquals(text, format.format(expected));
+        calendar.clear();
+        final ParsePosition position = new ParsePosition(2);
+        final String input = "##" + text;
+        assertTrue(format.parse(input, position, calendar));
+        assertEquals(input.length(), position.getIndex());
+        assertEquals(-1, position.getErrorIndex());
+        assertEquals(expected, calendar.getTime());
+    }
+
+    /**
+     * Tests that reusing a calendar for week dates with and without an explicit era matches {@link SimpleDateFormat}.
+     *
+     * @param pattern The week-date pattern.
+     * @param first The date that initializes the calendar.
+     * @param second The next date to parse into the same calendar.
+     * @throws ParseException If the reference parser rejects either date.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "G YYYY-'W'ww-u,    BC 0042-W29-1,   BC 0041-W20-4",
+        "YYYY-'W'ww-u,      0001-W29-1,      2024-W01-7"
+    })
+    void testWeekYearParsingEra(final String pattern, final String first, final String second) throws ParseException {
+        final SimpleDateFormat reference = new SimpleDateFormat(pattern, Locale.US);
+        reference.setTimeZone(TimeZones.GMT);
+        final FastDateParser parser = new FastDateParser(pattern, TimeZones.GMT, Locale.US);
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        for (final String text : new String[] { first, second }) {
+            final ParsePosition position = new ParsePosition(0);
+            assertTrue(parser.parse(text, position, calendar));
+            assertEquals(text.length(), position.getIndex());
+            assertEquals(-1, position.getErrorIndex());
+            assertEquals(reference.parse(text), calendar.getTime());
+        }
+    }
+
+    /**
+     * Tests that the parser rejects malformed signs, out-of-range week years, negative calendar years, and negative week numbers.
+     *
+     * @param pattern The date pattern.
+     * @param input The invalid input.
+     * @param errorIndex The expected start of the invalid field.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "YYYY, -, 0",
+        "YYYY, --41, 0",
+        "YYYY, +41, 0",
+        "YYYY, -2147483649, 0",
+        "YYYYwwu, -2147483649291, 0",
+        "yyyy YYYY, -0041 2024, 0",
+        "YYYY yyyy, 2024 -0041, 5",
+        "YYYY-ww, 2024--1, 5"
+    })
+    void testWeekYearParsingInvalidSign(final String pattern, final String input, final int errorIndex) {
+        assertParseFailure(new FastDateParser(pattern, TimeZones.GMT, Locale.US), input, errorIndex);
+    }
+
+    /**
      * Tests that the last unquoted year field takes precedence, as in {@link SimpleDateFormat}.
      *
      * @param pattern The pattern containing both calendar and week years.
@@ -1149,6 +1228,32 @@ class FastDateParserTest extends AbstractLangTest {
         assertEquals(input.length(), calendarPos.getIndex());
     }
 
+    /**
+     * Tests the widths of adjacent week-year, week, and day fields.
+     *
+     * @param pattern The week-date pattern.
+     * @param text The week date to parse.
+     * @param weekYear The expected week year.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "Ywwu,    1291,   2001",
+        "YYYwwu,  041291, 41"
+    })
+    void testWeekYearParsingShortAdjacentFields(final String pattern, final String text, final int weekYear) {
+        final Date centuryStart = Date.from(Instant.parse("1950-01-01T00:00:00Z"));
+        final FastDateParser parser = new FastDateParser(pattern, TimeZones.GMT, Locale.US, centuryStart);
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        final ParsePosition position = new ParsePosition(0);
+        assertTrue(parser.parse(text + "tail", position, calendar));
+        assertEquals(text.length(), position.getIndex());
+        assertEquals(-1, position.getErrorIndex());
+        assertEquals(weekYear, calendar.getWeekYear());
+        assertEquals(29, calendar.get(Calendar.WEEK_OF_YEAR));
+        assertEquals(Calendar.MONDAY, calendar.get(Calendar.DAY_OF_WEEK));
+    }
+
     @ParameterizedTest
     @MethodSource("weekYearParsingStrictDayOfWeekParameters")
     void testWeekYearParsingStrictDayOfWeek(final int dayOfWeek, final Locale locale) throws ParseException {
@@ -1170,6 +1275,52 @@ class FastDateParserTest extends AbstractLangTest {
             assertThrows(ParseException.class, () -> sdf.parse(input));
             assertThrows(IllegalArgumentException.class, () -> parser.parse(input, pos, calendar));
         }
+    }
+
+    /**
+     * Tests that a calendar without week dates rejects a negative year for {@code Y}.
+     */
+    @Test
+    void testWeekYearParsingUnsupportedCalendar() {
+        final Calendar calendar = Calendar.getInstance(TimeZones.GMT, FastDateParser.JAPANESE_IMPERIAL);
+        calendar.clear();
+        assertFalse(calendar.isWeekDateSupported());
+        final FastDateParser parser = new FastDateParser("YYYY", TimeZones.GMT, Locale.US);
+        final ParsePosition position = new ParsePosition(0);
+        assertFalse(parser.parse("-0041", position, calendar));
+        assertEquals(0, position.getIndex());
+        assertEquals(0, position.getErrorIndex());
+    }
+
+    /**
+     * Tests that an unsigned two-digit zero uses the century window for abbreviated week years.
+     *
+     * @param field The week-year pattern.
+     * @param digits The week-year text.
+     * @param weekYear The expected week year.
+     * @throws ParseException If the reference parser rejects the date.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "Y,    00, 2000",
+        "YY,   00, 2000"
+    })
+    void testWeekYearParsingZero(final String field, final String digits, final int weekYear) throws ParseException {
+        final String pattern = field + "-'W'ww-u";
+        final String text = digits + "-W29-4";
+        final Date centuryStart = Date.from(Instant.parse("1950-01-01T00:00:00Z"));
+        final SimpleDateFormat reference = new SimpleDateFormat(pattern, Locale.US);
+        reference.setTimeZone(TimeZones.GMT);
+        reference.set2DigitYearStart(centuryStart);
+        final FastDateParser parser = new FastDateParser(pattern, TimeZones.GMT, Locale.US, centuryStart);
+        final Calendar calendar = new GregorianCalendar(TimeZones.GMT, Locale.US);
+        calendar.clear();
+        final ParsePosition position = new ParsePosition(0);
+        assertTrue(parser.parse(text, position, calendar));
+        assertEquals(text.length(), position.getIndex());
+        assertEquals(-1, position.getErrorIndex());
+        assertEquals(weekYear, calendar.getWeekYear());
+        assertEquals(reference.parse(text), calendar.getTime());
     }
 
     private void validateSdfFormatFdpParseEquality(final String formatStr, final Locale locale, final TimeZone timeZone,
